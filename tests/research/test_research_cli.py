@@ -18,5 +18,7 @@ def test_research_doctor_omits_secrets(monkeypatch, capsys):
     assert "ts-secret" not in text
     report = json.loads(text)
     assert report["library_only"] is True
+    assert report["jev_module_present"] is False
+    assert report["decision_scorer"] == "offline"
     assert any(item["provider_id"] == "hackernews" and item["enabled"] for item in report["providers"])
     assert any(item["provider_id"] == "jina_search" and not item["enabled"] for item in report["providers"])

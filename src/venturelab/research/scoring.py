@@ -1,349 +1,254 @@
-"""Decision scoring. Jev makes the judgments. Code makes the decision.
+"""Research triage. Code holds the decision. Jev is not called from here.
 
-The truth table is in ``decide``. It never marks a claim supported. That
-remains ``adjudicate`` and an identified reviewer. The offline backend is
-deterministic and is the default. Jev is used only when
-``VENTURELAB_DECISION_SCORER=jev``, ``TYPESAFE_API_KEY`` is set,
-``VENTURELAB_PAID_API_ENABLED`` is true, and the source permits ``typesafe_api``.
+``VENTURELAB_DECISION_SCORER`` selects the scorer. Empty or ``offline`` uses
+keyword and host rules and labels the passage unscreened. ``jev`` asks
+``venturelab.judgments.judge`` when that package is installed. A missing
+package, a refused permission, or an error stays on the offline row. An error
+is not treated as "no".
 
-Request shape: POST https://api.typesafe.ai/v1/systemone
-(SystemOneRequest in the public OpenAPI document). The official SDK opens its
-own connection, so this package posts through the research fetch guard instead.
+The shared module owns the client, the key, the budget and the question
+wording. This file owns the research triage truth table from the integration
+plan, section 4.1. It never marks a claim supported.
+
+Expected call, once ``src/venturelab/judgments/`` exists::
+
+    judge(entity_ref: str, state: dict, question_set: str) -> result
+
+``question_set`` is ``research_triage``. ``state`` is
+``{task, passage, url_host}``. ``result.status`` is ``ok`` or another status.
+``result.answers`` maps these question ids:
+
+- ``relevant``: Noul, probability of yes
+- ``has_injection``: Noul
+- ``source_kind``: Choice, plus ``source_kind_fits`` Noul
+- ``checkability``: Score
+- ``is_snippet_only``: Noul
+
+A Noul answer exposes ``noul``. A Choice exposes ``choice`` and
+``probabilities``. A Score exposes ``score``. Bands are yes at or above 0.7,
+no at or below 0.3, and unsettled between them.
 """
 
 from __future__ import annotations
 
-import json
+from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Literal
+from urllib.parse import urlsplit
 
 from venturelab.research.config import ResearchConfig
-from venturelab.research.http import USER_AGENT, FetchRequest, Transport
-from venturelab.research.identity import fingerprint_text
-from venturelab.research.safety import Resolver, validate_destination
 
-_ENDPOINT = "https://api.typesafe.ai/v1/systemone"
-_INPUT_USD_PER_MILLION = Decimal("0.042")
+QUESTION_SET = "research_triage"
 _YES = 0.7
 _NO = 0.3
-
-SOURCE_TYPES = ("official_record", "scholarly", "news", "social", "vendor", "other")
-CREDIBILITY = (
-    "The text is promotional or detached from the topic.",
-    "The text is a second-hand mention with little detail.",
-    "The text is a first-hand or official account of the topic.",
+_SOURCE_KINDS = (
+    "peer_reviewed_paper",
+    "government_or_regulator",
+    "vendor_marketing",
+    "news_report",
+    "forum_or_social_post",
+    "market_research_report",
+    "company_filing",
+    "course_material",
 )
 
-
-@dataclass(frozen=True)
-class Judgment:
-    """One model answer. Probabilities and the model id stay with the judgment."""
-
-    question_id: str
-    kind: Literal["noul", "choice", "score"]
-    probabilities: dict[str, float]
-    choice: str | None
-    score: float | None
-    noul: float | None
-    confidence: float | None
-    model_id: str
-    backend: Literal["offline", "jev"]
+Judge = Callable[[str, dict, str], object]
 
 
 @dataclass(frozen=True)
-class ScoredPassage:
-    relevance: Literal["relevant", "irrelevant", "unsettled"]
+class TriageJudgments:
+    relevant: float | None
+    has_injection: float | None
+    source_kind: str | None
+    source_kind_top: float | None
+    source_kind_fits: float | None
+    checkability: float | None
+    is_snippet_only: float | None
+    status: Literal["ok", "error", "unavailable"]
+
+
+@dataclass(frozen=True)
+class TriageDecision:
+    action: Literal["queue", "keep_unsettled", "screen_out", "injection_only", "unscreened"]
+    label: str
+    suggested_source_type: str | None
     source_type: str
-    credibility_level: int
-    repost: Literal["yes", "no", "unsettled", "not_asked"]
-    prescreen: Literal["candidate", "not_enough"]
     support_status: Literal["unreviewed"]
     providers_to_query: tuple[str, ...]
-    judgments: tuple[Judgment, ...]
-    model_id: str
-    estimated_cost_usd: str
+    checkability: float | None
+    snippet_only: bool
+    backend: Literal["offline", "shared"]
 
 
-def questions(*, compare_repost: bool) -> dict:
-    """Typed questions. Wording lives here so the truth table can be audited."""
-    body = {
-        "about_task": {
-            "type": "noul",
-            "instructions": "Is `passage` about the topic named in `task`?",
-            "criteria": {
-                "true": "The passage discusses that topic.",
-                "false": "The passage is about a different topic.",
-            },
-        },
-        "source_type": {
-            "type": "choice",
-            "instructions": "What kind of source is `url`?",
-            "criteria": {
-                "official_record": "A government, funder, or standards record.",
-                "scholarly": "A paper or bibliographic record.",
-                "news": "A news report or press release.",
-                "social": "A social or community post.",
-                "vendor": "A supplier or product page.",
-                "other": "None of those kinds of source.",
-            },
-        },
-        "credibility": {
-            "type": "score",
-            "instructions": "How credible is `passage` as evidence for `task`?",
-            "criteria": list(CREDIBILITY),
-        },
-    }
-    if compare_repost:
-        body["is_repost"] = {
-            "type": "noul",
-            "instructions": "Is `passage` a repost or copy of `other_passage`?",
-            "criteria": {
-                "true": "They carry the same announcement or wording.",
-                "false": "They are independent accounts.",
-            },
-        }
-    if len(body["source_type"]["criteria"]) > 255 or len(body["credibility"]["criteria"]) > 10:
-        raise ValueError("a Choice question allows 255 options and a Score question allows 10 levels")
-    return body
-
-
-def decide(judgments: tuple[Judgment, ...], providers: tuple[str, ...]) -> ScoredPassage:
-    """Map judgments to an action. A high probability is still unreviewed."""
-    by_id = {item.question_id: item for item in judgments}
-    about = by_id["about_task"].noul if by_id["about_task"].noul is not None else 0.5
-    if about >= _YES:
-        relevance = "relevant"
-    elif about <= _NO:
-        relevance = "irrelevant"
-    else:
-        relevance = "unsettled"
-    source_type = by_id["source_type"].choice or "other"
-    level = int(round(by_id["credibility"].score or 0))
-    repost_judgment = by_id.get("is_repost")
-    if repost_judgment is None or repost_judgment.noul is None:
-        repost = "not_asked"
-    elif repost_judgment.noul >= _YES:
-        repost = "yes"
-    elif repost_judgment.noul <= _NO:
-        repost = "no"
-    else:
-        repost = "unsettled"
-    prescreen = "candidate" if relevance == "relevant" and repost != "yes" else "not_enough"
-    model_id = judgments[0].model_id if judgments else "offline"
-    return ScoredPassage(
-        relevance,
-        source_type if source_type in SOURCE_TYPES else "other",
-        max(0, min(level, len(CREDIBILITY) - 1)),
-        repost,
-        prescreen,
-        "unreviewed",
-        providers if relevance != "irrelevant" else (),
-        judgments,
-        model_id,
-        "0",
-    )
-
-
-def score_offline(
-    *,
-    task: str,
-    passage: str,
-    url: str,
-    other_passage: str | None = None,
-    providers: tuple[str, ...] = (),
-) -> ScoredPassage:
-    """Deterministic stand-in used when Jev is off."""
-    words = [word for word in task.casefold().split() if len(word) > 3]
-    haystack = passage.casefold()
-    if not words:
-        about = 0.5
-    else:
-        found = sum(word in haystack for word in words) / len(words)
-        about = 1.0 if found == 1 else 0.0 if found == 0 else 0.5
-    host = url.split("/")[2].lower() if "://" in url else ""
+def host_source_type(url: str) -> str:
+    """Source type from the host. This wins over a model suggestion."""
+    host = ""
+    if "://" in url:
+        host = (urlsplit(url).hostname or "").lower()
     if host.endswith(("gov.uk", "europa.eu", "ukri.org")):
-        source_type, level = "official_record", 2
-    elif "doi.org" in host or host.endswith("openalex.org"):
-        source_type, level = "scholarly", 2
-    elif any(name in host for name in ("reddit.com", "news.ycombinator.com", "x.com", "youtube.com")):
-        source_type, level = "social", 1
+        return "official_record"
+    if "doi.org" in host or host.endswith("openalex.org"):
+        return "scholarly"
+    if any(name in host for name in ("reddit.com", "news.ycombinator.com", "x.com", "youtube.com")):
+        return "social"
+    return "news"
+
+
+def decide_triage(judgments: TriageJudgments, *, url: str, providers: tuple[str, ...]) -> TriageDecision:
+    """Map one judgment set to a triage action. Support stays unreviewed."""
+    source_type = host_source_type(url)
+    if judgments.status != "ok" or judgments.relevant is None or judgments.has_injection is None:
+        return _unscreened(source_type, providers)
+    if _band(judgments.has_injection) != "no":
+        return TriageDecision(
+            "injection_only",
+            "injection_suspected",
+            None,
+            source_type,
+            "unreviewed",
+            (),
+            judgments.checkability,
+            False,
+            "shared",
+        )
+    band = _band(judgments.relevant)
+    if band == "yes":
+        action, label = "queue", "relevant"
+    elif band == "no":
+        action, label = "screen_out", "screened out"
     else:
-        source_type, level = "news", 1
-    judgments = [
-        Judgment(
-            "about_task",
-            "noul",
-            {"true": about, "false": 1 - about},
-            None,
-            None,
-            about,
-            None,
-            "offline",
-            "offline",
-        ),
-        Judgment(
-            "source_type", "choice", {source_type: 1.0}, source_type, None, None, 1.0, "offline", "offline"
-        ),
-        Judgment(
-            "credibility", "score", {str(level): 1.0}, None, float(level), None, 1.0, "offline", "offline"
-        ),
-    ]
-    if other_passage is not None:
-        same = fingerprint_text(passage) is not None and fingerprint_text(passage) == fingerprint_text(
-            other_passage
-        )
-        probability = 1.0 if same else 0.0
-        judgments.append(
-            Judgment(
-                "is_repost",
-                "noul",
-                {"true": probability, "false": 1 - probability},
-                None,
-                None,
-                probability,
-                None,
-                "offline",
-                "offline",
-            )
-        )
-    result = decide(tuple(judgments), providers)
-    return result
-
-
-def jev_enabled(config: ResearchConfig, permitted: tuple[str, ...]) -> bool:
-    return bool(
-        config.decision_scorer == "jev"
-        and config.typesafe_api_key
-        and config.paid_api_enabled
-        and config.live
-        and "typesafe_api" in permitted
-        and Decimal(config.search_run_budget_usd or "0") > 0
+        action, label = "keep_unsettled", "unsettled relevance"
+    return TriageDecision(
+        action,
+        label,
+        _suggestion(judgments),
+        source_type,
+        "unreviewed",
+        providers if action != "screen_out" else (),
+        judgments.checkability,
+        judgments.is_snippet_only is not None and _band(judgments.is_snippet_only) == "yes",
+        "shared",
     )
 
 
-def system_one_request(config: ResearchConfig, state: dict, compare_repost: bool) -> FetchRequest:
-    """Build the documented System One POST. The key is a header, not part of the URL."""
-    body = {
-        "model": config.typesafe_model or "jev-latest",
-        "state": state,
-        "questions": questions(compare_repost=compare_repost),
-    }
-    return FetchRequest(
-        "POST",
-        _ENDPOINT,
-        (
-            ("Authorization", f"Bearer {config.typesafe_api_key}"),
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json"),
-            ("User-Agent", USER_AGENT),
-        ),
-        json.dumps(body).encode(),
-    )
+def score_offline(*, url: str, providers: tuple[str, ...] = ()) -> TriageDecision:
+    """Default scorer. Provider order is unchanged and the passage is unscreened."""
+    return _unscreened(host_source_type(url), providers)
 
 
-def score_with_transport(
+def triage_passage(
     config: ResearchConfig,
     *,
     task: str,
     passage: str,
     url: str,
-    other_passage: str | None,
-    providers: tuple[str, ...],
-    permitted: tuple[str, ...],
-    transport: Transport,
-    resolver: Resolver,
-) -> ScoredPassage:
-    """Call Jev when enabled. Otherwise use the offline truth-table inputs."""
-    if not jev_enabled(config, permitted):
-        return score_offline(
-            task=task, passage=passage, url=url, other_passage=other_passage, providers=providers
-        )
-    state = {"task": task, "passage": passage, "url": url}
-    if other_passage is not None:
-        state["other_passage"] = other_passage
-    request = system_one_request(config, state, other_passage is not None)
-    validate_destination(request.url, resolver=resolver, api_hosts=frozenset({"api.typesafe.ai"}))
-    exchange = transport.exchange(request)
-    if exchange.status != 200:
-        raise RuntimeError(f"TypeSafe returned HTTP {exchange.status}")
-    payload = json.loads(exchange.body.decode())
-    judgments = _judgments_from_response(payload)
-    result = decide(tuple(judgments), providers)
-    usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
-    tokens = usage.get("input_tokens")
-    cost = "unknown"
-    if type(tokens) is int and tokens >= 0:
-        cost = format(_INPUT_USD_PER_MILLION * Decimal(tokens) / Decimal(1_000_000), "f")
-    return ScoredPassage(
-        result.relevance,
-        result.source_type,
-        result.credibility_level,
-        result.repost,
-        result.prescreen,
+    providers: tuple[str, ...] = (),
+    permitted: tuple[str, ...] = ("local",),
+    judge: Judge | None = None,
+) -> TriageDecision:
+    """Score one passage. ``jev`` uses the shared module when it can be imported."""
+    if config.decision_scorer != "jev":
+        return score_offline(url=url, providers=providers)
+    if "typesafe" not in permitted:
+        return score_offline(url=url, providers=providers)
+    port = judge if judge is not None else load_shared_judge()
+    if port is None:
+        return score_offline(url=url, providers=providers)
+    host = urlsplit(url).hostname if "://" in url else ""
+    try:
+        result = port(url or task, {"task": task, "passage": passage, "url_host": host or ""}, QUESTION_SET)
+    except Exception:
+        return score_offline(url=url, providers=providers)
+    return decide_triage(_judgments_from_result(result), url=url, providers=providers)
+
+
+def load_shared_judge() -> Judge | None:
+    """Return ``venturelab.judgments.judge``, or None when that package is absent."""
+    try:
+        from venturelab.judgments import judge
+    except ImportError:
+        return None
+    if not callable(judge):
+        return None
+    return judge
+
+
+def _unscreened(source_type: str, providers: tuple[str, ...]) -> TriageDecision:
+    return TriageDecision(
+        "unscreened",
+        "unscreened",
+        None,
+        source_type,
         "unreviewed",
-        result.providers_to_query,
-        result.judgments,
-        str(payload.get("model") or ""),
-        cost,
+        providers,
+        None,
+        False,
+        "offline",
     )
 
 
-def _judgments_from_response(payload: dict) -> list[Judgment]:
-    model_id = str(payload.get("model") or "")
-    answers = payload.get("answers") if isinstance(payload.get("answers"), dict) else {}
-    judgments = []
-    for question_id, answer in answers.items():
-        if not isinstance(answer, dict):
-            continue
-        kind = answer.get("type")
-        if kind == "noul":
-            probability = float(answer["noul"])
-            judgments.append(
-                Judgment(
-                    question_id,
-                    "noul",
-                    {"true": probability, "false": 1 - probability},
-                    None,
-                    None,
-                    probability,
-                    None,
-                    model_id,
-                    "jev",
-                )
-            )
-        elif kind == "choice":
-            probabilities = {
-                str(key): float(value) for key, value in (answer.get("probabilities") or {}).items()
-            }
-            judgments.append(
-                Judgment(
-                    question_id,
-                    "choice",
-                    probabilities,
-                    str(answer.get("choice") or ""),
-                    None,
-                    None,
-                    float(answer.get("confidence") or 0),
-                    model_id,
-                    "jev",
-                )
-            )
-        elif kind == "score":
-            probabilities = {
-                str(key): float(value) for key, value in (answer.get("probabilities") or {}).items()
-            }
-            judgments.append(
-                Judgment(
-                    question_id,
-                    "score",
-                    probabilities,
-                    None,
-                    float(answer.get("score") or 0),
-                    None,
-                    float(answer.get("confidence") or 0),
-                    model_id,
-                    "jev",
-                )
-            )
-    return judgments
+def _band(probability: float) -> Literal["yes", "no", "unsettled"]:
+    if probability >= _YES:
+        return "yes"
+    if probability <= _NO:
+        return "no"
+    return "unsettled"
+
+
+def _suggestion(judgments: TriageJudgments) -> str | None:
+    kind = judgments.source_kind
+    top = judgments.source_kind_top
+    fits = judgments.source_kind_fits
+    if kind not in _SOURCE_KINDS or top is None or fits is None:
+        return None
+    if top >= 0.8 and _band(fits) == "yes":
+        return kind
+    return None
+
+
+def _judgments_from_result(result: object) -> TriageJudgments:
+    status = getattr(result, "status", None)
+    if status != "ok":
+        return TriageJudgments(None, None, None, None, None, None, None, "error")
+    answers = getattr(result, "answers", None)
+    if not isinstance(answers, dict):
+        return TriageJudgments(None, None, None, None, None, None, None, "error")
+    kind, top = _choice(answers.get("source_kind"))
+    return TriageJudgments(
+        _noul(answers.get("relevant")),
+        _noul(answers.get("has_injection")),
+        kind,
+        top,
+        _noul(answers.get("source_kind_fits")),
+        _score(answers.get("checkability")),
+        _noul(answers.get("is_snippet_only")),
+        "ok",
+    )
+
+
+def _noul(answer: object) -> float | None:
+    value = answer.get("noul") if isinstance(answer, dict) else getattr(answer, "noul", None)
+    if type(value) in {int, float} and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def _score(answer: object) -> float | None:
+    value = answer.get("score") if isinstance(answer, dict) else getattr(answer, "score", None)
+    if type(value) in {int, float} and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def _choice(answer: object) -> tuple[str | None, float | None]:
+    if isinstance(answer, dict):
+        choice = answer.get("choice")
+        probabilities = answer.get("probabilities")
+    else:
+        choice = getattr(answer, "choice", None)
+        probabilities = getattr(answer, "probabilities", None)
+    top = None
+    if isinstance(probabilities, dict) and probabilities:
+        numbers = [float(item) for item in probabilities.values() if type(item) in {int, float}]
+        top = max(numbers) if numbers else None
+    return (str(choice) if choice else None), top

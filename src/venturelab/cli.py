@@ -175,7 +175,7 @@ def main():
 
         from .research.config import ResearchConfig
         from .research.retention import purge_expired_social
-        from .research.scoring import jev_enabled
+        from .research.scoring import load_shared_judge
         from .research.searching import provider_status
         from .research.store import ResearchStore
 
@@ -186,7 +186,7 @@ def main():
                 "live": config.live,
                 "social_retention_days": config.social_retention_days,
                 "decision_scorer": config.decision_scorer or "offline",
-                "jev_configured": jev_enabled(config, ("typesafe_api",)),
+                "jev_module_present": load_shared_judge() is not None,
                 "search_run_budget_usd": config.search_run_budget_usd,
                 "providers": [item.__dict__ for item in provider_status(config)],
             }

@@ -16,7 +16,7 @@ from venturelab.research.http import FetchedPage
 from venturelab.research.identity import canonical_url, safe_id, sha256_hex
 from venturelab.research.store import ResearchStore, write_blob
 
-_PROCESSING = {"local", "native_grok", "xai_api", "typesafe_api"}
+_PROCESSING = {"local", "native_grok", "xai_api"}
 
 
 @dataclass(frozen=True)

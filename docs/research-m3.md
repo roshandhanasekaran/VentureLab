@@ -15,7 +15,7 @@ Live HTTP stays off unless `VENTURELAB_RESEARCH_LIVE=true`. Adapters that need a
 - Deduplicates reposts and identical long excerpts by origin, canonical URL, post id, and content fingerprint.
 - Parses UKRI, CORDIS, Crossref, and OpenAlex payloads. A UKRI fund value is the grant contribution. CORDIS keeps `ecMaxContribution` apart from `totalCost`. Membership is not buying intent. Street addresses, VAT numbers, and person records from those payloads are not stored.
 - Fans out search across free and keyed providers, merges by canonical URL, and records which provider found each page. The package is a library until a service route calls it. X search is not written into task JSON.
-- Scores a passage with an explicit truth table. Jev, when enabled, answers typed Noul, Choice and Score questions. Code decides relevance, source type, credibility level, and whether one passage is a repost of another. The result stays `unreviewed`.
+- Scores a passage with an explicit triage table. The default label is unscreened. A `jev` setting calls the shared judgments module when it is installed. The result stays `unreviewed`.
 - Purges social handles and excerpts after `VENTURELAB_SOCIAL_RETENTION_DAYS` (default 5). The public URL and a de-identified count remain.
 
 ## Environment
@@ -39,17 +39,19 @@ Credential names and the live switch are listed in [`.env.example`](../.env.exam
 | `JINA_API_KEY` | Required for Jina Search. Jina Reader ran without it on 29 November 2026. |
 | `SEARXNG_URL` | Self-hosted search. Defaults to `http://127.0.0.1:8088`. Only this host may be loopback. |
 | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY`, `SERPAPI_API_KEY`, `BING_SEARCH_API_KEY` | Keyed search. Also need the paid gate and `VENTURELAB_SEARCH_RUN_BUDGET_USD` above 0. |
-| `TYPESAFE_API_KEY`, `TYPESAFE_MODEL`, `VENTURELAB_DECISION_SCORER` | Jev. Empty key and an empty scorer leave the offline truth table in use. |
+| `VENTURELAB_DECISION_SCORER` | Empty uses the offline triage scorer. `jev` calls `venturelab.judgments.judge` when that package exists. |
 | `VENTURELAB_SOCIAL_RETENTION_DAYS` | Days before social handles and excerpts are purged. Default 5. |
 | `VENTURELAB_RESEARCH_SMOKE`, `VENTURELAB_JEV_SMOKE` | Opt-in scripts. Pytest does not run them. |
 
 UKRI, CORDIS, Hacker News, OpenAlex, Crossref, GitHub public search, Reddit public JSON, Jina, and ordinary permitted page fetches have no required credential. They still require the live flag.
 
-`venturelab research doctor` lists which providers the current environment would enable. It does not call them and does not print keys. `venturelab research purge-social --db PATH` removes expired social text. `scripts/research_smoke.py` runs one live query per enabled free provider when `VENTURELAB_RESEARCH_SMOKE=true`. `scripts/smoke_jev.py` asks Jev two questions about fictional text when `VENTURELAB_JEV_SMOKE=true` and `TYPESAFE_API_KEY` is set in the environment. `deploy/searxng/docker-compose.yml` binds SearXNG to `127.0.0.1:8088`.
+`venturelab research doctor` lists which providers the current environment would enable. It does not call them and does not print keys. `venturelab research purge-social --db PATH` removes expired social text. `scripts/research_smoke.py` runs one live query per enabled free provider when `VENTURELAB_RESEARCH_SMOKE=true`. `deploy/searxng/docker-compose.yml` binds SearXNG to `127.0.0.1:8088`.
+
+Research triage lives in `src/venturelab/research/scoring.py`. The default decision is `unscreened`. `VENTURELAB_DECISION_SCORER=jev` looks for `venturelab.judgments.judge(entity_ref, state, "research_triage")`. This package does not contain a TypeSafe client. The truth table labels a passage `queue`, `keep_unsettled`, `screen_out`, or `injection_only`, and the support status stays `unreviewed`. Host rules set `source_type`. A model suggestion is stored separately and only when its top probability is at least 0.8 and the companion fit answer is yes.
 
 ## Checks that were run
 
-`uv run ruff check src tests` passed. `uv run pytest -q` reported **345 passed, 1 skipped**. The skip is `tests/research/test_live_opt_in.py`. It was not run. Docling, pypdf, a real xAI X-search call, and Jev are **unverified** by the default suite. `scripts/smoke_jev.py` is opt-in and was not run here, because the key stays in the environment and is not stored in this checkout.
+`uv run ruff check src tests` passed. `uv run pytest -q` is recorded in `BUILD_STATUS.md`. The skip is `tests/research/test_live_opt_in.py`. It was not run. Docling, pypdf, and a real xAI X-search call are unverified by the default suite. Jev is not called from this package.
 
 On 29 November 2026, `VENTURELAB_RESEARCH_SMOKE=true VENTURELAB_RESEARCH_LIVE=true python scripts/research_smoke.py` queried "heating controls". Hacker News, OpenAlex, Crossref, CORDIS, and GitHub each returned HTTP 200 and 5 hits. Jina Reader returned HTTP 200 for one of those public URLs. Jina Search returned HTTP 401 without `JINA_API_KEY`. Reddit public JSON returned HTTP 403. SearXNG was not started. A separate read of `GET https://gtr.ukri.org/api/search/project?term=heating&page=1&fetchSize=1` returned HTTP 200 with `facetedSearchResultBean` and `headerData`. That check is not a stored capability probe: `probe_status` stays `not_run`. The default tests still use fixtures.
 

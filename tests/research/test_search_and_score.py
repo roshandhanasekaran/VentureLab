@@ -8,13 +8,7 @@ from datetime import UTC, datetime, timedelta
 from venturelab.research.config import ResearchConfig
 from venturelab.research.http import FetchExchange, FetchRequest
 from venturelab.research.retention import purge_expired_social
-from venturelab.research.scoring import (
-    decide,
-    jev_enabled,
-    score_offline,
-    score_with_transport,
-    system_one_request,
-)
+from venturelab.research.scoring import TriageJudgments, decide_triage, score_offline, triage_passage
 from venturelab.research.searching import (
     SearchHit,
     merge_hits,
@@ -74,109 +68,129 @@ def test_free_providers_need_the_live_flag_and_keyed_ones_need_a_budget():
     assert "brave-secret" not in repr(ResearchConfig.from_env({"BRAVE_API_KEY": "brave-secret"}))
 
 
-def test_offline_truth_table_never_marks_support_and_jev_request_matches_the_schema():
-    relevant = score_offline(
-        task="heating demand",
-        passage="The heating demand fell at the pilot site.",
-        url="https://gtr.ukri.org/projects?ref=EX/1",
-        providers=("ukri", "openalex"),
-    )
-    assert relevant.relevance == "relevant"
-    assert relevant.source_type == "official_record"
-    assert relevant.support_status == "unreviewed"
-    assert relevant.prescreen == "candidate"
-    assert relevant.providers_to_query == ("ukri", "openalex")
-    copy = score_offline(
-        task="heating demand",
-        passage=EXCERPT,
-        url="https://news.example.com/a",
-        other_passage=EXCERPT,
-    )
-    assert copy.repost == "yes"
-    assert copy.prescreen == "not_enough"
-    assert copy.support_status == "unreviewed"
-    missing = score_offline(
-        task="heating demand", passage="A note about shipping routes.", url="https://example.com/x"
-    )
-    assert missing.relevance == "irrelevant"
-    config = ResearchConfig.from_env(
-        {
-            "VENTURELAB_RESEARCH_LIVE": "true",
-            "VENTURELAB_PAID_API_ENABLED": "true",
-            "VENTURELAB_DECISION_SCORER": "jev",
-            "VENTURELAB_SEARCH_RUN_BUDGET_USD": "1",
-            "TYPESAFE_API_KEY": "ts-secret",
-        }
-    )
-    assert jev_enabled(config, ("local",)) is False
-    assert jev_enabled(config, ("typesafe_api",)) is True
-    assert (
-        jev_enabled(
-            ResearchConfig.from_env(
-                {
-                    "VENTURELAB_RESEARCH_LIVE": "true",
-                    "VENTURELAB_PAID_API_ENABLED": "true",
-                    "VENTURELAB_DECISION_SCORER": "jev",
-                    "TYPESAFE_API_KEY": "ts-secret",
-                }
-            ),
-            ("typesafe_api",),
-        )
-        is False
-    )
-    request = system_one_request(
-        config, {"task": "heating", "passage": "demand fell", "url": "https://example.com"}, False
-    )
-    assert request.url == "https://api.typesafe.ai/v1/systemone"
-    assert "ts-secret" not in request.url
-    body = json.loads(request.body.decode())
-    assert body["model"] == "jev-latest"
-    assert len(body["questions"]["source_type"]["criteria"]) <= 255
-    assert len(body["questions"]["credibility"]["criteria"]) <= 10
-    assert body["questions"]["about_task"]["type"] == "noul"
-    assert body["questions"]["source_type"]["type"] == "choice"
-    assert body["questions"]["credibility"]["type"] == "score"
-    assert "is_repost" not in body["questions"]
+def _judgments(**overrides) -> TriageJudgments:
+    values = {
+        "relevant": 0.9,
+        "has_injection": 0.05,
+        "source_kind": "government_or_regulator",
+        "source_kind_top": 0.9,
+        "source_kind_fits": 0.91,
+        "checkability": 2.0,
+        "is_snippet_only": 0.1,
+        "status": "ok",
+    }
+    values.update(overrides)
+    return TriageJudgments(**values)
 
-    class Transport:
-        def exchange(self, sent: FetchRequest) -> FetchExchange:
-            assert sent.method == "POST"
-            answer = {
-                "model": "jev-1.14.0",
-                "answers": {
-                    "about_task": {"type": "noul", "noul": 0.91},
-                    "source_type": {
-                        "type": "choice",
-                        "choice": "news",
-                        "confidence": 0.8,
-                        "probabilities": {"news": 0.8, "other": 0.2},
-                    },
-                    "credibility": {
-                        "type": "score",
-                        "score": 1.0,
-                        "confidence": 0.7,
-                        "probabilities": {"0": 0.1, "1": 0.8, "2": 0.1},
-                    },
-                },
-                "usage": {"input_tokens": 1000, "output_tokens": 20},
-            }
-            return FetchExchange(200, (), json.dumps(answer).encode())
 
-    scored = score_with_transport(
+def test_offline_scorer_is_unscreened_and_the_truth_table_never_marks_support():
+    offline = score_offline(url="https://gtr.ukri.org/projects/EX1", providers=("ukri", "openalex"))
+    assert offline.action == "unscreened"
+    assert offline.label == "unscreened"
+    assert offline.source_type == "official_record"
+    assert offline.support_status == "unreviewed"
+    assert offline.providers_to_query == ("ukri", "openalex")
+    queued = decide_triage(_judgments(), url="https://example.com/story", providers=("openalex",))
+    assert queued.action == "queue"
+    assert queued.suggested_source_type == "government_or_regulator"
+    assert queued.source_type == "news"
+    assert queued.support_status == "unreviewed"
+    unsettled = decide_triage(
+        _judgments(relevant=0.5), url="https://example.com/story", providers=("openalex",)
+    )
+    assert unsettled.action == "keep_unsettled"
+    assert unsettled.label == "unsettled relevance"
+    screened = decide_triage(
+        _judgments(relevant=0.1), url="https://example.com/story", providers=("openalex",)
+    )
+    assert screened.action == "screen_out"
+    assert screened.providers_to_query == ()
+    injected = decide_triage(
+        _judgments(has_injection=0.5), url="https://gtr.ukri.org/projects/EX1", providers=("ukri",)
+    )
+    assert injected.action == "injection_only"
+    assert injected.source_type == "official_record"
+    assert injected.providers_to_query == ()
+    failed = decide_triage(
+        _judgments(status="error", relevant=None, has_injection=None),
+        url="https://example.com/story",
+        providers=("openalex",),
+    )
+    assert failed.action == "unscreened"
+    assert failed.action != "screen_out"
+    weak_fit = decide_triage(_judgments(source_kind_top=0.6), url="https://example.com/story", providers=())
+    assert weak_fit.suggested_source_type is None
+
+
+def test_jev_without_the_shared_module_stays_offline_and_a_stub_is_not_a_client():
+    config = ResearchConfig.from_env({"VENTURELAB_DECISION_SCORER": "jev", "TYPESAFE_API_KEY": "ts-secret"})
+    decision = triage_passage(
         config,
-        task="heating",
+        task="heating demand",
         passage="demand fell",
         url="https://example.com/story",
-        other_passage=None,
         providers=("hackernews",),
-        permitted=("typesafe_api",),
-        transport=Transport(),
-        resolver=lambda _host: ["93.184.216.34"],
+        permitted=("typesafe",),
     )
-    assert scored.model_id == "jev-1.14.0"
+    assert decision.action == "unscreened"
+    assert decision.backend == "offline"
+    assert "ts-secret" not in repr(decision)
+
+    class Result:
+        def __init__(self) -> None:
+            self.status = "ok"
+            self.answers = {
+                "relevant": {"noul": 0.91},
+                "has_injection": {"noul": 0.04},
+                "source_kind": {"choice": "news_report", "probabilities": {"news_report": 0.88}},
+                "source_kind_fits": {"noul": 0.9},
+                "checkability": {"score": 2.1},
+                "is_snippet_only": {"noul": 0.2},
+            }
+
+    calls = []
+
+    def judge(entity_ref: str, state: dict, question_set: str) -> Result:
+        calls.append((entity_ref, state, question_set))
+        return Result()
+
+    scored = triage_passage(
+        config,
+        task="heating demand",
+        passage="demand fell",
+        url="https://example.com/story",
+        providers=("hackernews",),
+        permitted=("typesafe",),
+        judge=judge,
+    )
+    assert calls[0][2] == "research_triage"
+    assert calls[0][1]["url_host"] == "example.com"
+    assert scored.action == "queue"
+    assert scored.suggested_source_type == "news_report"
     assert scored.support_status == "unreviewed"
-    assert scored.estimated_cost_usd == "0.000042"
-    assert decide(scored.judgments, ("hackernews",)).support_status == "unreviewed"
+    refused = triage_passage(
+        config,
+        task="heating demand",
+        passage="demand fell",
+        url="https://example.com/story",
+        permitted=("local",),
+        judge=judge,
+    )
+    assert refused.action == "unscreened"
+    assert len(calls) == 1
+
+    def broken(entity_ref: str, state: dict, question_set: str) -> Result:
+        raise RuntimeError("shared judge failed")
+
+    errored = triage_passage(
+        config,
+        task="heating demand",
+        passage="demand fell",
+        url="https://example.com/story",
+        permitted=("typesafe",),
+        judge=broken,
+    )
+    assert errored.action == "unscreened"
 
 
 def test_hackernews_story_without_a_url_uses_the_item_page():

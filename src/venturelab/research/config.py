@@ -75,8 +75,6 @@ class ResearchConfig:
     bing_api_key: str = ""
     jina_api_key: str = ""
     searxng_url: str = "http://127.0.0.1:8088"
-    typesafe_api_key: str = ""
-    typesafe_model: str = "jev-latest"
     decision_scorer: str = ""
     search_run_budget_usd: str = "0"
     social_retention_days: int = 5
@@ -127,8 +125,6 @@ class ResearchConfig:
             bing_api_key=_text(source, "BING_SEARCH_API_KEY"),
             jina_api_key=_text(source, "JINA_API_KEY"),
             searxng_url=_text(source, "SEARXNG_URL") or "http://127.0.0.1:8088",
-            typesafe_api_key=_text(source, "TYPESAFE_API_KEY"),
-            typesafe_model=_text(source, "TYPESAFE_MODEL") or "jev-latest",
             decision_scorer=_text(source, "VENTURELAB_DECISION_SCORER").lower(),
             search_run_budget_usd=_text(source, "VENTURELAB_SEARCH_RUN_BUDGET_USD") or "0",
             social_retention_days=_limit(source, "VENTURELAB_SOCIAL_RETENTION_DAYS", 5),
