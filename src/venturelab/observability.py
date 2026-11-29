@@ -45,6 +45,9 @@ _KINDS = frozenset(
         "lease_expired_cancelled",
         "lease_expired_queued",
         "lease_expired_failed",
+        "local_owner_exited_cancelled",
+        "local_owner_exited_queued",
+        "local_owner_exited_failed",
         "native_result_quarantined",
     }
 )
@@ -55,9 +58,10 @@ _WARNINGS = {
     "api_preflight_blocked",
     "review_budget_exhausted",
     "lease_expired_queued",
+    "local_owner_exited_queued",
     "native_result_quarantined",
 }
-_ERRORS = {"result_failed", "lease_expired_failed"}
+_ERRORS = {"result_failed", "lease_expired_failed", "local_owner_exited_failed"}
 _MODES = {"fixture", "api", "assisted", "native_webhook"}
 _STAGES = {
     "intake",

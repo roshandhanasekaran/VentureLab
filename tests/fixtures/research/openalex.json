@@ -1,0 +1,18 @@
+{
+  "results": [
+    {
+      "id": "https://openalex.org/W1",
+      "display_name": "Heating schedules in example buildings",
+      "doi": "https://doi.org/10.1000/example.schedules",
+      "publication_date": "2024-05-04",
+      "abstract_inverted_index": {
+        "The": [0],
+        "study": [1],
+        "reports": [2],
+        "a": [3],
+        "laboratory": [4],
+        "measurement.": [5]
+      }
+    }
+  ]
+}

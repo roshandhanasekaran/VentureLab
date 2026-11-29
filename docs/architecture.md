@@ -17,6 +17,8 @@ The first supported environment is one local user, one application database and 
 
 The original core profile joins three research branches at evidence review. A failed branch can be replaced while successful siblings remain available. Strategy can suspend for a human answer. A review repair creates a new round with immutable upstream result hashes. Exhausting the configured review budget yields a partial run. Publishing requires successful review. Persist external records and their manifest digest through the trusted callback to `Workflow.submit`. An exception rolls back both the records and the task completion. Binary storage needs the file protocol below.
 
+Schema v4 adds optional process identity to locally executed leases. Recovery can atomically reclaim an unexpired pre-dispatch task when the same Linux host can prove its owning process exited. A migrated lease keeps its deadline. A durable external dispatch ID sends the task through reconciliation. Readers can display the blocked stage and remaining wait without advancing the run. [Operational details](operations.md#worker-recovery-decisions)
+
 The optional LangGraph worker uses a separate asynchronous SQLite checkpointer. Its thread ID binds the application database identity and run ID. In the commercial workflow, intake and scope lead into feasibility, market, signals and IP. The evidence join then feeds discovery, strategy, finance, funding and independent review. Accepted review unlocks learning and publication. The original core workflow remains available under its own profile. V3 of the workflow schema pins the profile on admission and preserves the original topology for earlier runs.
 
 ```mermaid
@@ -45,6 +47,8 @@ Store large artifacts under server-generated keys. Stage, validate and hash file
 
 ### Cost and capability boundaries
 
+The core `provider_requests` table and its ledger own paid execution. The project application's `app_provider_requests` may reference those intents or record native handoff observations. Only the core can reserve funds, grant a send, settle charges and release a hold. [Workbench integration](astra-integration-decisions.md)
+
 One account uses one trusted policy and one ledger. USD ticks are integers worth one ten-billionth of a dollar. The run limit spans months. The monthly limit uses UTC dispatch time. Price an enforceable bound for input, output and tool units using operator-verified prices. The adapter supplies the bounded payload, model, timeout and an SDK retry limit of zero. Decline an unbounded request. Unknown native subscription usage has a null API cost. A model's own estimate cannot settle a provider receipt.
 
 Count a completed request's total observed provider charge once even when the returned output is invalid. Release a reservation on verified non-execution. A dispatch with unknown execution holds both concurrency and budget until reconciliation. A completed response with missing price keeps a monetary hold and releases the execution slot. An overage is recorded in full and reduces remaining capacity.
@@ -60,5 +64,15 @@ The core accepts typed records and a bounded native JSON result. For full result
 ### Future scale and finance extensions
 
 Measure lock wait, oldest eligible task age, event lag and output store growth under real workload before changing the design. Multiple hosts need a shared transactional database with fencing, object storage and scoped identities. Migrate and verify one populated project and a replayed run before cutover. The current scheduler's work limit is per run; API concurrency is account-wide. The single-host service will need a separate global worker limit if it admits many simultaneous runs.
+
+## Dashboard and core, interim
+
+Two layers are still in use. Astra has chosen `apps/web` as the product dashboard and said project runs should admit, claim and submit through `Workflow`. The copy below is the interim mirror. It is not a committed result.
+
+The dashboard `POST /api/projects/{id}/runs` path stores projects, files, jobs and its own task rows. It also calls `Workflow.admit` and then copies the dashboard status onto that core run, so `Workflow.snapshot` and `GET /api/runs/{id}` name the same status. The dashboard worker still does not call `claim` or `complete`. The copied status is a mirror, not a proof that the core graph executed the tasks, and not a dispatch receipt.
+
+`POST /api/graph/fixture` is the path that uses the core. It calls `run_graph_fixture`, which admits the commercial profile and drives it to a terminal snapshot. Cost display reads `CostLedger.summary`. Finance display reads `customer_value`, `customer_scenarios` and `vendor_forecast`.
+
+The project finance service writes the immutable assumption revision and its indexed dashboard projection in one SQLite transaction. A model revision pins that exact assumption. Each report, deck and workbook pins its model; PDF previews pin the corresponding report or deck. A source correction invalidates dependent results transitively, including results whose own assumption version has stayed the same. A historical calculation can still be reopened or exported with its original assumptions and current freshness. See [the API contract](api-contract.md).
 
 The current vendor model supports opening equity, operating cash, receivables, payables, annually prepaid service and cohort renewals. For investment appraisal, define incremental period-end free cash flows, time-zero investment, rate period, currency and terminal assumptions in a distinct model version. Reconcile operating cash, capex, debt and equity before calculating valuation. Give IRR a typed ambiguity state for multiple sign changes. Advance this module when its inputs and independent cases exist.

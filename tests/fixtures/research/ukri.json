@@ -1,0 +1,38 @@
+{
+  "facetedSearchResultBean": {
+    "results": [
+      {
+        "projectComposition": {
+          "project": {
+            "id": "PROJECT-1",
+            "title": "Example predictive heating controls",
+            "grantReference": "EX/0000001/1",
+            "abstractText": "The project studies heating controls in example public buildings. The fund value is a grant contribution.",
+            "resourceUrl": "http://gtr.ukri.org/api/projects/PROJECT-1",
+            "fund": {
+              "valuePounds": 250000,
+              "start": 1704067200000,
+              "end": 1735689600000,
+              "funder": {"id": "FUNDER-1", "name": "Example Research Council"},
+              "type": "INCOME_ACTUAL"
+            }
+          },
+          "leadResearchOrganisation": {
+            "id": "ORG-LEAD",
+            "name": "Example University",
+            "address": {"country": "United Kingdom"}
+          },
+          "personRoles": [
+            {"fullName": "Should Not Be Stored", "role": "PRINCIPAL_INVESTIGATOR"}
+          ],
+          "organisationRoles": [
+            {
+              "role": "COLLABORATOR",
+              "organisation": {"id": "ORG-PARTNER", "name": "Example Housing"}
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

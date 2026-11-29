@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "id": {"kind": "youtube#video", "videoId": "examplevid1"},
+      "snippet": {
+        "publishedAt": "2026-02-11T00:00:00Z",
+        "channelTitle": "Example Facilities Channel",
+        "title": "A walkthrough of a heating schedule",
+        "description": "This channel describes one building's heating schedule. It is not evidence that buyers have paid for a product."
+      }
+    }
+  ]
+}

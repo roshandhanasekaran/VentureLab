@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "id": 55,
+      "number": 55,
+      "html_url": "https://github.com/example/controls/issues/55",
+      "title": "Scheduler misses the morning preheat",
+      "body": "Our two sites lost the morning preheat after the firmware update. This is one operator report, not a market rate.",
+      "user": {"login": "example-maintainer"},
+      "created_at": "2026-02-02T00:00:00Z"
+    }
+  ]
+}

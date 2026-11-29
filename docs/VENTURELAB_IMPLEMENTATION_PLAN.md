@@ -545,7 +545,7 @@ Sample task envelope:
   "run_id": "run-demo-001",
   "project_id": "project-thermostat-demo",
   "role": "evidence_analyst",
-  "skill": "market-and-competitor-research",
+  "skill": "venturelab-market-sizing",
   "skill_version": "1.0.0",
   "objective": "Find evidence for the initial customer segment and its existing alternatives",
   "input_manifest_hash": "REPLACE_WITH_REAL_SHA256",

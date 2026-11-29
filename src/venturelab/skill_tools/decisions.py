@@ -1,10 +1,12 @@
 """Deterministic finance, funding, review, publication and teaching exercises."""
 
+import re
 from dataclasses import asdict
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from venturelab.contracts.base import Amount, DecimalString, Id, StrictModel, Text
 from venturelab.finance import (
@@ -98,42 +100,175 @@ class Finance(Exercise):
         return output
 
 
+class ReceiptRef(StrictModel):
+    evidence_id: Id
+    version: Id
+
+
+class ReceivedPayment(ReceiptRef):
+    """Current, accessible cash receipt in an operator-approved ledger snapshot."""
+
+    project_id: Id
+    currency: Id
+    received_on: date
+    amount: Amount
+    status: Literal["received"]
+    access_status: Literal["accessible"]
+
+
+class ReceiptLedger(StrictModel):
+    """A separately supplied lookup. One current version per economic receipt."""
+
+    receipts: tuple[ReceivedPayment, ...] = Field(max_length=5000)
+
+    @model_validator(mode="after")
+    def consistent_identities(self):
+        seen = {}
+        for receipt in self.receipts:
+            key = (receipt.project_id, receipt.evidence_id)
+            if key in seen and seen[key] != receipt:
+                raise ValueError("Conflicting current records for one receipt")
+            seen[key] = receipt
+        return self
+
+
 class Milestone(StrictModel):
     month: int = Field(ge=1, le=600)
     objective: Text
     cost: Amount
     committed_receipts: Amount = Decimal(0)
     scenario_receipts: Amount = Decimal(0)
+    receipt_refs: list[ReceiptRef] = Field(default_factory=list)
+
+
+class Programme(StrictModel):
+    name: Text
+    status: Text
+    amount: Text | None = None
+    evidence_id: Text | None = None
+    access_status: Text | None = None
+    project_id: Text | None = None
+    version: Text | None = None
+    received_on: Text | None = None
 
 
 class Funding(Exercise):
     currency: Id
     opening_cash: Amount
+    project_id: Id | None = None
     minimum_buffer: Amount = Decimal(0)
     milestones: list[Milestone]
+    programmes: list[Programme] = Field(default_factory=list)
 
-    def evaluate(self):
+    schedule_start: date | None = None
+
+    @field_validator("schedule_start")
+    @classmethod
+    def first_day_of_month(cls, value):
+        if value is not None and value.day != 1:
+            raise ValueError("schedule_start must be the first day of the first calendar month")
+        return value
+
+    def evaluate(self, *, assigned_project: str, receipt_ledger: ReceiptLedger | None = None):
+        def empty_month():
+            return {
+                "milestones": [],
+                "uses": Decimal(0),
+                "committed_claim": Decimal(0),
+                "scenario_receipts": Decimal(0),
+                "verified_receipts": Decimal(0),
+                "receipt_refs": [],
+            }
+
         by_month = {}
+        refs = {(ref.evidence_id, ref.version) for m in self.milestones for ref in m.receipt_refs}
         for m in self.milestones:
-            entry = by_month.setdefault(
-                m.month, {"milestones": [], "uses": Decimal(0), "receipts": Decimal(0)}
-            )
+            entry = by_month.setdefault(m.month, empty_month())
             entry["uses"] += m.cost
-            entry["receipts"] += m.committed_receipts + m.scenario_receipts
+            entry["committed_claim"] += m.committed_receipts
+            entry["scenario_receipts"] += m.scenario_receipts
             entry["milestones"].append(m.objective)
+
+        # Old programme-shaped inputs can nominate a reference. Only the
+        # separate, project-scoped ledger establishes its amount, date and currency.
+        discrepancies = set()
+        for programme in self.programmes:
+            if programme.status != "received":
+                continue
+            if programme.project_id not in (None, assigned_project):
+                discrepancies.add("receipt_scope_mismatch")
+            elif programme.evidence_id and programme.version:
+                refs.add((programme.evidence_id, programme.version))
+            else:
+                discrepancies.add("missing_receipt_reference")
+
+        scoped = {}
+        if self.project_id not in (None, assigned_project):
+            discrepancies.add("receipt_scope_mismatch")
+        elif receipt_ledger is not None:
+            scoped = {
+                (r.evidence_id, r.version): r
+                for r in receipt_ledger.receipts
+                if r.project_id == assigned_project
+            }
+
+        horizon = max(by_month, default=0)
+        for ref in sorted(refs):
+            receipt = scoped.get(ref)
+            if receipt is None or receipt.currency != self.currency:
+                discrepancies.add("unverified_receipt_reference")
+                continue
+            if self.schedule_start is None:
+                discrepancies.add("missing_schedule_start")
+                continue
+            month = (
+                (receipt.received_on.year - self.schedule_start.year) * 12
+                + receipt.received_on.month
+                - self.schedule_start.month
+                + 1
+            )
+            if not 1 <= month <= horizon:
+                discrepancies.add("receipt_outside_schedule")
+                continue
+            entry = by_month.setdefault(month, empty_month())
+            entry["verified_receipts"] += receipt.amount
+            entry["receipt_refs"].append(
+                {
+                    "evidence_id": receipt.evidence_id,
+                    "version": receipt.version,
+                    "received_on": receipt.received_on.isoformat(),
+                    "amount": receipt.amount,
+                }
+            )
+
+        unverified_total = Decimal(0)
+        for entry in by_month.values():
+            entry["unverified_committed"] = max(
+                Decimal(0), entry["committed_claim"] - entry["verified_receipts"]
+            )
+            unverified_total += entry["unverified_committed"]
+            entry["receipts"] = entry["verified_receipts"] + entry["scenario_receipts"]
         cash, lowest, rows = self.opening_cash, self.opening_cash, []
         for month in sorted(by_month):
             entry = by_month[month]
             cash += entry["receipts"] - entry["uses"]
             lowest = min(lowest, cash)
             rows.append({"month": month, **entry, "closing_cash": cash})
+        if any(milestone.scenario_receipts for milestone in self.milestones):
+            basis = "scenario"
+        elif unverified_total or discrepancies:
+            basis = "unverified"
+        else:
+            basis = "committed"
         return {
             "currency": self.currency,
             "schedule": rows,
             "peak_unfunded_need": max(0, -lowest),
             "minimum_buffer": self.minimum_buffer,
             "capital_to_maintain_buffer": max(0, self.minimum_buffer - lowest),
-            "receipt_basis": "scenario" if any(m.scenario_receipts for m in self.milestones) else "committed",
+            "receipt_issues": sorted(discrepancies),
+            "unverified_committed": unverified_total,
+            "receipt_basis": basis,
             "timing": "Month-end cash balances.",
         }
 
@@ -208,6 +343,84 @@ class Figure(StrictModel):
     model_version: Id
 
 
+_OPERATING_CLAIMS = ("operating profit", "operating surplus", "in the black")
+_GROSS_CLAIMS = ("gross profit", "gross surplus")
+_DENIALS = (
+    "not an operating profit",
+    "not operating profit",
+    "no operating profit",
+    "not profit",
+    "not a profit",
+    "no profit",
+    "is not profit",
+)
+_PRIOR_PERIOD = (
+    "last year",
+    "prior year",
+    "prior period",
+    "previous year",
+    "previous period",
+    "earlier year",
+    "earlier period",
+)
+_CURRENT_PERIOD = ("this year", "this period", "current period", "current year", "achieved")
+
+
+def _clauses(text: str) -> list[str]:
+    return [part.strip() for part in re.split(r"[.!?;\n]+", text) if part.strip()]
+
+
+def _clause_kind(clause: str) -> str:
+    """Classify one clause. A denial or a prior period does not cover the next clause."""
+    lowered = " ".join(clause.lower().split())
+    if any(marker in lowered for marker in _PRIOR_PERIOD) and not any(
+        marker in lowered for marker in _CURRENT_PERIOD
+    ):
+        return "none"
+    if any(denial in lowered for denial in _DENIALS):
+        return "none"
+    operating = any(phrase in lowered for phrase in _OPERATING_CLAIMS)
+    gross = any(phrase in lowered for phrase in _GROSS_CLAIMS)
+    stripped = lowered
+    for phrase in (*_OPERATING_CLAIMS, *_GROSS_CLAIMS):
+        stripped = stripped.replace(phrase, " ")
+    bare = "profit" in stripped or "surplus" in stripped
+    if operating and (gross or bare):
+        return "ambiguous"
+    if operating:
+        return "operating"
+    if gross and bare:
+        return "ambiguous"
+    if gross:
+        return "gross"
+    if bare:
+        return "ambiguous"
+    return "none"
+
+
+def profit_claim_kind(text: str) -> str:
+    """Classify a caption. An operating claim survives a denial in another sentence."""
+    kinds = {_clause_kind(clause) for clause in _clauses(text)}
+    if "operating" in kinds:
+        return "operating"
+    if "ambiguous" in kinds:
+        return "ambiguous"
+    if "gross" in kinds:
+        return "gross"
+    return "none"
+
+
+def negative_result_called_profit(operating_result: Decimal | None, texts: list[str]) -> bool:
+    """Block a current operating-profit claim against a negative operating result.
+
+    A prior-period denial does not hide that claim. Gross profit is a different
+    metric and is not blocked here. Ambiguous wording is left for review.
+    """
+    if operating_result is None or operating_result >= 0:
+        return False
+    return any(profit_claim_kind(text) == "operating" for text in texts)
+
+
 class Publish(Exercise):
     title: Text
     model_version: Id
@@ -217,10 +430,19 @@ class Publish(Exercise):
     critical_findings: list[Text]
     limitations: list[Text]
     recommendation: Text
+    operating_result: DecimalString | None = None
 
     def evaluate(self):
         mismatches = [f.name for f in self.figures if f.model_version != self.model_version]
         blocks = self.critical_findings + [f"Model version mismatch in {m}" for m in mismatches]
+        wording = [
+            self.title,
+            self.recommendation,
+            *self.limitations,
+            *(figure.name for figure in self.figures),
+        ]
+        if negative_result_called_profit(self.operating_result, wording):
+            blocks.append("Negative operating result described as profit")
         unverified_units = set()
         mismatched_units = set()
         for figure in self.figures:
@@ -245,15 +467,22 @@ class Publish(Exercise):
             None
             if blocks
             else {
-                "title": self.title,
+                "title": (
+                    f"DEMO / FIXTURE · {self.title}"
+                    if self.fixture and not self.title.startswith("DEMO / FIXTURE")
+                    else self.title
+                ),
+                "fixture": self.fixture,
                 "model_version": self.model_version,
                 "figures": [f.model_dump(mode="json") for f in self.figures],
                 "unit_check": unit_check,
                 "limitations": self.limitations,
                 "recommendation": self.recommendation,
+                "operating_result": self.operating_result,
             }
         )
         return {
+            "operating_result": self.operating_result,
             "status": "blocked" if blocks else "draft",
             "unit_check": unit_check,
             "blocking_issues": blocks,

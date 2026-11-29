@@ -81,6 +81,8 @@ def _register(engine, project, run, policy, mode):
 
 
 def _policy(registry, source_hash, require_human, *, allowed_tools=(), max_output_tokens=1024):
+    from venturelab.skill_tools.gates import GATE_VERSION, gate_implementation_pin
+
     if not isinstance(source_hash, str) or re.fullmatch("[a-f0-9]{64}", source_hash) is None:
         raise ValueError("source snapshot requires a SHA-256 digest")
     if type(max_output_tokens) is not int or max_output_tokens < 1 or type(require_human) is not bool:
@@ -90,6 +92,8 @@ def _policy(registry, source_hash, require_human, *, allowed_tools=(), max_outpu
         "source_hash": source_hash,
         "human": require_human,
         "skills": {x.skill_id: asdict(x) for x in registry.pins},
+        "gate_version": GATE_VERSION,
+        "gate_pin": gate_implementation_pin(),
         "stages": STAGE_SKILLS,
         "allowed_tools": sorted(set(allowed_tools)),
         "max_output_tokens": max_output_tokens,
@@ -202,6 +206,7 @@ def _fixture_step(engine, registry, policy, lease):
         summary=result.summary,
         status=result.status,
         decision=decision,
+        unresolved_questions=result.unresolved_questions,
         write_records=save,
         records_hash=hashlib.sha256(data).hexdigest(),
     )
@@ -245,10 +250,20 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
             p.skill_id: asdict(p) for p in registry.pins
         }:
             raise Conflict("local runtime differs from the graph's pinned configuration")
+        from venturelab.skill_tools.gates import GATE_VERSION, gate_implementation_pin
+
+        if policy.get("gate_version") != GATE_VERSION or policy.get("gate_pin") != gate_implementation_pin():
+            raise Conflict("local runtime differs from the graph's pinned configuration")
         thread = _thread_id(db, run_id)
         mode = run["mode"]
     if (mode == "api") != (adapter is not None) or mode not in {"api", "fixture"}:
         raise Conflict("graph executor does not match run mode")
+    if answer is None:
+        current = engine.snapshot(run_id)
+        if "pending_leases" in current:
+            # No claim, receipt or human decision can progress yet. Reading
+            # status should neither grow checkpoints nor contend for the graph lock.
+            return dict(current, thread_id=thread, waiting_for_input=False)
     dispatch = APIDispatch(engine, ledger or CostLedger(engine.path)) if adapter is not None else None
     observed = set()
 
@@ -296,7 +311,7 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
                     receipt = await lookup(context["intent_id"], context["provider_request_id"])
                     if receipt is not None:
                         return receive(row, context["intent_id"], receipt)
-        lease = engine.claim(run_id, "langgraph")
+        lease = engine.claim(run_id, "langgraph", local_process=True)
         if lease is None:
             return _route("end")
         manifest = json.loads(engine.input_manifest(run_id, lease.task_id))
@@ -306,7 +321,7 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
         if mode == "fixture":
             leases = [lease]
             if lease.stage in {"technology", "market", "signals", "ip"}:
-                while (sibling := engine.claim(run_id, "langgraph")) is not None:
+                while (sibling := engine.claim(run_id, "langgraph", local_process=True)) is not None:
                     leases.append(sibling)
             outcomes = await asyncio.gather(
                 *(asyncio.to_thread(_fixture_step, engine, registry, policy, item) for item in leases),
@@ -445,15 +460,25 @@ def _historical_fixture(database, run_id, requested, answer):
             return None  # Normal admission and drive retain all current-version checks.
         stored = json.loads(run["policy"])
 
-        # Only bundled inputs and skill pins may drift on a historical fixture.
-        # All caller-selected policy, project and graph topology still have to match.
+        # Caller-selected policy must match. Procedure pins and the gate identity
+        # may be absent or different on a completed fixture from an older release.
+        # An unfinished run stays fenced to the policy that admitted it.
         def settings(policy):
-            return {k: v for k, v in policy.items() if k not in {"source_hash", "skills"}}
+            return {
+                key: value
+                for key, value in policy.items()
+                if key not in {"source_hash", "skills", "gate_version", "gate_pin"}
+            }
 
+        procedure_changed = (
+            stored.get("skills") != requested["skills"]
+            or stored.get("gate_version") != requested.get("gate_version")
+            or stored.get("gate_pin") != requested.get("gate_pin")
+        )
         if (
             _digest(stored) != run["seed"]
             or settings(stored) != settings(requested)
-            or stored["skills"] == requested["skills"]
+            or not procedure_changed
             or run["mode"] != "fixture"
             or run["project_id"] != "predictive-building-controls"
             or run["profile"] != "commercial-v1"

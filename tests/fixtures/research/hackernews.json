@@ -1,0 +1,14 @@
+{
+  "hits": [
+    {
+      "objectID": "101",
+      "title": "Heating controls failed on our site last winter and the workaround was manual override.",
+      "url": "https://example.com/stories/heating-controls",
+      "author": "example-operator",
+      "created_at": "2026-01-15T00:00:00.000Z",
+      "points": 12,
+      "num_comments": 3,
+      "story_text": null
+    }
+  ]
+}

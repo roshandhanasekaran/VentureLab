@@ -4,11 +4,76 @@ from datetime import datetime
 from threading import Barrier, Event
 
 import pytest
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
-from venturelab.benchmarks.service import create_app, ensure_initial_run
+from venturelab.benchmarks.service import benchmark_router, create_app, ensure_initial_run
 
 LOCAL_URL = "http://127.0.0.1:8765"
+BENCHMARK_API = "/api/benchmarks/v1"
+
+
+def test_standalone_namespaces_share_one_store_and_security_policy(tmp_path):
+    calls = []
+
+    def runner():
+        calls.append(1)
+        return {"edition": len(calls)}
+
+    with TestClient(create_app(tmp_path / "bench.sqlite", runner=runner), base_url=LOCAL_URL) as client:
+        assert client.get(f"{BENCHMARK_API}/health").json() == client.get("/api/health").json()
+        assert client.get(f"{BENCHMARK_API}/latest").status_code == 404
+        old = client.post("/api/runs").json()
+        assert client.get(f"{BENCHMARK_API}/runs/{old['id']}").json() == {"edition": 1}
+        for prefix in (BENCHMARK_API, "/api"):
+            assert (
+                client.post(prefix + "/runs", headers={"Origin": "https://outside.example"}).status_code
+                == 403
+            )
+            assert client.post(prefix + "/runs", json={"options": []}).status_code == 422
+        new = client.post(f"{BENCHMARK_API}/runs").json()
+        assert client.get(f"/api/runs/{new['id']}").json() == {"edition": 2}
+        assert client.get("/api/benchmarks").json() == client.get(f"{BENCHMARK_API}/latest").json()
+        assert (
+            client.get(f"{BENCHMARK_API}/runs").json()
+            == client.get("/api/runs").json()
+            == {"runs": [new, old]}
+        )
+        assert calls == [1, 1]
+
+
+def test_embedded_router_respects_host_deps_and_project_run_contract(tmp_path):
+    host = FastAPI()
+
+    @host.get("/api/health")
+    def portal_health():
+        return {"service": "workbench"}
+
+    @host.get("/api/runs/{run_id}")
+    def project_run(run_id: str):
+        return {"project_run_id": run_id}
+
+    def session_required(request: Request):
+        if request.cookies.get("local-session") != "example":
+            raise HTTPException(401)
+
+    host.include_router(
+        benchmark_router(tmp_path / "bench.sqlite", runner=lambda: {"cases": []}),
+        dependencies=[Depends(session_required)],
+    )
+    with TestClient(host) as client:
+        assert client.get("/api/health").json() == {"service": "workbench"}
+        assert client.get("/api/runs/old").json() == {"project_run_id": "old"}
+        assert client.get("/api/benchmarks").status_code == 404
+        assert client.get("/api/runs").status_code == 404
+        assert client.post(f"{BENCHMARK_API}/runs").status_code == 401
+        client.cookies.set("local-session", "example")
+        assert client.get(f"{BENCHMARK_API}/runs").json() == {"runs": []}
+        created = client.post(f"{BENCHMARK_API}/runs")
+        assert created.status_code == 201
+        run_id = created.json()["id"]
+        assert client.get(f"{BENCHMARK_API}/runs/{run_id}").json() == {"cases": []}
+        assert client.get(f"/api/runs/{run_id}").json() == {"project_run_id": run_id}
 
 
 def test_default_runner_serves_observed_product_comparisons(tmp_path):

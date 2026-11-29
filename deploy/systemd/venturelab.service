@@ -1,0 +1,27 @@
+[Unit]
+Description=VentureLab private local workbench
+After=network.target
+
+[Service]
+Type=simple
+User=venturelab
+Group=venturelab
+WorkingDirectory=/srv/venturelab
+StateDirectory=venturelab
+StateDirectoryMode=0700
+UMask=0077
+Environment=HOME=/var/lib/venturelab
+Environment=VENTURELAB_DATA_ROOT=/var/lib/venturelab
+Environment=VENTURELAB_APP_DB=/var/lib/venturelab/venturelab-app.sqlite
+Environment=VENTURELAB_SESSION_SECRET_FILE=/var/lib/venturelab/session.secret
+Environment=VENTURELAB_BIND_HOST=127.0.0.1
+EnvironmentFile=-/etc/venturelab/venturelab.env
+ExecStart=/srv/venturelab/.venv/bin/venturelab serve
+Restart=on-failure
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -74,6 +74,8 @@ Workflow events are emitted after the database commit. A rollback produces no co
 
 | Observed state | Operator or adapter action |
 | --- | --- |
+| A local graph or fixture worker was killed before dispatch | Start the same command with the original run ID and database paths. On a supported Linux host the next claim can recover the task immediately. The committed journal records `local_owner_exited_queued`, `local_owner_exited_failed` or `local_owner_exited_cancelled` according to the retry budget and run control. |
+| Another worker still owns the stage, or its exit cannot be verified | Read `pending_leases.next_deadlines` in the CLI or graph response. Each entry contains `stage`, `retry_at_unix` and `retry_after_seconds`. Retry at that deadline, or earlier once the local exit can be verified. Polling the parked graph leaves its checkpoint and event sequence unchanged. |
 | Ready or an expired local lease | Resume the same run and thread. The business database determines which work remains eligible. |
 | Waiting for input | Read the pending question, provide the decision on the same run, and preserve its input history. |
 | Run paused or cancellation requested | Read the durable controls before scheduling new work. Verify any outstanding external call before confirming remote cancellation. |
@@ -83,12 +85,30 @@ Workflow events are emitted after the database commit. A rollback produces no co
 | Changed skill pin, input hash or tool grant | Inspect the original run and installed version. Reproduce the pinned environment or admit a new run with the intended changes. |
 | Partial or failed review | Inspect findings, failed branch and remaining repair budget. Successful siblings have durable results. |
 
+Immediate recovery applies to workers that opted into process ownership when they claimed the task. It requires a matching Linux boot, PID namespace, user and procfs view. A live PID with a different recorded start time indicates reuse only if both readings share a known time namespace. Restricted procfs, legacy leases and other operating systems can require waiting for the original deadline. If procfs becomes unreadable while the owner is running, its heartbeat or completion may also have to wait for access to return. A granted external send stays in reconciliation across worker death and lease expiry. [SIGKILL, live lease and migration tests](../tests/test_local_worker_recovery.py)
+
 The API graph accepts a trusted, text-only Responses transport. Its request body has exactly four fields: `model`, `input`, `max_output_tokens` and `instructions`. The worker checks the bytes against the request intent, checks the model and output ceiling, and compares `instructions` to the pinned procedure. The byte-based input bound includes the input, instructions and framing allowance. The adapter is responsible for pricing additional model-specific overhead, respecting timeout and disabling automatic SDK retries. An out-of-scope tool or changed procedure is rejected before a dispatch grant.
 
 The independent crash cases terminate a subprocess immediately after a local result commit, after a synthetic provider send, and after accepting a synthetic provider receipt. Recovery reopens the business and checkpoint stores. The synthetic transport keeps a separate durable send log so the test can count external effects independently, verify one send per task and reconcile the ledger. A parked human decision also survives repeated polling and reopening. [Crash acceptance tests](../tests/test_graph_acceptance.py)
 
-Account entitlements, configured native routines, live xAI capability checks and billing observations belong to the separate Grok integration. Keep the default budget disabled until that integration has an enforceable price bound and authorisation.
+The workbench xAI worker uses a dated model snapshot, operator-verified context and tariff ceilings, and project and source grants. Paid execution defaults off. Its local capability check reads configuration and installed components. Confirm account entitlement separately. See [xAI project worker](xai-worker.md) for configuration, spending bounds and recovery. The [native Grok routine guide](native-routine.md) covers the separate subscription webhook and manual return.
 
 ## Verify a checkout and its distribution
 
 Run `python scripts/verify_core.py --python 3.12` from the repository root. The script runs lint, formatting checks and the full test suite, builds the source distribution and wheel, installs the base wheel in a fresh environment, executes all twelve packaged examples, installs the optional graph extra and checks a repeated graph run. It creates temporary environments and databases; package installation can use the network.
+
+
+## Back up and restore a local installation
+
+Stop the workbench and workers before a full backup so the application database, checkpoint databases and generated files represent the same point in time. The following commands use the default data layout. Use the same directory for all configured state and ledger files or back up external locations separately.
+
+```sh
+uv run --locked venturelab backup data backups/venturelab-001
+uv run --locked venturelab restore backups/venturelab-001 restored/venturelab-001
+```
+
+Each command requires a new destination. The backup uses SQLite's backup API for database files and hashes checked copies of regular files. Restore verifies the manifest and database integrity before publishing the restored directory. It omits the session signing key so the restored service can issue a fresh local session. Set `VENTURELAB_DATA_ROOT`, `VENTURELAB_APP_DB`, `VENTURELAB_SESSION_SECRET_FILE` and any external paths to the restored installation before starting it. Protect the backup as project data.
+
+### Private service on one Linux host
+
+The optional [systemd unit](../deploy/systemd/venturelab.service) assumes an installed checkout and compiled dashboard in `/srv/venturelab`, a dedicated `venturelab` user and group, and all working data in `/var/lib/venturelab`. Build the frontend and install the locked Python environment at that path before installing the unit. Keep the checkout readable by the service user. The service manager creates the private state directory. Optional site settings and credentials belong in a root-owned mode-0600 `/etc/venturelab/venturelab.env`. With the service started, open the workbench on the host or use an SSH tunnel to its loopback port. Stop the service before a full directory backup and start it again after the snapshot is complete.

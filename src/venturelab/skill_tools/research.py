@@ -95,9 +95,14 @@ class Market(Exercise):
     annual_price: Amount
     assumptions_version: Id
     alternatives: list[Text]
+    input_sources: dict[str, str] = Field(default_factory=dict)
 
     def evaluate(self):
-        spec = {k: getattr(self, k) for k in type(self).model_fields if k not in {"fixture", "alternatives"}}
+        spec = {
+            k: getattr(self, k)
+            for k in type(self).model_fields
+            if k not in {"fixture", "alternatives", "input_sources"}
+        }
         scope = MarketScope(**{key: spec.pop(key) for key in MarketScope.__dataclass_fields__})
         estimate = market_size(scope, **spec)
         return {
@@ -118,16 +123,27 @@ class Post(StrictModel):
     kind: Literal["first_hand", "promotional", "opinion", "repost"]
 
 
+class SignalRelation(StrictModel):
+    relationship_type: Text
+    procurement_kind: Text | None = None
+    procurement_evidence: Text | None = None
+    document_kind: Text | None = None
+
+
 class Signals(Exercise):
     posts: list[Post]
+    relationships: list[SignalRelation] = Field(default_factory=list)
 
     def evaluate(self):
+        from venturelab.skill_tools.origin import independent_origins
+
+        summary = independent_origins([post.model_dump() for post in self.posts])
         clusters = defaultdict(set)
         for post in self.posts:
-            clusters[post.theme].add(post.origin)
+            clusters[post.theme].add(post.origin.strip())
         return {
-            "capture_count": len(self.posts),
-            "origin_count": len({p.origin for p in self.posts}),
+            "capture_count": summary["capture_count"],
+            "origin_count": summary["origin_count"],
             "themes": {k: sorted(v) for k, v in clusters.items()},
             "posts": [p.model_dump() for p in self.posts],
             "interpretation": "Candidate hypotheses for primary discovery",
@@ -144,6 +160,7 @@ class Observation(StrictModel):
 class Discovery(Exercise):
     segment: Text
     observations: list[Observation]
+    questions: list[Text] | None = Field(default=None, min_length=1, max_length=25)
 
     def evaluate(self):
         interviews = {r.reference for r in self.observations if r.kind == "interview" and r.reference}
@@ -156,10 +173,13 @@ class Discovery(Exercise):
             "missing_roles": sorted(
                 {"user", "buyer", "approver", "gatekeeper"} - {o.role for o in self.observations}
             ),
-            "interview_guide": [
+            "interview_guide": self.questions
+            or [
                 "When did this problem last occur?",
                 "What did you do, and what did it cost?",
                 "Who approved the spend and how long did procurement take?",
+                "What commitment of time, data, or money did you make last time?",
+                "What is the next step, and who has to agree before it happens?",
             ],
         }
 

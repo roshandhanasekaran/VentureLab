@@ -8,8 +8,9 @@ from hashlib import sha256
 from venturelab.contracts import Limits, TaskEnvelope
 from venturelab.skills import SkillPin, SkillRegistry
 
-from .decisions import Finance, Funding, Learning, Publish, Review
+from .decisions import Finance, Funding, Learning, Publish, ReceiptLedger, Review
 from .examples import STAGE_SKILLS, fixture_skill_inputs, skill_input_example, stage_assignment
+from .gates import GATE_VERSION, evidence_gate, gate_implementation_pin, is_blocking
 from .research import Discovery, Feasibility, Intake, IntellectualProperty, Market, Signals, Strategy
 
 _MODELS = {
@@ -65,17 +66,47 @@ def _source_bytes(payload: dict) -> bytes:
     return raw
 
 
-def _evaluate(skill_id: str, raw: bytes) -> dict:
+def _evaluate(
+    skill_id: str, raw: bytes, *, assigned_project: str, receipt_ledger: ReceiptLedger | None
+) -> dict:
     data = _MODELS[skill_id].model_validate_json(raw)
     with localcontext() as context:
         # The shared contract allows up to 38 decimal digits and absolute scale 38.
         context.prec = 180
-        result = {"fixture": data.fixture, **data.evaluate()}
+        if isinstance(data, Funding):
+            value = data.evaluate(assigned_project=assigned_project, receipt_ledger=receipt_ledger)
+        else:
+            value = data.evaluate()
+        result = {"fixture": data.fixture, **value}
     return json.loads(json.dumps(result, default=_wire_value, allow_nan=False))
 
 
-def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, payload: dict) -> dict:
+def _require_installed_pin(pin: SkillPin) -> None:
+    """Refuse a pin that is not the catalog this process loaded with the gate.
+
+    SkillRegistry.load is the installed catalog. A registry built from an older
+    tree can still be passed in, and its pin is rejected before the gate runs.
+    """
+    try:
+        installed = SkillRegistry.load().pin(pin.skill_id)
+    except KeyError:
+        raise ValueError("unsupported skill pin") from None
+    if pin != installed:
+        raise ValueError("unsupported skill pin")
+
+
+def run_task_skill(
+    registry: SkillRegistry,
+    pin: SkillPin,
+    task: TaskEnvelope,
+    payload: dict,
+    *,
+    receipt_ledger: ReceiptLedger | None = None,
+) -> dict:
     """Run an assigned task under local-only grants and return the validated envelope and output."""
+    _require_installed_pin(pin)
+    if receipt_ledger is not None and pin.skill_id != "venturelab-funding":
+        raise ValueError("Only funding accepts a receipt ledger")
     raw = _source_bytes(payload)
     grants = skill_grants(pin.skill_id)
     used = []
@@ -87,7 +118,7 @@ def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, p
 
     def calculate(*, data):
         used.append(_METHODS[pin.skill_id])
-        return _evaluate(pin.skill_id, data)
+        return _evaluate(pin.skill_id, data, assigned_project=task.project_id, receipt_ledger=receipt_ledger)
 
     handlers = {"read_project_sources": read}
     if pin.skill_id in _METHODS:
@@ -98,15 +129,25 @@ def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, p
         if pin.skill_id in _METHODS:
             value = session.call(_METHODS[pin.skill_id], data=data)
         else:
-            value = _evaluate(pin.skill_id, data)
+            value = _evaluate(
+                pin.skill_id, data, assigned_project=task.project_id, receipt_ledger=receipt_ledger
+            )
+        gate = evidence_gate(pin.skill_id, json.loads(data), value)
+        value["evidence_outcome"] = gate["outcome"]
+        value["issues"] = gate["issues"]
+        value["unresolved_questions"] = gate["unresolved_questions"]
+        value["gate_version"] = GATE_VERSION
+        value["gate_pin"] = gate_implementation_pin()
         output.update(value)
         identity = assigned.model_dump(
             include={"schema_version", "project_id", "run_id", "task_id", "input_manifest_hash"}
         )
+        partial = value.get("status") == "blocked" or is_blocking(gate["outcome"])
         return {
             **identity,
-            "status": "partial" if value.get("status") == "blocked" else "succeeded",
+            "status": "partial" if partial else "succeeded",
             "summary": f"Executed {pin.skill_id} against the supplied local records.",
+            "unresolved_questions": gate["unresolved_questions"],
             "usage": {"billing_kind": "fixture" if value["fixture"] else "local", "actual_cost_usd": "0"},
         }
 
@@ -124,13 +165,25 @@ def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, p
     }
 
 
-def run_local_skill(registry: SkillRegistry, pin: SkillPin, payload: dict) -> dict:
-    """Pin a standalone invocation to its supplied JSON snapshot and the installed skill."""
+def run_local_skill(
+    registry: SkillRegistry,
+    pin: SkillPin,
+    payload: dict,
+    *,
+    receipt_ledger: ReceiptLedger | None = None,
+    assigned_project: str = "local",
+) -> dict:
+    """Pin a local invocation to the operator's project and immutable inputs."""
     raw = _source_bytes(payload)
-    digest = sha256(pin.content_hash.encode() + b"\0" + raw).hexdigest()
+    identity = sha256(pin.content_hash.encode() + b"\0" + raw)
+    if assigned_project != "local":
+        identity.update(b"\0project\0" + assigned_project.encode())
+    if receipt_ledger is not None:
+        identity.update(b"\0receipt-ledger\0" + receipt_ledger.model_dump_json().encode())
+    digest = identity.hexdigest()
     task = TaskEnvelope(
         schema_version=1,
-        project_id="local",
+        project_id=assigned_project,
         run_id="local-" + digest,
         task_id=pin.skill_id,
         input_manifest_hash=digest,
@@ -145,7 +198,7 @@ def run_local_skill(registry: SkillRegistry, pin: SkillPin, payload: dict) -> di
         success_conditions=["Validate and evaluate the pinned local inputs."],
         status="running",
     )
-    return run_task_skill(registry, pin, task, payload)
+    return run_task_skill(registry, pin, task, payload, receipt_ledger=receipt_ledger)
 
 
 def execute_skill(skill_id: str, payload: dict) -> dict:

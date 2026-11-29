@@ -10,10 +10,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
+
+from venturelab.spa import WorkbenchFiles
 
 Runner = Callable[[], dict]
 _LOG = logging.getLogger(__name__)
@@ -116,6 +117,58 @@ def _loopback_endpoint(url: str) -> tuple[str, str, int] | None:
     )
 
 
+def _routes(history: _History, *, legacy: bool = False, session_required: bool = False) -> APIRouter:
+    router = APIRouter(prefix="/api" if legacy else "/api/benchmarks/v1", tags=["benchmarks"])
+
+    @router.get("/health")
+    def health():
+        return {
+            "service": "venturelab-benchmarks",
+            "status": "ok",
+            "schema_version": 1,
+            **({"session_required": True} if session_required else {}),
+        }
+
+    @router.get("/benchmarks" if legacy else "/latest")
+    def latest():
+        return history.read()
+
+    @router.get("/runs")
+    def runs():
+        return {"runs": history.list_runs()}
+
+    @router.get("/runs/{run_id}")
+    def read(run_id: str):
+        return history.read(run_id)
+
+    @router.post("/runs", status_code=201)
+    async def rerun(request: Request):
+        if request.query_params:
+            raise HTTPException(status_code=422, detail="This benchmark run takes no parameters")
+        async for chunk in request.stream():
+            if chunk:
+                raise HTTPException(status_code=422, detail="This benchmark run takes no request body")
+        try:
+            return await run_in_threadpool(history.save)
+        except Exception as exc:
+            _LOG.exception("Benchmark run could not be saved")
+            raise HTTPException(status_code=500, detail="Benchmark run failed") from exc
+
+    return router
+
+
+def benchmark_router(
+    database: str | Path, *, runner: Runner | None = None, session_required: bool = False
+) -> APIRouter:
+    """Build the /api/benchmarks/v1 router for a host with its own session and origin controls.
+
+    The database is the existing benchmark snapshot file. Including the router does
+    not seed, rerun or migrate project data. Attach the host's authorization dependencies
+    via include_router and register API routes before mounting a static frontend.
+    """
+    return _routes(_History(database, runner), session_required=session_required)
+
+
 def create_app(
     database: str | Path, *, frontend: str | Path | None = None, runner: Runner | None = None
 ) -> FastAPI:
@@ -148,35 +201,13 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    @app.get("/api/health")
-    def health():
-        return {"service": "venturelab-benchmarks", "status": "ok", "schema_version": 1}
-
-    @app.get("/api/benchmarks")
-    def latest():
-        return history.read()
-
-    @app.get("/api/runs")
-    def runs():
-        return {"runs": history.list_runs()}
-
-    @app.get("/api/runs/{run_id}")
-    def read(run_id: str):
-        return history.read(run_id)
-
-    @app.post("/api/runs", status_code=201)
-    async def rerun(request: Request):
-        if request.query_params:
-            raise HTTPException(status_code=422, detail="This benchmark run takes no parameters")
-        async for chunk in request.stream():
-            if chunk:
-                raise HTTPException(status_code=422, detail="This benchmark run takes no request body")
-        try:
-            return await run_in_threadpool(history.save)
-        except Exception as exc:
-            _LOG.exception("Benchmark run could not be saved")
-            raise HTTPException(status_code=500, detail="Benchmark run failed") from exc
-
+    app.include_router(_routes(history))
+    app.include_router(_routes(history, legacy=True))
     if frontend is not None:
-        app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
+
+        @app.get("/", include_in_schema=False)
+        def benchmark_home():
+            return RedirectResponse("/benchmarks")
+
+        app.mount("/", WorkbenchFiles(directory=dist, html=True), name="dashboard")
     return app

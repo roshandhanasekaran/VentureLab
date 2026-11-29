@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from io import BytesIO
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from .contracts import Limits, Project, Source, SourceChunk, TaskEnvelope, validate_task_scope
 from .skills import SkillPin, SkillRegistry
@@ -104,7 +104,11 @@ def export_native_task(
         if pin is None:
             raise ValueError("Assigned skill is missing from the admitted catalog")
         registry.validate_assignment(pin, task, trusted_tools=allowed_tools, limits=limits)
-        procedure = registry.describe(pin.skill_id).instructions
+        definition = registry.describe(pin.skill_id)
+        procedure = definition.instructions
+        scripts = definition.scripts
+    else:
+        scripts = ()
     manifest = native_manifest(project, extracts, skill_pins=skill_pins)
     manifest_bytes = canonical_json(manifest)
     if sha256(workflow_manifest).hexdigest() != task.input_manifest_hash:
@@ -120,11 +124,13 @@ def export_native_task(
     by_id = {item.chunk.chunk_id: item.chunk.text for item in extracts}
     out = BytesIO()
     with ZipFile(out, "w") as bundle:
-        bundle.writestr("task.json", task.model_dump_json())
-        bundle.writestr("manifest.json", workflow_manifest)
-        bundle.writestr("sources.json", manifest_bytes)
+        bundle.writestr(ZipInfo("task.json"), task.model_dump_json())
+        bundle.writestr(ZipInfo("manifest.json"), workflow_manifest)
+        bundle.writestr(ZipInfo("sources.json"), manifest_bytes)
         if procedure is not None:
-            bundle.writestr("procedure/SKILL.md", procedure)
+            bundle.writestr(ZipInfo("procedure/SKILL.md"), procedure)
+            for name, data in scripts:
+                bundle.writestr(ZipInfo(f"procedure/scripts/{name}"), data)
         for entry in manifest["files"]:
-            bundle.writestr(entry["path"], by_id[entry["chunk_id"]])
+            bundle.writestr(ZipInfo(entry["path"]), by_id[entry["chunk_id"]])
     return out.getvalue()

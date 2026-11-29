@@ -1,0 +1,4 @@
+{
+  "see": "../capability_report.json",
+  "note": "The Codex report and the Cursor cloud report are one file at the repository root. This path remains so older links still resolve."
+}

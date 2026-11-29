@@ -69,9 +69,33 @@ class RevisionStore:
     """
 
     def __init__(self, path: str | Path):
+        self._bound = None
         self.path = Path(path)
         with closing(self._connect()) as db:
             db.executescript(_SCHEMA)
+
+    @classmethod
+    def bound(cls, db: sqlite3.Connection):
+        """Borrow an initialized application transaction without taking ownership of it."""
+        if not db.in_transaction:
+            raise ValueError("an active SQLite transaction is required")
+        store = cls.__new__(cls)
+        store._bound = db
+        return store
+
+    @staticmethod
+    def initialize(db: sqlite3.Connection):
+        """Create revision tables without committing a caller's surrounding migration."""
+        for statement in _SCHEMA.split(";"):
+            if statement.strip():
+                db.execute(statement)
+
+    def latest_version(self, project_id: str, record_id: str) -> int:
+        with self._transaction(write=False) as db:
+            return db.execute(
+                "SELECT COALESCE(MAX(version),0) FROM review_revisions WHERE project_id=? AND record_id=?",
+                (project_id, record_id),
+            ).fetchone()[0]
 
     def _connect(self):
         db = sqlite3.connect(self.path, isolation_level=None)
@@ -80,6 +104,11 @@ class RevisionStore:
 
     @contextmanager
     def _transaction(self, *, write: bool):
+        if self._bound is not None:
+            if not self._bound.in_transaction:
+                raise ValueError("the application transaction has ended")
+            yield self._bound
+            return
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
@@ -97,7 +126,9 @@ class RevisionStore:
         )
         return tuple(RevisionRef(*row) for row in rows)
 
-    def _insert(self, db, project_id, record_id, payload, expected_version, pins, restored_from):
+    def _insert(
+        self, db, project_id, record_id, payload, expected_version, pins, restored_from, *, frozen=False
+    ):
         if not project_id.strip() or not record_id.strip():
             raise ValueError("project_id and record_id are required")
         (latest,) = db.execute(
@@ -109,8 +140,12 @@ class RevisionStore:
         if len({pin.record_id for pin in pins}) != len(pins):
             raise ValueError("Each input may have only one pinned version")
         for pin in pins:
+            try:
+                self._row(db, project_id, pin)
+            except KeyError as exc:
+                raise RevisionConflict(f"Unavailable input {pin.record_id}@{pin.version}") from exc
             for dep_id, version, latest_dep in db.execute(_CLOSURE, self._params(project_id, pin)):
-                if latest_dep != version:
+                if latest_dep is None or (not frozen and latest_dep != version):
                     raise RevisionConflict(f"Unavailable or superseded input {dep_id}@{version}")
                 if dep_id == record_id:
                     raise ValueError("An output cannot be an ancestor of its own inputs")
@@ -136,6 +171,12 @@ class RevisionStore:
         encoded = json.dumps(payload, sort_keys=True, allow_nan=False)
         with self._transaction(write=True) as db:
             return self._insert(db, project_id, record_id, encoded, expected_version, dependencies, None)
+
+    def record_frozen_output(self, project_id, record_id, payload, *, dependencies):
+        """Record a uniquely identified completed calculation even if its admitted inputs are now stale."""
+        encoded = json.dumps(payload, sort_keys=True, allow_nan=False)
+        with self._transaction(write=True) as db:
+            return self._insert(db, project_id, record_id, encoded, 0, dependencies, None, frozen=True)
 
     def restore(self, project_id: str, historical: RevisionRef, *, expected_version: int) -> RevisionRef:
         """Copy a historical payload forward, recording its origin and checking its pins."""

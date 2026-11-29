@@ -1,0 +1,200 @@
+.benchmark-workbench .scenario {
+  --scenario-gross: #98642d;
+  margin-block: 18px;
+  min-width: 0;
+}
+.dark .benchmark-workbench .scenario {
+  --scenario-gross: #e6b47e;
+}
+.benchmark-workbench .scenario-head,
+.benchmark-workbench .scenario-figure figcaption {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.benchmark-workbench .scenario-head p,
+.benchmark-workbench .scenario-note,
+.benchmark-workbench .scenario-method,
+.benchmark-workbench .scenario-axis {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.benchmark-workbench .scenario-head p {
+  font-size: 0.87rem;
+  margin-top: 4px;
+}
+.benchmark-workbench .scenario-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.76rem;
+  padding: 7px 9px;
+}
+.benchmark-workbench .scenario-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.benchmark-workbench .scenario-fields label {
+  display: block;
+  font-size: 0.79rem;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.benchmark-workbench .scenario-input {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  padding-right: 9px;
+}
+.benchmark-workbench .scenario-input:focus-within {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.benchmark-workbench .scenario .scenario-input input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  border-radius: 7px;
+  padding: 8px 6px 8px 10px;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+}
+.benchmark-workbench .scenario-input span {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.benchmark-workbench .scenario-note,
+.benchmark-workbench .scenario-method {
+  font-size: 0.79rem;
+  margin-top: 9px;
+}
+.benchmark-workbench .scenario-results {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  margin-top: 19px;
+  padding: 17px 0 12px;
+  gap: 14px 42px;
+}
+.benchmark-workbench .scenario-results span,
+.benchmark-workbench .scenario-results strong {
+  display: block;
+}
+.benchmark-workbench .scenario-results span {
+  font-size: 0.79rem;
+  color: var(--muted);
+}
+.benchmark-workbench .scenario-results strong {
+  font-size: clamp(1.3rem, 2.4vw, 1.9rem);
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.benchmark-workbench .scenario-results > div:first-child strong {
+  color: var(--teal);
+}
+.benchmark-workbench .scenario-figure {
+  margin: 8px 0 0;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 13px 10px 7px;
+}
+.benchmark-workbench .scenario-figure figcaption {
+  align-items: center;
+  padding: 0 4px;
+  font-size: 0.81rem;
+}
+.benchmark-workbench .scenario-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  flex-wrap: wrap;
+}
+.benchmark-workbench .scenario-keys i {
+  width: 18px;
+  display: inline-block;
+}
+.benchmark-workbench .scenario-key-net {
+  border-top: 3px solid var(--teal);
+  margin-left: 6px;
+}
+.benchmark-workbench .scenario-key-gross {
+  border-top: 2px dashed var(--scenario-gross);
+}
+.benchmark-workbench .scenario-plot {
+  height: 235px;
+  width: 100%;
+}
+.benchmark-workbench .scenario-axis {
+  text-align: center;
+  font-size: 0.73rem;
+}
+.benchmark-workbench .scenario-table {
+  font-size: 0.8rem;
+  margin-top: 10px;
+}
+.benchmark-workbench .scenario-table summary {
+  cursor: pointer;
+  color: var(--teal);
+  padding: 4px 0;
+  width: fit-content;
+}
+.benchmark-workbench .scenario-table table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 7px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.benchmark-workbench .scenario-table td,
+.benchmark-workbench .scenario-table th {
+  text-align: right;
+  white-space: normal;
+  padding: 6px 8px;
+}
+.benchmark-workbench .scenario-table th:first-child {
+  text-align: left;
+}
+.benchmark-workbench .scenario-method {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+}
+@media (max-width: 600px) {
+  .benchmark-workbench .scenario-fields {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .benchmark-workbench .scenario-fields > div {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    align-items: center;
+    gap: 6px;
+  }
+  .benchmark-workbench .scenario-fields label {
+    margin: 0;
+  }
+  .benchmark-workbench .scenario-plot {
+    height: 205px;
+  }
+  .benchmark-workbench .scenario-figure figcaption {
+    gap: 7px;
+  }
+  .benchmark-workbench .scenario-results {
+    gap: 10px 20px;
+  }
+}
