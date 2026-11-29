@@ -45,7 +45,9 @@ What is still a second implementation, and why it was not switched in this chang
 
 Question: should brief upload create Astra `Source` records so native export replaces the dashboard ZIP, and should the finance page read only `RevisionStore`? Until that is decided, the dashboard job queue and the core workflow both exist. The cost ledger does not.
 
-Builder code that used to sit in Astra-owned packages now lives under `src/venturelab/appkit/` (`inputs.py`, `rules.py`, `paths.py`, `redact.py`, `session.py`). `finance/venture.py` and `contracts/enums.py` were unused and have been removed. Please sign this move off if `appkit` is the wrong home.
+Builder code that used to sit in Astra-owned packages now lives under `src/venturelab/appkit/` (`inputs.py`, `rules.py`, `paths.py`, `redact.py`, `session.py`, `core_bridge.py`). `costs/` and `security/` no longer have source files. `finance/venture.py` and `contracts/enums.py` were unused and have been removed. Please sign this move off if `appkit` is the wrong home.
+
+`src/venturelab/workflow/planner.py` is the dashboard's example queue. It lives inside `workflow/`, which is your package. Say if that file should move out of `workflow/` so the engine package stays yours alone.
 
 ## VL-008 — One graph worker
 
