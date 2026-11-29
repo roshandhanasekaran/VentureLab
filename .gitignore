@@ -2,12 +2,24 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+
+# Runtime data (databases, uploads, artifacts, session secret)
+data/
+*.sqlite
+*.sqlite3
+*.sqlite*
+*.db
 
 # Dependencies and generated output
 node_modules/
 dist/
 build/
 coverage/
+htmlcov/
+.coverage
+.coverage.*
 
 # Python
 __pycache__/
@@ -17,9 +29,15 @@ __pycache__/
 .ruff_cache/
 data/
 venturelab-case.jsonl
+.mypy_cache/
 *.egg-info/
 
 # Editors and operating systems
 .idea/
 .vscode/
 .DS_Store
+
+# Playwright
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/blob-report/

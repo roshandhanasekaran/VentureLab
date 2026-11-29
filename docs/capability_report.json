@@ -1,0 +1,27 @@
+{
+  "product": "Cursor cloud agent running the VentureLab build. Not native Grok Bot, Grok Build, or OpenClaw.",
+  "delegation": "This process can run the build itself. Native Grok Bot groups of two to six were not observed here.",
+  "os": "Linux-6.12.113+-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "node": "v22.23.4",
+  "pnpm": "10.33.4",
+  "uv": "uv 0.13.10 (x86_64-unknown-linux-gnu)",
+  "bind_host": "127.0.0.1",
+  "paid_api_enabled": false,
+  "api_run_budget_usd": "0",
+  "api_month_budget_usd": "0",
+  "research_live": false,
+  "execution_mode": "assisted",
+  "fixture_mode": false,
+  "xai_key_present": false,
+  "webhook_configured": false,
+  "libreoffice": null,
+  "recalculation": "not_run",
+  "filesystem_persistence": true,
+  "database": "sqlite",
+  "unknowns": [
+    "Roshan's actual Grok product and subscription limits were not visible to this agent.",
+    "Native webhook completion is not observable from HTTP 200.",
+    "LibreOffice UNO calculateAll was not executed."
+  ]
+}

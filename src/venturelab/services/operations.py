@@ -1,0 +1,1580 @@
+"""Local use cases for the first release and the disabled adapters."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from venturelab.artifacts.render import (
+    converter_capability,
+    extract_docx_text,
+    extract_pptx_text,
+    format_gbp,
+    inspect_workbook_formulas,
+    write_deck,
+    write_monthly_csv,
+    write_report,
+    write_workbook,
+)
+from venturelab.contracts import DEMO_LABEL, SCHEMA_VERSION
+from venturelab.contracts.finance import CustomerAssumptions, VendorAssumptions
+from venturelab.errors import (
+    AppError,
+    BundleRejected,
+    ConflictError,
+    FixtureResearchRejected,
+    NotFound,
+    PaidApiDisabled,
+    PreconditionRequired,
+)
+from venturelab.finance.customer import calculate_customer
+from venturelab.finance.venture import calculate_venture
+from venturelab.review.rules import (
+    reject_if_fixture_presented_as_research,
+    require_real_source_for_support,
+)
+from venturelab.security.paths import data_path
+from venturelab.security.redact import redact
+from venturelab.settings import Settings
+from venturelab.storage.orm import (
+    ArtifactDependencyRow,
+    ArtifactRow,
+    AssumptionRow,
+    ClaimRow,
+    ClaimSourceRow,
+    DecisionRow,
+    FindingRow,
+    IdempotencyRow,
+    OrganisationRow,
+    PreferenceRow,
+    ProjectRevisionRow,
+    ProjectRow,
+    ProviderRequestRow,
+    RelationshipRow,
+    RunEventRow,
+    RunRow,
+    SignalRow,
+    SourceRow,
+    TaskResultRow,
+    TaskRow,
+)
+from venturelab.util import new_id, sha256_bytes, sha256_json, utcnow
+from venturelab.workflow.planner import WORKFLOWS
+
+MAX_UPLOAD = 10 * 1024 * 1024
+MAX_ARCHIVE = 20 * 1024 * 1024
+
+
+def project_labels(data_class: str, fictional: bool = False) -> dict:
+    """Columns shared by stored records. Research presentation is separate."""
+    if data_class == "fixture" or fictional:
+        return {"data_class": "fixture", "demo_label": DEMO_LABEL, "fictional": True}
+    return {"data_class": "user", "demo_label": None, "fictional": False}
+
+
+def presented_flag(labels: dict, presented: bool = False) -> dict:
+    if labels["data_class"] == "fixture" or labels["fictional"]:
+        presented = False
+    return {**labels, "presented_as_research": presented}
+
+
+def _root(settings: Settings) -> Path:
+    root = Path(settings.data_root)
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _write(settings: Settings, key: str, data: bytes) -> str:
+    path = data_path(_root(settings), *key.split("/"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return key
+
+
+def _read(settings: Settings, key: str) -> bytes:
+    path = data_path(_root(settings), *key.split("/"))
+    return path.read_bytes()
+
+
+def add_event(
+    session: Session, run: RunRow, event_type: str, actor: str, payload: dict
+) -> RunEventRow:
+    run.event_seq = int(run.event_seq or 0) + 1
+    event = RunEventRow(
+        id=new_id("evt"),
+        run_id=run.id,
+        seq=run.event_seq,
+        event_type=event_type,
+        actor=actor,
+        payload_json=redact(payload),
+        created_at=utcnow(),
+    )
+    session.add(event)
+    run.updated_at = event.created_at
+    return event
+
+
+def get_project(session: Session, project_id: str) -> ProjectRow:
+    project = session.get(ProjectRow, project_id)
+    if project is None:
+        raise NotFound(f"project {project_id}")
+    return project
+
+
+def public_project(row: ProjectRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional), row.presented_as_research
+    )
+    return {
+        "id": row.id,
+        "name": row.name,
+        "objective": row.objective,
+        "geography": row.geography,
+        "reporting_currency": row.reporting_currency,
+        "requirements_version": row.requirements_version,
+        "archived": row.archived,
+        "version": row.version,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        **labels,
+    }
+
+
+def create_project(session: Session, payload: dict) -> ProjectRow:
+    labels = project_labels(payload.get("data_class", "user"), bool(payload.get("fictional")))
+    if labels["data_class"] == "fixture" and payload.get("presented_as_research"):
+        raise FixtureResearchRejected()
+    now = utcnow()
+    project = ProjectRow(
+        id=payload.get("id") or new_id("prj"),
+        name=payload["name"],
+        objective=payload.get("objective") or "",
+        geography=payload.get("geography") or "",
+        reporting_currency=payload.get("reporting_currency") or "GBP",
+        source_policy_json={"remote_processing": "local-only"},
+        requirements_version=None,
+        archived=False,
+        version=1,
+        created_at=now,
+        updated_at=now,
+        **labels,
+    )
+    session.add(project)
+    session.flush()
+    _snapshot(session, project)
+    return project
+
+
+def _snapshot(session: Session, project: ProjectRow) -> None:
+    session.add(
+        ProjectRevisionRow(
+            id=new_id("rev"),
+            project_id=project.id,
+            version=project.version,
+            snapshot_json=public_project(project),
+            created_at=utcnow(),
+        )
+    )
+
+
+def update_project(
+    session: Session, project_id: str, changes: dict, if_match: str | None
+) -> ProjectRow:
+    project = get_project(session, project_id)
+    if if_match is None:
+        raise PreconditionRequired()
+    if str(project.version) != if_match:
+        raise ConflictError(
+            f"Project version is {project.version}. Reload it before saving.",
+            resource=project.id,
+        )
+    if changes.get("presented_as_research") and (
+        project.data_class == "fixture" or project.fictional
+    ):
+        raise FixtureResearchRejected()
+    for field in ("name", "objective", "geography", "reporting_currency"):
+        if field in changes and changes[field] is not None:
+            setattr(project, field, changes[field])
+    if "archived" in changes and changes["archived"] is not None:
+        project.archived = bool(changes["archived"])
+    project.version += 1
+    project.updated_at = utcnow()
+    _snapshot(session, project)
+    return project
+
+
+def list_projects(
+    session: Session, *, limit: int, cursor: str | None, query: str | None, include_archived: bool
+) -> dict:
+    stmt = select(ProjectRow).order_by(ProjectRow.created_at, ProjectRow.id)
+    if not include_archived:
+        stmt = stmt.where(ProjectRow.archived.is_(False))
+    if query:
+        stmt = stmt.where(ProjectRow.name.contains(query))
+    if cursor:
+        created, project_id = cursor.split("|", 1)
+        stmt = stmt.where(
+            (ProjectRow.created_at > created)
+            | ((ProjectRow.created_at == created) & (ProjectRow.id > project_id))
+        )
+    rows = list(session.scalars(stmt.limit(limit + 1)))
+    next_cursor = None
+    if len(rows) > limit:
+        last = rows[limit - 1]
+        next_cursor = f"{last.created_at}|{last.id}"
+        rows = rows[:limit]
+    return {"projects": [public_project(row) for row in rows], "next_cursor": next_cursor}
+
+
+def add_document(
+    session: Session,
+    settings: Settings,
+    project_id: str,
+    filename: str,
+    content: bytes,
+    *,
+    text: str | None = None,
+) -> dict:
+    project = get_project(session, project_id)
+    if len(content) > MAX_UPLOAD:
+        raise BundleRejected("The file is larger than 10 MB.", "upload_too_large")
+    if not content and not text:
+        raise BundleRejected("The document is empty.")
+    labels = project_labels(project.data_class, project.fictional)
+    source_id = new_id("src")
+    key = f"projects/{project.id}/sources/{source_id}.bin"
+    _write(settings, key, content or (text or "").encode("utf-8"))
+    extracted = text if text is not None else _extract(filename, content)
+    source = SourceRow(
+        id=source_id,
+        project_id=project.id,
+        title=Path(filename).name[:300] or "untitled",
+        publisher="local upload",
+        url=None,
+        storage_key=key,
+        original_filename=Path(filename).name[:300],
+        content_hash=sha256_bytes(content or extracted.encode("utf-8")),
+        source_type="document",
+        access_status="local",
+        extracted_text=extracted,
+        published_at=None,
+        retrieved_at=utcnow(),
+        created_at=utcnow(),
+        **labels,
+    )
+    session.add(source)
+    session.flush()
+    _index_source(session, source)
+    return public_source(source)
+
+
+def _extract(filename: str, content: bytes) -> str:
+    if filename.lower().endswith(".pdf"):
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(content))
+        return "\n".join((page.extract_text() or "") for page in reader.pages)
+    return content.decode("utf-8", errors="replace")
+
+
+def _index_source(session: Session, source: SourceRow) -> None:
+    from sqlalchemy import text
+
+    session.execute(
+        text("INSERT INTO source_fts (source_id, title, body) VALUES (:id, :title, :body)"),
+        {"id": source.id, "title": source.title, "body": source.extracted_text[:20000]},
+    )
+
+
+def public_source(row: SourceRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional),
+        getattr(row, "presented_as_research", False),
+    )
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "title": row.title,
+        "publisher": row.publisher,
+        "url": row.url,
+        "content_hash": row.content_hash,
+        "source_type": row.source_type,
+        "access_status": row.access_status,
+        "original_filename": row.original_filename,
+        "published_at": row.published_at,
+        "retrieved_at": row.retrieved_at,
+        "created_at": row.created_at,
+        "excerpt": (row.extracted_text or "")[:600],
+        **labels,
+    }
+
+
+def list_sources(session: Session, project_id: str) -> list[dict]:
+    get_project(session, project_id)
+    rows = session.scalars(select(SourceRow).where(SourceRow.project_id == project_id)).all()
+    return [public_source(row) for row in rows]
+
+
+def public_claim(row: ClaimRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional), row.presented_as_research
+    )
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "run_id": row.run_id,
+        "task_id": row.task_id,
+        "assertion": row.assertion,
+        "provenance_kind": row.provenance_kind,
+        "support_status": "unreviewed" if labels["data_class"] == "fixture" else row.support_status,
+        "scope": row.scope,
+        "units": row.units,
+        "caveats": row.caveats,
+        "created_at": row.created_at,
+        **labels,
+    }
+
+
+def list_claims(session: Session, project_id: str) -> list[dict]:
+    get_project(session, project_id)
+    rows = session.scalars(select(ClaimRow).where(ClaimRow.project_id == project_id)).all()
+    return [public_claim(row) for row in rows]
+
+
+def create_assumption(session: Session, project_id: str, payload: dict) -> AssumptionRow:
+    project = get_project(session, project_id)
+    customer = CustomerAssumptions.model_validate(payload["customer"])
+    vendor = VendorAssumptions.model_validate(payload["vendor"])
+    labels = project_labels(project.data_class, project.fictional or customer.fictional)
+    existing = session.scalars(
+        select(AssumptionRow)
+        .where(AssumptionRow.project_id == project.id)
+        .order_by(AssumptionRow.version)
+    ).all()
+    family_id = existing[-1].family_id if existing else new_id("fam")
+    version = (existing[-1].version + 1) if existing else 1
+    row = AssumptionRow(
+        id=new_id("asm"),
+        project_id=project.id,
+        family_id=family_id,
+        version=version,
+        definition=payload.get("definition") or "Assumption version",
+        unit=customer.currency,
+        rationale=payload.get("rationale") or "",
+        owner=payload.get("owner") or "local-user",
+        customer_json=customer.model_dump(mode="json"),
+        vendor_json=vendor.model_dump(mode="json"),
+        created_at=utcnow(),
+        **labels,
+    )
+    session.add(row)
+    session.flush()
+    _mark_family_stale(session, project.id, family_id, row.id)
+    return row
+
+
+def _mark_family_stale(session: Session, project_id: str, family_id: str, current_id: str) -> None:
+    old_ids = {
+        row.id
+        for row in session.scalars(
+            select(AssumptionRow).where(AssumptionRow.family_id == family_id)
+        ).all()
+        if row.id != current_id
+    }
+    if not old_ids:
+        return
+    for artifact in session.scalars(
+        select(ArtifactRow).where(ArtifactRow.project_id == project_id)
+    ).all():
+        if artifact.assumption_version_id in old_ids:
+            artifact.freshness = "stale"
+
+
+def public_assumption(row: AssumptionRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional),
+        getattr(row, "presented_as_research", False),
+    )
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "family_id": row.family_id,
+        "version": row.version,
+        "definition": row.definition,
+        "unit": row.unit,
+        "rationale": row.rationale,
+        "owner": row.owner,
+        "customer": row.customer_json,
+        "vendor": row.vendor_json,
+        "created_at": row.created_at,
+        **labels,
+    }
+
+
+def list_assumptions(session: Session, project_id: str) -> list[dict]:
+    get_project(session, project_id)
+    rows = session.scalars(
+        select(AssumptionRow)
+        .where(AssumptionRow.project_id == project_id)
+        .order_by(AssumptionRow.version)
+    ).all()
+    return [public_assumption(row) for row in rows]
+
+
+def latest_assumption(session: Session, project_id: str) -> AssumptionRow:
+    row = session.scalars(
+        select(AssumptionRow)
+        .where(AssumptionRow.project_id == project_id)
+        .order_by(AssumptionRow.version.desc())
+    ).first()
+    if row is None:
+        raise AppError(
+            "assumptions_missing", "Add assumptions before calculating.", 409, resource=project_id
+        )
+    return row
+
+
+def build_model(customer, vendor, labels: dict) -> dict:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "customer": customer.model_dump(mode="json"),
+        "vendor": {
+            key: value for key, value in vendor.model_dump(mode="json").items() if key != "months"
+        },
+        "vendor_months": vendor.model_dump(mode="json")["months"],
+        "cash_increased_while_loss": vendor.cash_increased_while_loss,
+        **presented_flag(labels, False),
+    }
+
+
+def write_model_artifacts(
+    session: Session,
+    settings: Settings,
+    project: ProjectRow,
+    run: RunRow | None,
+    assumption: AssumptionRow,
+    model: dict,
+) -> list[dict]:
+    labels = project_labels(model["data_class"], model["fictional"])
+    pack = new_id("pack")
+    base = f"projects/{project.id}/artifacts/{pack}"
+    customer = model["customer"]
+    vendor = {**model["vendor"], "cash_increased_while_loss": model["cash_increased_while_loss"]}
+    converter = converter_capability()
+    files: list[tuple[str, str, str, bytes, str]] = []
+
+    json_bytes = json.dumps(model, indent=2, sort_keys=True).encode("utf-8") + b"\n"
+    files.append(("model_results.json", "application/json", "model_results", json_bytes, "not_run"))
+
+    xlsx_path = data_path(_root(settings), *f"{base}/model.xlsx".split("/"))
+    xlsx_path.parent.mkdir(parents=True, exist_ok=True)
+    customer_inputs = assumption.customer_json
+    formula_status = write_workbook(xlsx_path, customer_inputs, vendor, labels["fictional"])
+    files.append(
+        (
+            "model.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "workbook",
+            xlsx_path.read_bytes(),
+            formula_status,
+        )
+    )
+
+    docx_path = xlsx_path.parent / "brief.docx"
+    write_report(docx_path, project.name, {**model, "vendor": vendor})
+    files.append(
+        (
+            "brief.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "report",
+            docx_path.read_bytes(),
+            "not_run",
+        )
+    )
+
+    pptx_path = xlsx_path.parent / "deck.pptx"
+    write_deck(pptx_path, project.name, {**model, "vendor": vendor})
+    files.append(
+        (
+            "deck.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "deck",
+            pptx_path.read_bytes(),
+            "not_run",
+        )
+    )
+
+    csv_path = xlsx_path.parent / "months.csv"
+    write_monthly_csv(csv_path, model["vendor_months"])
+    files.append(("months.csv", "text/csv", "monthly_csv", csv_path.read_bytes(), "not_run"))
+
+    docx_text = extract_docx_text(docx_path)
+    pptx_text = extract_pptx_text(pptx_path)
+    gross = format_gbp(customer["gross_annual_saving_gbp"])
+    if gross not in docx_text or gross not in pptx_text:
+        raise AppError(
+            "artifact_mismatch", "The report or deck does not contain the model figure.", 500
+        )
+    if labels["fictional"] and (DEMO_LABEL not in docx_text or DEMO_LABEL not in pptx_text):
+        raise AppError("fixture_label_missing", "Fixture artifacts must show DEMO/FIXTURE.", 500)
+
+    created = []
+    for filename, mime, kind, data, formula_status in files:
+        key = f"{base}/{filename}"
+        if filename != "model.xlsx":
+            _write(settings, key, data)
+        artifact = ArtifactRow(
+            id=new_id("art"),
+            project_id=project.id,
+            run_id=None if run is None else run.id,
+            kind=kind,
+            filename=filename,
+            mime=mime,
+            storage_key=key,
+            content_hash=sha256_bytes(data if filename != "model.xlsx" else xlsx_path.read_bytes()),
+            assumption_version_id=assumption.id,
+            review_status="generated",
+            freshness="fresh",
+            validation_status="not_run",
+            formula_inspection_status=formula_status if kind == "workbook" else "not_run",
+            recalculation_status=str(converter["recalculation_status"]),
+            pdf_preview_status=str(converter["pdf_preview_status"]),
+            created_at=utcnow(),
+            **labels,
+        )
+        if kind == "workbook":
+            artifact.content_hash = sha256_bytes(xlsx_path.read_bytes())
+        session.add(artifact)
+        session.flush()
+        session.add(
+            ArtifactDependencyRow(
+                id=new_id("dep"),
+                artifact_id=artifact.id,
+                dependency_type="assumption_version",
+                dependency_id=assumption.id,
+            )
+        )
+        created.append(public_artifact(artifact))
+    # Drop the on-disk xlsx duplicate write: write_workbook already wrote it at the key path.
+    return created
+
+
+def public_artifact(row: ArtifactRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional),
+        getattr(row, "presented_as_research", False),
+    )
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "run_id": row.run_id,
+        "kind": row.kind,
+        "filename": row.filename,
+        "mime": row.mime,
+        "content_hash": row.content_hash,
+        "assumption_version_id": row.assumption_version_id,
+        "review_status": row.review_status,
+        "freshness": row.freshness,
+        "validation_status": row.validation_status,
+        "formula_inspection_status": row.formula_inspection_status,
+        "recalculation_status": row.recalculation_status,
+        "pdf_preview_status": row.pdf_preview_status,
+        "created_at": row.created_at,
+        "download_path": f"/api/artifacts/{row.id}/download",
+        **labels,
+    }
+
+
+def calculate_for_assumption(
+    session: Session, settings: Settings, project_id: str, assumption_id: str | None
+) -> dict:
+    project = get_project(session, project_id)
+    assumption = (
+        session.get(AssumptionRow, assumption_id)
+        if assumption_id
+        else latest_assumption(session, project_id)
+    )
+    if assumption is None or assumption.project_id != project.id:
+        raise NotFound("assumption")
+    customer = calculate_customer(CustomerAssumptions.model_validate(assumption.customer_json))
+    vendor = calculate_venture(VendorAssumptions.model_validate(assumption.vendor_json))
+    labels = project_labels(project.data_class, project.fictional)
+    model = build_model(customer, vendor, labels)
+    run = _open_run(
+        session,
+        settings,
+        project,
+        mode="fixture" if labels["data_class"] == "fixture" else "assisted",
+        workflow="finance-calculate",
+        title="Scenario calculation",
+        assumption_id=assumption.id,
+    )
+    run.status = "succeeded"
+    run.summary = "Deterministic calculation. Not observed research."
+    run.finished_at = utcnow()
+    add_event(
+        session, run, "calculation_completed", "finance", {"assumption_version_id": assumption.id}
+    )
+    artifacts = write_model_artifacts(session, settings, project, run, assumption, model)
+    return {"run": public_run(session, run), "model": model, "artifacts": artifacts}
+
+
+def _open_run(
+    session: Session,
+    settings: Settings,
+    project: ProjectRow,
+    *,
+    mode: str,
+    workflow: str,
+    title: str,
+    assumption_id: str | None,
+) -> RunRow:
+    labels = project_labels(project.data_class, project.fictional)
+    if mode == "fixture":
+        labels = project_labels("fixture", True)
+    now = utcnow()
+    run = RunRow(
+        id=new_id("run"),
+        project_id=project.id,
+        parent_run_id=None,
+        mode=mode,
+        workflow=workflow,
+        workflow_version="1",
+        config_hash=sha256_json(
+            {"mode": mode, "workflow": workflow, "paid": settings.paid_api_enabled}
+        ),
+        status="queued",
+        title=title,
+        assumption_version_id=assumption_id,
+        event_seq=0,
+        summary="",
+        created_at=now,
+        updated_at=now,
+        finished_at=None,
+        **labels,
+    )
+    session.add(run)
+    session.flush()
+    add_event(
+        session, run, "run_admitted", "api", {"mode": mode, "workflow": workflow, "durable": True}
+    )
+    return run
+
+
+def create_workflow_run(
+    session: Session, settings: Settings, project_id: str, payload: dict
+) -> dict:
+    project = get_project(session, project_id)
+    mode = payload.get("mode") or "fixture"
+    workflow = payload.get("workflow") or "example"
+    if mode == "api":
+        raise PaidApiDisabled()
+    if mode not in {"fixture", "assisted"}:
+        raise AppError("unsupported_mode", f"Mode {mode} is not available.", 409)
+    if workflow not in WORKFLOWS:
+        raise AppError("unknown_workflow", f"Unknown workflow {workflow}.", 404)
+    assumption = None
+    if workflow == "example":
+        assumption = latest_assumption(session, project.id)
+    labels = project_labels(
+        "fixture" if mode == "fixture" else project.data_class,
+        mode == "fixture" or project.fictional,
+    )
+    run = _open_run(
+        session,
+        settings,
+        project,
+        mode=mode,
+        workflow=workflow,
+        title=payload.get("title") or workflow,
+        assumption_id=None if assumption is None else assumption.id,
+    )
+    run.data_class = labels["data_class"]
+    run.demo_label = labels["demo_label"]
+    run.fictional = labels["fictional"]
+    run.presented_as_research = False
+    files = _input_files(session, settings, project, assumption)
+    manifest_hash, entries = _manifest(files)
+    key_to_id: dict[str, str] = {}
+    for spec in WORKFLOWS[workflow]:
+        task_id = new_id("task")
+        key_to_id[spec["key"]] = task_id
+    for spec in WORKFLOWS[workflow]:
+        native = bool(spec["native"])
+        task = TaskRow(
+            id=key_to_id[spec["key"]],
+            run_id=run.id,
+            project_id=project.id,
+            role=spec["role"],
+            skill=spec["skill"],
+            skill_version="1.0.0",
+            objective=spec["objective"],
+            status="waiting_native" if native else "queued",
+            input_manifest_hash=manifest_hash,
+            dependencies_json=[key_to_id[item] for item in spec["deps"]],
+            allowed_tools_json=["read_project_sources"] if native else ["local_calculation"],
+            limits_json={"max_model_calls": 0 if not native else settings.max_model_calls_per_task},
+            dispatch_state="none",
+            bundle_json={"files": entries},
+            created_at=utcnow(),
+            updated_at=utcnow(),
+            **labels,
+        )
+        session.add(task)
+        _store_inputs(settings, project.id, run.id, task.id, files)
+        if not native:
+            from venturelab.storage.orm import JobRow
+
+            session.add(
+                JobRow(
+                    id=new_id("job"),
+                    kind="execute_task",
+                    payload_json={"task_id": task.id},
+                    status="queued",
+                    run_id=run.id,
+                    task_id=task.id,
+                    lease_owner=None,
+                    lease_expires_at=None,
+                    attempts=0,
+                    last_error=None,
+                    created_at=utcnow(),
+                    updated_at=utcnow(),
+                )
+            )
+    session.flush()
+    add_event(session, run, "tasks_planned", "planner", {"tasks": list(key_to_id.values())})
+    return public_run(session, run)
+
+
+def _input_files(
+    session: Session, settings: Settings, project: ProjectRow, assumption: AssumptionRow | None
+) -> list[tuple[str, bytes]]:
+    sources = session.scalars(select(SourceRow).where(SourceRow.project_id == project.id)).all()
+    brief = (
+        "\n\n".join(source.extracted_text for source in sources) or "No brief has been imported."
+    )
+    files = [("inputs/brief.md", brief.encode("utf-8"))]
+    if assumption is not None:
+        files.append(
+            (
+                "inputs/assumptions.json",
+                json.dumps(public_assumption(assumption), sort_keys=True).encode("utf-8"),
+            )
+        )
+    return files
+
+
+def _manifest(files: list[tuple[str, bytes]]) -> tuple[str, list[dict]]:
+    entries = [{"path": path, "sha256": sha256_bytes(data)} for path, data in sorted(files)]
+    return sha256_json({"schema_version": SCHEMA_VERSION, "files": entries}), entries
+
+
+def _store_inputs(
+    settings: Settings, project_id: str, run_id: str, task_id: str, files: list[tuple[str, bytes]]
+) -> None:
+    for path, data in files:
+        _write(settings, f"projects/{project_id}/runs/{run_id}/tasks/{task_id}/{path}", data)
+
+
+def public_task(row: TaskRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional),
+        getattr(row, "presented_as_research", False),
+    )
+    return {
+        "id": row.id,
+        "run_id": row.run_id,
+        "project_id": row.project_id,
+        "role": row.role,
+        "skill": row.skill,
+        "skill_version": row.skill_version,
+        "objective": row.objective,
+        "status": row.status,
+        "input_manifest_hash": row.input_manifest_hash,
+        "dependencies": row.dependencies_json,
+        "allowed_tools": row.allowed_tools_json,
+        "limits": row.limits_json,
+        "dispatch_state": row.dispatch_state,
+        "schema_version": SCHEMA_VERSION,
+        **labels,
+    }
+
+
+def public_run(session: Session, row: RunRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional),
+        getattr(row, "presented_as_research", False),
+    )
+    tasks = session.scalars(select(TaskRow).where(TaskRow.run_id == row.id)).all()
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "parent_run_id": row.parent_run_id,
+        "mode": row.mode,
+        "workflow": row.workflow,
+        "workflow_version": row.workflow_version,
+        "config_hash": row.config_hash,
+        "status": row.status,
+        "title": row.title,
+        "summary": row.summary,
+        "assumption_version_id": row.assumption_version_id,
+        "event_seq": row.event_seq,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "finished_at": row.finished_at,
+        "tasks": [public_task(task) for task in tasks],
+        **labels,
+    }
+
+
+def get_run(session: Session, run_id: str) -> RunRow:
+    run = session.get(RunRow, run_id)
+    if run is None:
+        raise NotFound(f"run {run_id}")
+    return run
+
+
+def list_events(session: Session, run_id: str, after_seq: int, limit: int = 200) -> dict:
+    run = get_run(session, run_id)
+    rows = session.scalars(
+        select(RunEventRow)
+        .where(RunEventRow.run_id == run_id, RunEventRow.seq > after_seq)
+        .order_by(RunEventRow.seq)
+        .limit(limit)
+    ).all()
+    return {
+        "run_id": run_id,
+        "current_seq": run.event_seq,
+        "events": [
+            {
+                "id": row.id,
+                "seq": row.seq,
+                "event_type": row.event_type,
+                "actor": row.actor,
+                "payload": row.payload_json,
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ],
+    }
+
+
+def refresh_run_status(session: Session, run: RunRow) -> None:
+    tasks = list(session.scalars(select(TaskRow).where(TaskRow.run_id == run.id)).all())
+    if not tasks:
+        return
+    statuses = {task.status for task in tasks}
+    active = {"queued", "running", "leased"}
+    if statuses <= {"succeeded"}:
+        run.status = "succeeded"
+        run.finished_at = utcnow()
+    elif statuses & active:
+        run.status = "running"
+    elif "waiting_native" in statuses:
+        run.status = "partial"
+        run.summary = "Local tasks finished. A native handoff is still waiting. This is not completed research."
+    elif "failed" in statuses or "partial" in statuses:
+        run.status = "partial" if "succeeded" in statuses or "partial" in statuses else "failed"
+        run.finished_at = utcnow()
+    elif statuses <= {"cancelled"}:
+        run.status = "cancelled"
+        run.finished_at = utcnow()
+    run.updated_at = utcnow()
+
+
+def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
+    if task.data_class == "fixture":
+        reject_if_fixture_presented_as_research(
+            data_class="fixture",
+            fictional=True,
+            support_status="unreviewed",
+            presented_as_research=False,
+        )
+    task.status = "running"
+    task.updated_at = utcnow()
+    project = get_project(session, task.project_id)
+    run = get_run(session, task.run_id)
+    if task.skill == "bad-branch":
+        raise RuntimeError("branch failed")
+    if task.skill == "project-intake":
+        _claim(
+            session,
+            project,
+            run,
+            task,
+            "The brief was imported. Importing it does not establish demand or a measured saving.",
+            "assumed",
+        )
+    elif task.skill == "customer-and-venture-finance":
+        assumption = latest_assumption(session, project.id)
+        customer = calculate_customer(CustomerAssumptions.model_validate(assumption.customer_json))
+        vendor = calculate_venture(VendorAssumptions.model_validate(assumption.vendor_json))
+        model = build_model(customer, vendor, project_labels(project.data_class, project.fictional))
+        write_model_artifacts(session, settings, project, run, assumption, model)
+        _claim(session, project, run, task, customer.statement, "calculated")
+        if vendor.cash_increased_while_loss:
+            _finding(
+                session,
+                project,
+                run,
+                "major",
+                "Cash increased while the operating result is a loss. Do not call the venture profitable.",
+                "Compare operating_result_gbp with operating_cash_movement_gbp on the stored model.",
+            )
+    elif task.skill == "report-and-presentation":
+        add_event(
+            session,
+            run,
+            "artifacts_ready",
+            "publisher",
+            {"task_id": task.id, "recalculation_status": "not_run"},
+        )
+    elif task.skill in {"ok-branch", "join"}:
+        add_event(session, run, "task_note", "worker", {"task_id": task.id, "skill": task.skill})
+    else:
+        raise AppError("unknown_skill", f"No local handler for {task.skill}.", 500)
+    task.status = "succeeded"
+    task.updated_at = utcnow()
+    add_event(session, run, "task_succeeded", "worker", {"task_id": task.id, "skill": task.skill})
+    refresh_run_status(session, run)
+
+
+def _claim(session, project, run, task, assertion: str, provenance: str) -> None:
+    labels = project_labels(project.data_class, project.fictional)
+    session.add(
+        ClaimRow(
+            id=new_id("clm"),
+            project_id=project.id,
+            run_id=run.id,
+            task_id=task.id,
+            assertion=assertion,
+            provenance_kind=provenance,
+            support_status="unreviewed",
+            scope="fictional scenario" if labels["fictional"] else "",
+            units="GBP",
+            caveats="Not observed commercial performance." if labels["fictional"] else "",
+            created_at=utcnow(),
+            **labels,
+        )
+    )
+
+
+def _finding(session, project, run, severity: str, explanation: str, reproduction: str) -> None:
+    labels = project_labels(project.data_class, project.fictional)
+    session.add(
+        FindingRow(
+            id=new_id("fnd"),
+            project_id=project.id,
+            run_id=run.id,
+            severity=severity,
+            explanation=explanation,
+            reproduction=reproduction,
+            responsible_role="reviewer",
+            status="open",
+            affected_version=run.assumption_version_id,
+            resolution=None,
+            resolved_by=None,
+            resolved_reason=None,
+            created_at=utcnow(),
+            resolved_at=None,
+            **labels,
+        )
+    )
+
+
+def set_support(session: Session, claim_id: str, support_status: str) -> dict:
+    claim = session.get(ClaimRow, claim_id)
+    if claim is None:
+        raise NotFound("claim")
+    known = {
+        row.id
+        for row in session.scalars(
+            select(SourceRow).where(SourceRow.project_id == claim.project_id)
+        ).all()
+    }
+    linked = [
+        row.source_id
+        for row in session.scalars(
+            select(ClaimSourceRow).where(ClaimSourceRow.claim_id == claim.id)
+        ).all()
+    ]
+    reject_if_fixture_presented_as_research(
+        data_class=claim.data_class,
+        fictional=claim.fictional,
+        support_status=support_status,
+        presented_as_research=support_status == "supported",
+    )
+    require_real_source_for_support(
+        support_status=support_status,
+        provenance_kind=claim.provenance_kind,
+        linked_source_ids=linked,
+        known_source_ids=known,
+    )
+    claim.support_status = support_status
+    return public_claim(claim)
+
+
+def export_task_bundle(session: Session, settings: Settings, task_id: str) -> tuple[bytes, dict]:
+    task = session.get(TaskRow, task_id)
+    if task is None:
+        raise NotFound("task")
+    project = get_project(session, task.project_id)
+    labels = project_labels(task.data_class, task.fictional)
+    envelope = {
+        "schema_version": SCHEMA_VERSION,
+        **public_task(task),
+        "success_conditions": [
+            "Every material claim has a source or an explicit assumption.",
+            "Fixture output is labelled DEMO/FIXTURE and is not supported research.",
+        ],
+    }
+    secret_blob = json.dumps(envelope)
+    for secret in settings.secret_values():
+        if secret and secret in secret_blob:
+            raise AppError(
+                "secret_leak", "Refusing to export a bundle that contains a secret.", 500
+            )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("task.json", json.dumps(envelope, indent=2))
+        archive.writestr(
+            "manifest.json",
+            json.dumps(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "files": task.bundle_json.get("files", []),
+                    "input_manifest_hash": task.input_manifest_hash,
+                },
+                indent=2,
+            ),
+        )
+        for entry in task.bundle_json.get("files", []):
+            key = f"projects/{project.id}/runs/{task.run_id}/tasks/{task.id}/{entry['path']}"
+            archive.writestr(entry["path"], _read(settings, key))
+    return buffer.getvalue(), labels
+
+
+def import_result(
+    session: Session, settings: Settings, task_id: str, payload: dict, idempotency_key: str | None
+) -> dict:
+    task = session.get(TaskRow, task_id)
+    if task is None:
+        raise NotFound("task")
+    if payload.get("schema_version") != SCHEMA_VERSION:
+        raise BundleRejected("schema_version is not supported.")
+    expected = {"project_id": task.project_id, "run_id": task.run_id, "task_id": task.id}
+    for field, value in expected.items():
+        if payload.get(field) != value:
+            raise BundleRejected(
+                f"The result {field} does not match the task.", "identity_mismatch"
+            )
+    labels = project_labels(task.data_class, task.fictional)
+    reject_if_fixture_presented_as_research(
+        data_class=labels["data_class"],
+        fictional=labels["fictional"],
+        support_status="supported"
+        if any(item.get("support_status") == "supported" for item in payload.get("claims", []))
+        else "unreviewed",
+        presented_as_research=bool(payload.get("presented_as_research")),
+    )
+    if labels["data_class"] == "fixture" and payload.get("data_class") not in {None, "fixture"}:
+        raise FixtureResearchRejected()
+    payload_hash = sha256_json(payload)
+    if idempotency_key:
+        prior = session.get(IdempotencyRow, idempotency_key)
+        if prior is not None:
+            if prior.request_hash != payload_hash:
+                raise ConflictError("This Idempotency-Key was already used for a different body.")
+            return prior.response_json
+    accepted = session.scalars(
+        select(TaskResultRow).where(
+            TaskResultRow.task_id == task.id, TaskResultRow.status == "accepted"
+        )
+    ).all()
+    if accepted:
+        if any(row.payload_hash == payload_hash for row in accepted):
+            return {
+                "status": "duplicate",
+                "committed": False,
+                "task": public_task(task),
+                "idempotent": True,
+            }
+        raise ConflictError(
+            "A different result was already committed for this task.", resource=task.id
+        )
+    run = get_run(session, task.run_id)
+    if payload.get("input_manifest_hash") != task.input_manifest_hash:
+        session.add(
+            TaskResultRow(
+                id=new_id("res"),
+                task_id=task.id,
+                project_id=task.project_id,
+                run_id=task.run_id,
+                input_manifest_hash=payload.get("input_manifest_hash") or "",
+                payload_hash=payload_hash,
+                status="quarantined",
+                summary=payload.get("summary") or "",
+                payload_json=redact(payload),
+                created_at=utcnow(),
+            )
+        )
+        add_event(
+            session,
+            run,
+            "result_quarantined",
+            "import",
+            {"task_id": task.id, "reason": "stale_input_hash"},
+        )
+        body = {"status": "quarantined", "committed": False, "task": public_task(task)}
+        _remember_idempotency(session, idempotency_key, payload_hash, body)
+        return body
+    usage = payload.get("usage") or {}
+    actual = usage.get("actual_cost_usd")
+    session.add(
+        ProviderRequestRow(
+            id=new_id("preq"),
+            task_id=task.id,
+            run_id=task.run_id,
+            provider=str(usage.get("billing_kind") or "none"),
+            model="",
+            intent_hash=task.input_manifest_hash,
+            dispatch_state="imported",
+            reserved_usd=None,
+            actual_usd=None if actual is None else str(actual),
+            cost_state="unmetered" if actual is None else "reconciled",
+            created_at=utcnow(),
+        )
+    )
+    for claim in payload.get("claims") or []:
+        reject_if_fixture_presented_as_research(
+            data_class=labels["data_class"],
+            fictional=labels["fictional"],
+            support_status=claim.get("support_status") or "unreviewed",
+            presented_as_research=bool(claim.get("presented_as_research")),
+        )
+        session.add(
+            ClaimRow(
+                id=new_id("clm"),
+                project_id=task.project_id,
+                run_id=task.run_id,
+                task_id=task.id,
+                assertion=claim["assertion"],
+                provenance_kind=claim.get("provenance_kind") or "inferred",
+                support_status=claim.get("support_status") or "unreviewed",
+                scope=claim.get("scope") or "",
+                units=claim.get("units") or "",
+                caveats=claim.get("caveats") or "",
+                created_at=utcnow(),
+                **labels,
+            )
+        )
+    session.add(
+        TaskResultRow(
+            id=new_id("res"),
+            task_id=task.id,
+            project_id=task.project_id,
+            run_id=task.run_id,
+            input_manifest_hash=task.input_manifest_hash,
+            payload_hash=payload_hash,
+            status="accepted",
+            summary=payload.get("summary") or "",
+            payload_json=redact(payload),
+            created_at=utcnow(),
+        )
+    )
+    task.status = payload.get("status") or "succeeded"
+    if task.status == "supported":
+        task.status = "succeeded"
+    task.updated_at = utcnow()
+    add_event(
+        session,
+        run,
+        "result_committed",
+        "import",
+        {"task_id": task.id, "payload_hash": payload_hash},
+    )
+    refresh_run_status(session, run)
+    body = {"status": "accepted", "committed": True, "task": public_task(task), "idempotent": False}
+    _remember_idempotency(session, idempotency_key, payload_hash, body)
+    return body
+
+
+def _remember_idempotency(session, key, payload_hash, body) -> None:
+    if not key:
+        return
+    session.add(
+        IdempotencyRow(
+            key=key,
+            request_hash=payload_hash,
+            response_json=body,
+            status_code=200,
+            created_at=utcnow(),
+        )
+    )
+
+
+def read_result_zip(data: bytes) -> dict:
+    if len(data) > MAX_ARCHIVE:
+        raise BundleRejected("Archive is too large.", "bundle_too_large")
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise BundleRejected("The upload is not a zip archive.") from exc
+    total = 0
+    for info in archive.infolist():
+        name = info.filename
+        parts = Path(name).parts
+        if name.startswith("/") or ".." in parts or name.startswith("\\"):
+            raise BundleRejected("Archive path is not allowed.", "path_traversal")
+        total += max(info.file_size, 0)
+        if total > MAX_ARCHIVE:
+            raise BundleRejected("Archive expands too far.", "decompression_bomb")
+        if Path(name).suffix.lower() in {".exe", ".sh", ".so", ".dll", ".command"}:
+            raise BundleRejected("Executable files are not allowed.", "executable_rejected")
+    if "result.json" not in archive.namelist():
+        raise BundleRejected("result.json is missing.")
+    raw = archive.read("result.json")
+    if len(raw) > MAX_UPLOAD:
+        raise BundleRejected("result.json is too large.")
+    return json.loads(raw.decode("utf-8"))
+
+
+def list_artifacts(session: Session, project_id: str) -> list[dict]:
+    get_project(session, project_id)
+    rows = session.scalars(select(ArtifactRow).where(ArtifactRow.project_id == project_id)).all()
+    return [public_artifact(row) for row in rows]
+
+
+def get_artifact(session: Session, artifact_id: str) -> ArtifactRow:
+    row = session.get(ArtifactRow, artifact_id)
+    if row is None:
+        raise NotFound("artifact")
+    return row
+
+
+def artifact_bytes(settings: Settings, row: ArtifactRow) -> bytes:
+    data = _read(settings, row.storage_key)
+    if sha256_bytes(data) != row.content_hash:
+        raise AppError(
+            "checksum_mismatch",
+            "The file bytes do not match the stored checksum.",
+            409,
+            resource=row.id,
+        )
+    return data
+
+
+def preview_artifact(settings: Settings, row: ArtifactRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional),
+        getattr(row, "presented_as_research", False),
+    )
+    path = data_path(_root(settings), *row.storage_key.split("/"))
+    text = ""
+    sheets: list[str] = []
+    if row.filename.endswith(".docx"):
+        text = extract_docx_text(path)
+    elif row.filename.endswith(".pptx"):
+        text = extract_pptx_text(path)
+    elif row.filename.endswith(".xlsx"):
+        from openpyxl import load_workbook
+
+        book = load_workbook(path, data_only=False)
+        sheets = book.sheetnames
+        text = "\n".join(sheets)
+        formula = inspect_workbook_formulas(path)
+    else:
+        formula = "not_run"
+        text = path.read_text(encoding="utf-8", errors="replace")[:4000]
+    if row.filename.endswith(".xlsx"):
+        pass
+    else:
+        formula = "not_run"
+    return {
+        "artifact": public_artifact(row),
+        "preview_kind": "text_extract",
+        "pdf_rendered": False,
+        "pdf_preview_status": "not_run",
+        "recalculation_status": row.recalculation_status,
+        "formula_inspection_status": formula
+        if row.filename.endswith(".xlsx")
+        else row.formula_inspection_status,
+        "sheets": sheets,
+        "text": text[:5000],
+        "converter": converter_capability(),
+        **labels,
+    }
+
+
+def resolve_finding(session: Session, finding_id: str, payload: dict) -> dict:
+    finding = session.get(FindingRow, finding_id)
+    if finding is None:
+        raise NotFound("finding")
+    if not payload.get("actor") or not payload.get("reason"):
+        raise AppError("resolution_incomplete", "A resolution needs an actor and a reason.", 422)
+    finding.status = "resolved"
+    finding.resolution = payload.get("resolution") or "noted"
+    finding.resolved_by = payload["actor"]
+    finding.resolved_reason = payload["reason"]
+    finding.resolved_at = utcnow()
+    return public_finding(finding)
+
+
+def public_finding(row: FindingRow) -> dict:
+    labels = presented_flag(
+        project_labels(row.data_class, row.fictional),
+        getattr(row, "presented_as_research", False),
+    )
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "run_id": row.run_id,
+        "severity": row.severity,
+        "explanation": row.explanation,
+        "reproduction": row.reproduction,
+        "responsible_role": row.responsible_role,
+        "status": row.status,
+        "affected_version": row.affected_version,
+        "resolution": row.resolution,
+        "resolved_by": row.resolved_by,
+        "resolved_reason": row.resolved_reason,
+        "created_at": row.created_at,
+        "resolved_at": row.resolved_at,
+        **labels,
+    }
+
+
+def list_findings(session: Session, project_id: str) -> list[dict]:
+    get_project(session, project_id)
+    rows = session.scalars(select(FindingRow).where(FindingRow.project_id == project_id)).all()
+    return [public_finding(row) for row in rows]
+
+
+def history(session: Session, project_id: str | None) -> dict:
+    runs = select(RunRow).order_by(RunRow.created_at.desc())
+    decisions = select(DecisionRow).order_by(DecisionRow.created_at.desc())
+    if project_id:
+        runs = runs.where(RunRow.project_id == project_id)
+        decisions = decisions.where(DecisionRow.project_id == project_id)
+    return {
+        "runs": [public_run(session, row) for row in session.scalars(runs.limit(50)).all()],
+        "decisions": [
+            {
+                "id": row.id,
+                "project_id": row.project_id,
+                "run_id": row.run_id,
+                "title": row.title,
+                "chosen_path": row.chosen_path,
+                "reasoning": row.reasoning,
+                "actor": row.actor,
+                "created_at": row.created_at,
+                **project_labels(row.data_class, row.fictional),
+            }
+            for row in session.scalars(decisions.limit(50)).all()
+        ],
+    }
+
+
+def search_records(session: Session, query: str) -> dict:
+    projects = session.scalars(
+        select(ProjectRow).where(ProjectRow.name.contains(query)).limit(20)
+    ).all()
+    claims = session.scalars(
+        select(ClaimRow).where(ClaimRow.assertion.contains(query)).limit(20)
+    ).all()
+    sources = session.scalars(
+        select(SourceRow).where(SourceRow.title.contains(query)).limit(20)
+    ).all()
+    return {
+        "query": query,
+        "projects": [public_project(row) for row in projects],
+        "claims": [public_claim(row) for row in claims],
+        "sources": [public_source(row) for row in sources],
+    }
+
+
+def get_preferences(session: Session) -> dict:
+    rows = session.scalars(select(PreferenceRow)).all()
+    stored = {row.key: row.value_json for row in rows}
+    return {
+        "theme": stored.get("theme", {"value": "system"}),
+        "sidebar_collapsed": stored.get("sidebar_collapsed", {"value": False}),
+        "pinned_project_ids": stored.get("pinned_project_ids", {"value": []}),
+    }
+
+
+def update_preferences(session: Session, payload: dict) -> dict:
+    for key, value in payload.items():
+        if key not in {"theme", "sidebar_collapsed", "pinned_project_ids"}:
+            continue
+        existing = session.get(PreferenceRow, key)
+        wrapped = value if isinstance(value, dict) else {"value": value}
+        if existing is None:
+            session.add(PreferenceRow(key=key, value_json=wrapped, updated_at=utcnow()))
+        else:
+            existing.value_json = wrapped
+            existing.updated_at = utcnow()
+    session.flush()
+    return get_preferences(session)
+
+
+def import_signals(session: Session, project_id: str, signals: list[dict]) -> dict:
+    project = get_project(session, project_id)
+    labels = project_labels(project.data_class, project.fictional)
+    created = 0
+    existing = 0
+    for item in signals:
+        from venturelab.review.rules import reject_interview_classification
+
+        reject_interview_classification(item["classification"])
+        if item.get("fictional") or labels["fictional"]:
+            item_labels = project_labels("fixture", True)
+        else:
+            item_labels = project_labels("user", False)
+        found = session.scalars(
+            select(SignalRow).where(
+                SignalRow.project_id == project.id,
+                SignalRow.independent_origin_id == item["independent_origin_id"],
+            )
+        ).first()
+        if found is not None:
+            existing += 1
+            continue
+        session.add(
+            SignalRow(
+                id=new_id("sig"),
+                project_id=project.id,
+                platform=item["platform"],
+                permalink=item["permalink"],
+                author=item.get("author") or "",
+                classification=item["classification"],
+                independent_origin_id=item["independent_origin_id"],
+                excerpt=item["excerpt"],
+                payload_json=item,
+                created_at=utcnow(),
+                **item_labels,
+            )
+        )
+        created += 1
+    origins = session.scalars(
+        select(SignalRow.independent_origin_id).where(SignalRow.project_id == project.id)
+    ).all()
+    from venturelab.review.rules import independent_origin_count
+
+    return {
+        "created": created,
+        "duplicates": existing,
+        "independent_origin_count": independent_origin_count(
+            list(origins) + [item["independent_origin_id"] for item in signals]
+        ),
+    }
+
+
+def list_signals(session: Session, project_id: str) -> list[dict]:
+    get_project(session, project_id)
+    rows = session.scalars(select(SignalRow).where(SignalRow.project_id == project_id)).all()
+    return [
+        {
+            "id": row.id,
+            "platform": row.platform,
+            "permalink": row.permalink,
+            "author": row.author,
+            "classification": row.classification,
+            "independent_origin_id": row.independent_origin_id,
+            "excerpt": row.excerpt,
+            "created_at": row.created_at,
+            **project_labels(row.data_class, row.fictional),
+        }
+        for row in rows
+    ]
+
+
+def list_relationships(session: Session, project_id: str) -> dict:
+    get_project(session, project_id)
+    orgs = session.scalars(
+        select(OrganisationRow).where(OrganisationRow.project_id == project_id)
+    ).all()
+    rels = session.scalars(
+        select(RelationshipRow).where(RelationshipRow.project_id == project_id)
+    ).all()
+    return {
+        "organisations": [
+            {
+                "id": row.id,
+                "name": row.name,
+                "org_type": row.org_type,
+                **project_labels(row.data_class, row.fictional),
+            }
+            for row in orgs
+        ],
+        "relationships": [
+            {
+                "id": row.id,
+                "from_id": row.from_id,
+                "to_id": row.to_id,
+                "relationship_type": row.relationship_type,
+                "source_id": row.source_id,
+                "note": row.note,
+                **project_labels(row.data_class, row.fictional),
+            }
+            for row in rels
+        ],
+    }
+
+
+def pause_run(session: Session, run_id: str) -> dict:
+    run = get_run(session, run_id)
+    run.status = "paused"
+    add_event(session, run, "pause_requested", "user", {"remote_pause_supported": False})
+    return {
+        "status": "paused",
+        "remote_pause_supported": False,
+        "note": "Local scheduling paused. This does not prove a remote bot has paused.",
+    }
+
+
+def resume_run(session: Session, run_id: str) -> dict:
+    run = get_run(session, run_id)
+    refresh_run_status(session, run)
+    if run.status == "paused":
+        run.status = "queued"
+    add_event(session, run, "resume_requested", "user", {})
+    return {"status": run.status}
+
+
+def cancel_run(session: Session, run_id: str) -> dict:
+    from venturelab.storage.orm import JobRow
+
+    run = get_run(session, run_id)
+    tasks = list(session.scalars(select(TaskRow).where(TaskRow.run_id == run.id)).all())
+    remote = any(task.dispatch_state == "dispatched" for task in tasks)
+    if remote:
+        run.status = "cancel_requested"
+        add_event(session, run, "cancel_requested", "user", {"remote_cancel_supported": False})
+        return {
+            "status": "cancel_requested",
+            "remote_cancel_supported": False,
+            "remote_cancelled": False,
+        }
+    for task in tasks:
+        if task.status in {"queued", "waiting_native", "running"}:
+            task.status = "cancelled"
+    for job in session.scalars(
+        select(JobRow).where(JobRow.run_id == run.id, JobRow.status == "queued")
+    ).all():
+        job.status = "cancelled"
+    run.status = "cancelled"
+    run.finished_at = utcnow()
+    add_event(
+        session,
+        run,
+        "cancelled",
+        "user",
+        {"remote_cancel_supported": False, "remote_cancelled": False},
+    )
+    return {"status": "cancelled", "remote_cancel_supported": False, "remote_cancelled": False}

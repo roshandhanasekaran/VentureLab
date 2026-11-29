@@ -1,0 +1,24 @@
+{
+  "source_note": "Public EnterpriseTECH themes only. Word limits are null until Roshan supplies the project pack. alignment_status is provisional and is not university endorsement.",
+  "official_source_id": "S17",
+  "entries": [
+    {
+      "concept": "Opportunity evaluation",
+      "workflow_id": "example",
+      "learning_output": "Label what is known, assumed, and missing.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Supplemental finance",
+      "workflow_id": "finance-calculate",
+      "learning_output": "Explain the customer-value formula, units, and the difference between cash and revenue.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "alignment_status": "provisional"
+    }
+  ]
+}
