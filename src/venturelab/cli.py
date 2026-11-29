@@ -92,6 +92,18 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="Show local runtime capabilities")
     commands.add_parser("schemas", help="Print the v1 wire schemas as JSON")
+    benchmarks = commands.add_parser(
+        "benchmarks", help="Run the published product cases and validation trials"
+    )
+    benchmarks.add_argument("--case", dest="case_id", help="Run a single product case by ID")
+    dashboard = commands.add_parser(
+        "dashboard", help="Serve the local product workbench with saved run history"
+    )
+    dashboard.add_argument("--db", type=Path, default=Path("data/benchmarks.sqlite"))
+    dashboard.add_argument(
+        "--frontend", type=Path, default=Path("dashboard/dist"), help="Built Vite dashboard directory"
+    )
+    dashboard.add_argument("--port", type=int, default=8765)
     skills = commands.add_parser("skills", help="Inspect or run a versioned local skill")
     actions = skills.add_subparsers(dest="skill_action", required=True)
     actions.add_parser("list")
@@ -130,6 +142,27 @@ def main():
         operations = OperationalLog.to_stream(sys.stderr)
     if args.command == "doctor":
         result = doctor()
+    elif args.command == "benchmarks":
+        from .benchmarks import run_benchmarks
+
+        try:
+            result = run_benchmarks(args.case_id, operations=operations)
+        except ValueError as exc:
+            parser.error(str(exc))
+    elif args.command == "dashboard":
+        if not _installed("fastapi") or not _installed("uvicorn"):
+            parser.error("Install venturelab[dashboard] or run uv sync --locked --extra dashboard")
+        if not (args.frontend / "index.html").is_file():
+            parser.error("Build the dashboard with pnpm --dir dashboard build or supply --frontend DIRECTORY")
+        if not 1 <= args.port <= 65535:
+            parser.error("Choose a TCP port between 1 and 65535")
+        import uvicorn
+
+        from .benchmarks.service import create_app, ensure_initial_run
+
+        ensure_initial_run(args.db)
+        uvicorn.run(create_app(args.db, frontend=args.frontend), host="127.0.0.1", port=args.port)
+        return 0
     elif args.command == "schemas":
         result = schema_catalog()
     elif args.command == "skills":
@@ -172,6 +205,8 @@ def main():
         except KeyError:
             parser.error("No saved result for the requested run or stage")
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if args.command == "benchmarks" and result["summary"]["trials_failed"]:
+        return 1
     if args.command in {"demo", "graph-demo"} and result["status"] not in {"succeeded", "waiting_input"}:
         return 1
     return 0

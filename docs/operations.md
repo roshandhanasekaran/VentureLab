@@ -1,4 +1,32 @@
-# Run and recover the Astra core
+# Run the benchmark dashboard and recover the Astra core
+
+## Local product benchmark dashboard
+
+From the repository root, install the locked Python dependencies with the optional local service, then build the TypeScript dashboard using its pnpm lockfile.
+
+```sh
+uv sync --locked --extra graph --extra dashboard
+pnpm --dir dashboard install --frozen-lockfile
+pnpm --dir dashboard build
+uv run --frozen venturelab dashboard
+```
+
+Open [VentureLab on the local machine](http://127.0.0.1:8765). The first launch computes a report and saves it to `data/benchmarks.sqlite`. On subsequent launches the service opens the saved history. Use **Run benchmarks** on Overview or Checks to save a new evaluation. The run selector reopens earlier results. Evaluations use the public inputs pinned in the package, so rerunning the same version can legitimately produce the same numbers.
+
+Overview charts the selected run. Products opens an individual case with period, assumptions and comparison rows. Financials compares calculated and published measures in their original units. Evidence links each product to its source documents. Checks shows differences and held-out trials. Unknown measurements retain their status and do not contribute a numeric zero. The saved-snapshot view reads the bundled report when the local API is unavailable.
+
+The optional FastAPI service binds to loopback. Use `--db PATH` to choose a benchmark history database, `--frontend DIRECTORY` for an alternative compiled frontend or `--port PORT` to pick another local port. Back up the SQLite database with SQLite's backup facility to preserve saved evaluations. The full commercial workflow has its own business and checkpoint databases.
+
+For a terminal-only report, use either command below. The CLI writes JSON to standard output and does not need the browser or frontend build.
+
+```sh
+uv run --frozen venturelab benchmarks
+uv run --frozen venturelab benchmarks --case catalyst
+```
+
+Use the [benchmark report](product-benchmarks.md) to look up case IDs, periods, source locators and any discrepancy that remains unresolved.
+
+## Core workflow and skills
 
 Run these commands from a checkout with Python 3.11 or newer and uv. A developer install includes the graph test dependencies. For a wheel install, select the `graph` extra to run the LangGraph worker. Dependency installation needs package access; the examples run locally once installed.
 

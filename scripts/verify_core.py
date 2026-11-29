@@ -80,6 +80,9 @@ def main():
         install(str(wheel))
         assert cli("doctor")["langgraph_version"] is None
         assert cli("demo")["status"] == "succeeded"
+        benchmarks = cli("benchmarks")
+        assert benchmarks["summary"]["products"] == 15
+        assert benchmarks["summary"]["trials_failed"] == 0
         pins = cli("skills", "list")
         assert len(pins) == 12
         for pin in pins:

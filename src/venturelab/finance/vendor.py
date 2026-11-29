@@ -1,4 +1,4 @@
-"""GBP operating model for accepted installations and annually prepaid service.
+"""Single-currency operating model for accepted installations and annually prepaid service.
 
 Eligible starts are won sites ready for deployment after the sales cycle.
 Undeployed sites wait in the backlog. An annual contract starts or renews
@@ -129,7 +129,7 @@ class Forecast:
 def vendor_forecast(inputs: VendorInputs, months: Sequence[SalesMonth]) -> Forecast:
     """Project monthly cash and earned revenue. None renews every expiring site.
 
-    Each service month earns a twelfth of the annual fee with penny residuals
+    Each service month earns a twelfth of the annual fee with rounding residuals
     allocated per site by contract age. The final annual summary may be partial.
     Funding shortfall uses month-end liquidity and assumes no overdraft interest.
     """

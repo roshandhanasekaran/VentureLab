@@ -47,6 +47,7 @@ class CommercialPlan(StrictModel):
 
 class Finance(Exercise):
     assumptions_version: Id
+    currency: Literal["GBP", "USD", "EUR"] = "GBP"
     customer: dict[str, str]
     vendor: dict[str, str | int]
     sales_months: list[dict[str, int | None]] = Field(min_length=1, max_length=600)
@@ -78,7 +79,7 @@ class Finance(Exercise):
             periods.append(years)
         output = {
             "assumptions_version": self.assumptions_version,
-            "currency": "GBP",
+            "currency": self.currency,
             "customer": asdict(result),
             "vendor_years": periods,
             "cash_shortfall": vendor.peak_funding_shortfall,
@@ -212,6 +213,7 @@ class Publish(Exercise):
     model_version: Id
     figures: list[Figure]
     model_metrics: dict[Id, DecimalString]
+    model_units: dict[Id, Text] = Field(default_factory=dict)
     critical_findings: list[Text]
     limitations: list[Text]
     recommendation: Text
@@ -219,9 +221,26 @@ class Publish(Exercise):
     def evaluate(self):
         mismatches = [f.name for f in self.figures if f.model_version != self.model_version]
         blocks = self.critical_findings + [f"Model version mismatch in {m}" for m in mismatches]
+        unverified_units = set()
+        mismatched_units = set()
         for figure in self.figures:
             if self.model_metrics.get(figure.metric_id) != figure.value:
                 blocks.append(f"Figure differs from the supplied model metric {figure.metric_id}")
+            model_unit = self.model_units.get(figure.metric_id)
+            if model_unit is None:
+                unverified_units.add(figure.metric_id)
+                if "model_units" in self.model_fields_set:
+                    blocks.append(f"Missing model unit for {figure.metric_id}")
+            elif model_unit != figure.unit:
+                mismatched_units.add(figure.metric_id)
+                blocks.append(
+                    f"{figure.metric_id} has model unit {model_unit!r} and figure unit {figure.unit!r}"
+                )
+        unit_check = {
+            "status": "mismatch" if mismatched_units else "unverified" if unverified_units else "verified",
+            "unverified_metric_ids": sorted(unverified_units),
+            "mismatched_metric_ids": sorted(mismatched_units),
+        }
         packet = (
             None
             if blocks
@@ -229,12 +248,14 @@ class Publish(Exercise):
                 "title": self.title,
                 "model_version": self.model_version,
                 "figures": [f.model_dump(mode="json") for f in self.figures],
+                "unit_check": unit_check,
                 "limitations": self.limitations,
                 "recommendation": self.recommendation,
             }
         )
         return {
             "status": "blocked" if blocks else "draft",
+            "unit_check": unit_check,
             "blocking_issues": blocks,
             "decision_packet": packet,
         }

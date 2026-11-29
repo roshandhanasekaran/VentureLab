@@ -1,0 +1,1912 @@
+{
+  "schema_version": 1,
+  "summary": {
+    "products": 15,
+    "comparisons": 34,
+    "outcomes": {
+      "consistent_with_rounding": 15,
+      "exact": 6,
+      "different": 9,
+      "unknown": 4
+    },
+    "review_skill_runs": 15,
+    "trials_passed": 8,
+    "trials_failed": 0
+  },
+  "cases": [
+    {
+      "id": "catalyst",
+      "product": "Transformative Wave CATALYST rooftop HVAC control retrofit",
+      "period": "2013 field demonstration at Joint Base Pearl Harbor-Hickam, Hawaii",
+      "inputs": {
+        "currency": "USD",
+        "normalised_annual_usage_by_building": [
+          {
+            "site": "BXtra 1235H",
+            "units": 9,
+            "baseline_kwh": 627061,
+            "retrofit_kwh": 530564,
+            "published_annual_saving_usd_per_unit": 4557,
+            "table": 11
+          },
+          {
+            "site": "C27",
+            "units": 1,
+            "baseline_kwh": 23185,
+            "retrofit_kwh": 21658,
+            "published_annual_saving_usd_per_unit": 649,
+            "table": 14
+          },
+          {
+            "site": "A13",
+            "units": 1,
+            "baseline_kwh": 38612,
+            "retrofit_kwh": 36809,
+            "published_annual_saving_usd_per_unit": 766,
+            "table": 17
+          }
+        ],
+        "electricity_tariff_usd_per_kwh": "0.425",
+        "actual_installed_cost_usd": 166624,
+        "c27_raw": {
+          "period": "2013-07-01 to 2013-11-09",
+          "baseline_kwh": 4016,
+          "baseline_days": 35,
+          "retrofit_kwh": 5290,
+          "retrofit_days": 52
+        }
+      },
+      "sources": [
+        {
+          "id": "nrel-tp-5500-61072",
+          "title": "RM12-2703 Advanced Rooftop Unit Control Retrofit Kit Field Demonstration",
+          "publisher": "National Renewable Energy Laboratory for Naval Facilities Engineering Command",
+          "published": "2014-03",
+          "url": "https://www.osti.gov/servlets/purl/1127289",
+          "sha256": "cf1aeb67a95b44163b94e23196980b0b7a090c1d8d56dac4c2a8d96e1e4da280",
+          "locator": "Tables 11, 12, 14, 17 (printed pp. 29, 31, 32, 39); Tables 20–21 (p. 51); Table K-2 (p. 105)",
+          "description": "NREL/TP-5500-61072; DOI 10.2172/1127289. Baseline and efficient-mode electricity use, installation and economics."
+        }
+      ],
+      "methods": {
+        "C27 measured daily electricity saving": "Subtract average kWh per retained operating day for the two monitored modes.",
+        "C27 measured percentage reduction": "Divide the difference of group means by the baseline group mean.",
+        "Annual electricity savings": "Sum baseline minus efficient-mode use across three buildings, then divide kWh by 1000.",
+        "Annual gross avoided electricity cost": "Apply the report tariff to the weather-normalised energy difference through the metered customer model. Compare against 9 × $4,557 + $649 + $766 in Table 21. Each published per-unit value was rounded to a dollar, giving ±$5.50 on their weighted sum."
+      },
+      "comparisons": [
+        {
+          "label": "C27 measured daily electricity saving",
+          "unit": "kWh per operating day",
+          "basis": "reconstruction",
+          "calculated": "13.012087912087912087912087912087912087912087912",
+          "published": "13",
+          "delta": "0.012087912087912087912087912087912087912087912",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "nrel-tp-5500-61072"
+          ]
+        },
+        {
+          "label": "C27 measured percentage reduction",
+          "unit": "percent",
+          "basis": "reconstruction",
+          "calculated": "11.3402160588415568495249770150168556543058535090",
+          "published": "11",
+          "delta": "0.3402160588415568495249770150168556543058535090",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "nrel-tp-5500-61072"
+          ]
+        },
+        {
+          "label": "Annual electricity savings",
+          "unit": "MWh per year",
+          "basis": "reconstruction",
+          "calculated": "99.827",
+          "published": "100",
+          "delta": "-0.173",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "nrel-tp-5500-61072"
+          ]
+        },
+        {
+          "label": "Annual gross avoided electricity cost",
+          "unit": "USD per year",
+          "basis": "reconstruction",
+          "calculated": "42426.48",
+          "published": "42428",
+          "delta": "-1.52",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "11.0",
+          "source_ids": [
+            "nrel-tp-5500-61072"
+          ]
+        }
+      ],
+      "context": {
+        "baseline_annual_kwh": 688858,
+        "retrofit_annual_kwh": 589031,
+        "conditional_gross_energy_only_payback_years": "3.9274",
+        "published_payback": "in year 5",
+        "published_savings_to_investment_ratio": "1.9"
+      },
+      "limitations": [
+        "C27 had different sample sizes, weather and maintenance exclusions across modes. Its efficient-mode days averaged 0.9°F cooler.",
+        "Annual usage is NREL's Honolulu typical-weather regression from field monitoring. Gross savings are calculated at the FY2013/FY2014 study tariff.",
+        "The gross energy-only payback excludes recurring charges. The paper gives no separate annual monitoring fee. NREL reports payback in year five and uses a ten-year BLCC analysis with a 3% real discount rate, midyear convention, zero energy escalation and $14,000 replacement at year 7.5. The benchmark does not reconcile that payback or SIR.",
+        "The installed price applies to these eleven retrofits. Baseline usage covers the rooftop equipment. Whole-building bills, current product pricing and other sites require separate evidence."
+      ],
+      "category": "Energy technology",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "bb185a2ffc85e3142b02daaceaf1f0eeaed5ecbb74378c893dd4f5f7d44a1813",
+        "decision": "accept",
+        "findings": [],
+        "checks": 4,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "dropbox",
+      "product": "Dropbox subscription platform (consolidated company)",
+      "period": "Fiscal year ended 2024-12-31",
+      "inputs": {
+        "currency": "USD",
+        "annual_revenue_usd": "2548200000",
+        "annual_cost_of_revenue_usd": "445100000",
+        "annual_operating_expenses_usd": "1616900000",
+        "opening_paying_units_2023_12_31": 18120000,
+        "closing_paying_units_2024_12_31": 18220000,
+        "displayed_millions": {
+          "revenue_usd": "2548.2",
+          "cost_of_revenue_usd": "445.1",
+          "operating_expenses_usd": "1616.9",
+          "opening_paying_users": "18.12",
+          "closing_paying_users": "18.22"
+        },
+        "display_step_usd": 100000,
+        "display_step_paying_units": 10000
+      },
+      "sources": [
+        {
+          "id": "dropbox-fy2024-10k",
+          "title": "Dropbox, Inc. FY2024 Form 10-K",
+          "publisher": "Dropbox, Inc. (filed with the U.S. Securities and Exchange Commission)",
+          "published": "2025-02-21",
+          "url": "https://www.sec.gov/Archives/edgar/data/1467623/000146762325000011/dbx-20241231.htm",
+          "locator": "Item 7, pp. 52–53, Paying users and Average revenue per paying user; p. 59, Cost of revenue, gross profit, and gross margin; Item 8, p. 74, Consolidated Statements of Operations, FY2024 column.",
+          "description": "Dropbox's annual filing reports the operating inputs, KPI definitions and comparisons."
+        }
+      ],
+      "methods": {
+        "Gross profit": "Full-year GAAP revenue less cost of revenue, in USD.",
+        "Operating income": "Reconstructed gross profit less total annual operating expenses, in USD.",
+        "Gross margin": "Reconstructed gross profit divided by revenue, expressed as a percentage.",
+        "Annual ARPU": "Full-year revenue divided by the arithmetic mean of opening and closing paying units (18,170,000 using the displayed counts). The annual filing reports ARPU to cents. The comparison also accounts for the precision of revenue and counts."
+      },
+      "comparisons": [
+        {
+          "label": "Gross profit",
+          "unit": "USD",
+          "basis": "reconstruction",
+          "calculated": "2103100000.0",
+          "published": "2103100000.0",
+          "delta": "0.0",
+          "status": "exact",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "dropbox-fy2024-10k"
+          ]
+        },
+        {
+          "label": "Operating income",
+          "unit": "USD",
+          "basis": "reconstruction",
+          "calculated": "486200000.0",
+          "published": "486200000.0",
+          "delta": "0.0",
+          "status": "exact",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "dropbox-fy2024-10k"
+          ]
+        },
+        {
+          "label": "Gross margin",
+          "unit": "percent",
+          "basis": "reconstruction",
+          "calculated": "82.532768228553488737147790597284357585746801663920",
+          "published": "83",
+          "delta": "-0.467231771446511262852209402715642414253198336080",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "dropbox-fy2024-10k"
+          ]
+        },
+        {
+          "label": "Annual ARPU",
+          "unit": "USD per paying user-year",
+          "basis": "reconstruction",
+          "calculated": "140.2421574023115024766097963676389653274628508530544854155200881",
+          "published": "140.23",
+          "delta": "0.0121574023115024766097963676389653274628508530544854155200881",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": [
+            "140.20082530949105914718019257221458046767537826685",
+            "140.28351224883016790531241398293421414808698045692"
+          ],
+          "published_quantum": "0.01",
+          "source_ids": [
+            "dropbox-fy2024-10k"
+          ]
+        }
+      ],
+      "limitations": [
+        "All values pertain to consolidated Dropbox, including acquired offerings. The user metric can count multiple paid licenses per person and counts customers for certain transactional products.",
+        "Opening and closing user counts are published to 0.01 million and annual revenue to USD 0.1 million. ARPU can only be reconstructed to a range around the point estimate.",
+        "These results reconcile historical accounts. Customer savings, renewal rates, monthly cohorts and future demand would each need additional evidence."
+      ],
+      "category": "Subscription software",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "84c4834f884953d1022763b5a9976aa370d352a19c13fb8fb4a452fb06de97c9",
+        "decision": "accept",
+        "findings": [],
+        "checks": 4,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "nintendo",
+      "product": "Nintendo Switch launch hardware, worldwide",
+      "period": "March 2017 launch shipments through 2017-03-31",
+      "inputs": {
+        "forecast_source_id": "nintendo-fy2017-interim-qa",
+        "forecast_announced": "2016-10-27",
+        "information_cutoff": "2016-11-01",
+        "forecast_units": 2000000,
+        "target_at_cutoff": "Worldwide hardware shipments in the March 2017 launch month, through fiscal year-end."
+      },
+      "outcome": {
+        "source_id": "nintendo-fy2017-results-briefing",
+        "public_launch_date": "2017-03-03",
+        "shipment_window_end": "2017-03-31",
+        "published": "2017-04-28",
+        "reported_millions": "2.74",
+        "reported_units": 2740000
+      },
+      "sources": [
+        {
+          "id": "nintendo-fy2017-interim-qa",
+          "title": "Semi-Annual Financial Results Briefing for Fiscal Year Ending March 2017, Q & A Summary",
+          "publisher": "Nintendo Co., Ltd.",
+          "published": "2016-10-27",
+          "english_update": "2016-11-01",
+          "url": "https://www.nintendo.co.jp/ir/pdf/2016/161028e.pdf",
+          "locator": "Page 5, Q12 and president Tatsumi Kimishima's A12.",
+          "sha256": "af8823360df140c9e6b0d73d1a89c1249c469077bbe461fb918bb119253d2a02",
+          "description": "The prelaunch briefing sets a two-million-unit hardware shipment forecast and identifies March as the sole shipping month in that fiscal year."
+        },
+        {
+          "id": "nintendo-fy2017-results-briefing",
+          "title": "Financial Results Briefing for Fiscal Year Ending March 2017, Presentation Material",
+          "publisher": "Nintendo Co., Ltd.",
+          "published": "2017-04-28",
+          "url": "https://www.nintendo.co.jp/ir/pdf/2017/170428_2e.pdf",
+          "locator": "Page 2, opening Nintendo Switch slide and speaker notes.",
+          "sha256": "829cb3d3abf490e4409bf3ca4b9d635bf61b9655010129c2886277c4b57c3634",
+          "description": "Nintendo dates the launch to March 3 and reports 2.74 million hardware units shipped through March. The adjacent slide reports a separate US retail measure."
+        }
+      ],
+      "methods": {
+        "Launch-month hardware shipments": "Use the prelaunch issuer point forecast unchanged. Compare it with the later worldwide hardware shipment disclosure at the issuer's reported precision."
+      },
+      "comparisons": [
+        {
+          "label": "Launch-month hardware shipments",
+          "unit": "hardware units",
+          "basis": "issuer_forecast",
+          "calculated": "2000000",
+          "published": "2740000",
+          "delta": "-740000",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": "10000",
+          "source_ids": [
+            "nintendo-fy2017-interim-qa",
+            "nintendo-fy2017-results-briefing"
+          ]
+        }
+      ],
+      "forecast_error": {
+        "actual_minus_forecast_units": 740000,
+        "actual_above_forecast_percent_of_forecast": "37.00",
+        "absolute_error_percent_of_actual": "27.01"
+      },
+      "limitations": [
+        "This is a retrospective evaluation of one public issuer forecast. It measures the size of Nintendo's forecast error and provides a check on VentureLab's scoring.",
+        "The outcome measures global channel shipments. Retail sell-through, geographic subsets, software units and lifetime shipments after March fall outside this comparison.",
+        "Nintendo reports the outcome in millions to two decimal places. The unit conversion preserves that published precision."
+      ],
+      "category": "Consumer electronics",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "5c84e93ca047eb019877d258b9c678067a9cae96418a3ee11618298e13eea343",
+        "decision": "repair",
+        "findings": [
+          {
+            "severity": "critical",
+            "reason": "Claim has a locator and requires trusted passage adjudication",
+            "assertion": "Launch-month hardware shipments"
+          }
+        ],
+        "checks": 0,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "apple-iphone",
+      "product": "Apple iPhone",
+      "fixture": false,
+      "period": "Fiscal year ended 2024-09-28 versus 2023-09-30",
+      "inputs": {
+        "currency": "USD",
+        "previous_period_end": "2023-09-30",
+        "current_period_end": "2024-09-28",
+        "previous_net_sales_usd_millions": 200583,
+        "current_net_sales_usd_millions": 201183
+      },
+      "sources": [
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2024-11-01",
+          "id": "apple-fy2024-sales-note",
+          "title": "Apple FY2024 Form 10-K, product net sales",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/R26.htm",
+          "locator": "iPhone net sales row, FY2024 and FY2023 columns (USD millions).",
+          "description": "Financial statement disclosure supplies both annual sales amounts."
+        },
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2024-11-01",
+          "id": "apple-fy2024-10k",
+          "title": "Apple FY2024 Form 10-K, management discussion",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+          "locator": "Item 7, p. 23, Products and Services Performance, iPhone row, FY2024 Change column.",
+          "description": "Management separately reports the percentage change rounded to whole percent."
+        },
+        {
+          "id": "apple-fy2023-prior-sales",
+          "title": "Apple FY2023 Form 10-K, annual net sales by product",
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2023-11-03",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/R25.htm",
+          "locator": "Revenue (Tables), Net Sales Disaggregated by Significant Products and Services, iPhone row, FY2023 column (USD millions).",
+          "description": "Original prior-year filing available at the simulated forecast cutoff."
+        }
+      ],
+      "methods": {
+        "Year-over-year net sales change": "Subtract the prior-year amount from the current-year amount, then divide by the prior-year amount and multiply by 100. Apple's change column displays a dash at whole-percent precision. Its accompanying narrative describes relatively flat sales."
+      },
+      "comparisons": [
+        {
+          "label": "Year-over-year net sales change",
+          "unit": "percent",
+          "basis": "reconstruction",
+          "calculated": "0.29912804175827462945513827193730276244746563766620",
+          "published": "0",
+          "delta": "0.29912804175827462945513827193730276244746563766620",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "apple-fy2024-sales-note",
+            "apple-fy2024-10k"
+          ]
+        },
+        {
+          "label": "Prior-year baseline versus actual net sales",
+          "unit": "USD million",
+          "basis": "prior_year_baseline",
+          "calculated": "200583",
+          "published": "201183",
+          "delta": "-600",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "apple-fy2023-prior-sales",
+            "apple-fy2024-sales-note"
+          ]
+        }
+      ],
+      "limitations": [
+        "FY2024 spans 52 weeks and FY2023 spans 53. The reported comparison uses each full fiscal year.",
+        "The reported rows aggregate models across the product line. These historical changes alone cannot establish demand for a new product."
+      ],
+      "forecast": {
+        "input_cutoff": "2023-11-03",
+        "input_period_end": "2023-09-30",
+        "input_source_id": "apple-fy2023-prior-sales",
+        "input_sales_usd_millions": 200583,
+        "forecast_sales_usd_millions": 200583,
+        "target_period_end": "2024-09-28",
+        "issuer_results_announced": "2024-10-31",
+        "issuer_results_announcement_url": "https://www.apple.com/newsroom/2024/10/apple-reports-fourth-quarter-results/",
+        "actual_release_date": "2024-11-01",
+        "actual_release_basis": "Publication of the target-year 10-K used for scoring.",
+        "rule": "Carry the previous fiscal year's reported net sales forward unchanged.",
+        "scope": "Annual consolidated product-category sales in USD millions. FY2023 had 53 weeks and FY2024 had 52. This simple rule applies no calendar adjustment.",
+        "study_design": "Retrospective holdout against a fixed persistence rule, independent of issuer guidance."
+      },
+      "category": "Consumer electronics",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "94806d4c83ef536281640071e84220cb8c1905290626b7341434f65b0ba85e7b",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "apple-mac",
+      "product": "Apple Mac",
+      "fixture": false,
+      "period": "Fiscal year ended 2024-09-28 versus 2023-09-30",
+      "inputs": {
+        "currency": "USD",
+        "previous_period_end": "2023-09-30",
+        "current_period_end": "2024-09-28",
+        "previous_net_sales_usd_millions": 29357,
+        "current_net_sales_usd_millions": 29984
+      },
+      "sources": [
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2024-11-01",
+          "id": "apple-fy2024-sales-note",
+          "title": "Apple FY2024 Form 10-K, product net sales",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/R26.htm",
+          "locator": "Mac net sales row, FY2024 and FY2023 columns (USD millions).",
+          "description": "Financial statement disclosure supplies both annual sales amounts."
+        },
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2024-11-01",
+          "id": "apple-fy2024-10k",
+          "title": "Apple FY2024 Form 10-K, management discussion",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+          "locator": "Item 7, p. 23, Products and Services Performance, Mac row, FY2024 Change column.",
+          "description": "Management separately reports the percentage change rounded to whole percent."
+        },
+        {
+          "id": "apple-fy2023-prior-sales",
+          "title": "Apple FY2023 Form 10-K, annual net sales by product",
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2023-11-03",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/R25.htm",
+          "locator": "Revenue (Tables), Net Sales Disaggregated by Significant Products and Services, Mac row, FY2023 column (USD millions).",
+          "description": "Original prior-year filing available at the simulated forecast cutoff."
+        }
+      ],
+      "methods": {
+        "Year-over-year net sales change": "Subtract the prior-year amount from the current-year amount, then divide by the prior-year amount and multiply by 100."
+      },
+      "comparisons": [
+        {
+          "label": "Year-over-year net sales change",
+          "unit": "percent",
+          "basis": "reconstruction",
+          "calculated": "2.1357768164321967503491501175188200429199168852403",
+          "published": "2",
+          "delta": "0.1357768164321967503491501175188200429199168852403",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "apple-fy2024-sales-note",
+            "apple-fy2024-10k"
+          ]
+        },
+        {
+          "label": "Prior-year baseline versus actual net sales",
+          "unit": "USD million",
+          "basis": "prior_year_baseline",
+          "calculated": "29357",
+          "published": "29984",
+          "delta": "-627",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "apple-fy2023-prior-sales",
+            "apple-fy2024-sales-note"
+          ]
+        }
+      ],
+      "limitations": [
+        "FY2024 spans 52 weeks and FY2023 spans 53. The reported comparison uses each full fiscal year.",
+        "The reported rows aggregate models across the product line. These historical changes alone cannot establish demand for a new product."
+      ],
+      "forecast": {
+        "input_cutoff": "2023-11-03",
+        "input_period_end": "2023-09-30",
+        "input_source_id": "apple-fy2023-prior-sales",
+        "input_sales_usd_millions": 29357,
+        "forecast_sales_usd_millions": 29357,
+        "target_period_end": "2024-09-28",
+        "issuer_results_announced": "2024-10-31",
+        "issuer_results_announcement_url": "https://www.apple.com/newsroom/2024/10/apple-reports-fourth-quarter-results/",
+        "actual_release_date": "2024-11-01",
+        "actual_release_basis": "Publication of the target-year 10-K used for scoring.",
+        "rule": "Carry the previous fiscal year's reported net sales forward unchanged.",
+        "scope": "Annual consolidated product-category sales in USD millions. FY2023 had 53 weeks and FY2024 had 52. This simple rule applies no calendar adjustment.",
+        "study_design": "Retrospective holdout against a fixed persistence rule, independent of issuer guidance."
+      },
+      "category": "Consumer electronics",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "2f6db7c27180f4a760194cf27d1651fc12599fcb2ed81b85cb60ffcd595b55d5",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "apple-ipad",
+      "product": "Apple iPad",
+      "fixture": false,
+      "period": "Fiscal year ended 2024-09-28 versus 2023-09-30",
+      "inputs": {
+        "currency": "USD",
+        "previous_period_end": "2023-09-30",
+        "current_period_end": "2024-09-28",
+        "previous_net_sales_usd_millions": 28300,
+        "current_net_sales_usd_millions": 26694
+      },
+      "sources": [
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2024-11-01",
+          "id": "apple-fy2024-sales-note",
+          "title": "Apple FY2024 Form 10-K, product net sales",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/R26.htm",
+          "locator": "iPad net sales row, FY2024 and FY2023 columns (USD millions).",
+          "description": "Financial statement disclosure supplies both annual sales amounts."
+        },
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2024-11-01",
+          "id": "apple-fy2024-10k",
+          "title": "Apple FY2024 Form 10-K, management discussion",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+          "locator": "Item 7, p. 23, Products and Services Performance, iPad row, FY2024 Change column.",
+          "description": "Management separately reports the percentage change rounded to whole percent."
+        },
+        {
+          "id": "apple-fy2023-prior-sales",
+          "title": "Apple FY2023 Form 10-K, annual net sales by product",
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2023-11-03",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/R25.htm",
+          "locator": "Revenue (Tables), Net Sales Disaggregated by Significant Products and Services, iPad row, FY2023 column (USD millions).",
+          "description": "Original prior-year filing available at the simulated forecast cutoff."
+        }
+      ],
+      "methods": {
+        "Year-over-year net sales change": "Subtract the prior-year amount from the current-year amount, then divide by the prior-year amount and multiply by 100."
+      },
+      "comparisons": [
+        {
+          "label": "Year-over-year net sales change",
+          "unit": "percent",
+          "basis": "reconstruction",
+          "calculated": "-5.6749116607773851590106007067137809187279151943463",
+          "published": "-6",
+          "delta": "0.3250883392226148409893992932862190812720848056537",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "apple-fy2024-sales-note",
+            "apple-fy2024-10k"
+          ]
+        },
+        {
+          "label": "Prior-year baseline versus actual net sales",
+          "unit": "USD million",
+          "basis": "prior_year_baseline",
+          "calculated": "28300",
+          "published": "26694",
+          "delta": "1606",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "apple-fy2023-prior-sales",
+            "apple-fy2024-sales-note"
+          ]
+        }
+      ],
+      "limitations": [
+        "FY2024 spans 52 weeks and FY2023 spans 53. The reported comparison uses each full fiscal year.",
+        "The reported rows aggregate models across the product line. These historical changes alone cannot establish demand for a new product."
+      ],
+      "forecast": {
+        "input_cutoff": "2023-11-03",
+        "input_period_end": "2023-09-30",
+        "input_source_id": "apple-fy2023-prior-sales",
+        "input_sales_usd_millions": 28300,
+        "forecast_sales_usd_millions": 28300,
+        "target_period_end": "2024-09-28",
+        "issuer_results_announced": "2024-10-31",
+        "issuer_results_announcement_url": "https://www.apple.com/newsroom/2024/10/apple-reports-fourth-quarter-results/",
+        "actual_release_date": "2024-11-01",
+        "actual_release_basis": "Publication of the target-year 10-K used for scoring.",
+        "rule": "Carry the previous fiscal year's reported net sales forward unchanged.",
+        "scope": "Annual consolidated product-category sales in USD millions. FY2023 had 53 weeks and FY2024 had 52. This simple rule applies no calendar adjustment.",
+        "study_design": "Retrospective holdout against a fixed persistence rule, independent of issuer guidance."
+      },
+      "category": "Consumer electronics",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "25d7b2e24f0055c451a52178d5cd3182aa75ee800c65daf2ab342045ea8cfb34",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "apple-ipod",
+      "product": "Apple iPod",
+      "fixture": false,
+      "period": "Fiscal year ended 2014-09-27 versus 2013-09-28",
+      "inputs": {
+        "currency": "USD",
+        "previous_period_end": "2013-09-28",
+        "current_period_end": "2014-09-27",
+        "previous_net_sales_usd_millions": 4411,
+        "current_net_sales_usd_millions": 2286,
+        "previous_unit_sales_thousands": 26379,
+        "current_unit_sales_thousands": 14377
+      },
+      "sources": [
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2014-10-27",
+          "id": "apple-fy2014-sales-note",
+          "title": "Apple FY2014 Form 10-K, product net sales",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000119312514383437/R32.htm",
+          "locator": "iPod net sales row, FY2014 and FY2013 columns (USD millions).",
+          "description": "Financial statement disclosure supplies both annual sales amounts."
+        },
+        {
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2014-10-27",
+          "id": "apple-fy2014-10k",
+          "title": "Apple FY2014 Form 10-K, management discussion",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000119312514383437/d783162d10k.htm",
+          "locator": "Item 7, p. 27, Sales Data, Net Sales by Product and Unit Sales by Product, iPod row, FY2014 Change column.",
+          "description": "Management separately reports the percentage change rounded to whole percent."
+        },
+        {
+          "id": "apple-fy2013-prior-sales",
+          "title": "Apple FY2013 Form 10-K, annual net sales by product",
+          "publisher": "Apple Inc. (filed with the U.S. SEC)",
+          "published": "2013-10-30",
+          "url": "https://www.sec.gov/Archives/edgar/data/320193/000119312513416534/R32.htm",
+          "locator": "Segment Information and Geographic Data (Tables), Net Sales by Product, iPod row, FY2013 column (USD millions).",
+          "description": "Original prior-year filing available at the simulated forecast cutoff."
+        }
+      ],
+      "methods": {
+        "Year-over-year net sales change": "Subtract the prior-year amount from the current-year amount, then divide by the prior-year amount and multiply by 100.",
+        "Year-over-year unit sales change": "Apply the same growth calculation to the two annual device counts, reported in thousands."
+      },
+      "comparisons": [
+        {
+          "label": "Year-over-year net sales change",
+          "unit": "percent",
+          "basis": "reconstruction",
+          "calculated": "-48.175017002947177510768533212423486737701201541601",
+          "published": "-48",
+          "delta": "-0.175017002947177510768533212423486737701201541601",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "apple-fy2014-sales-note",
+            "apple-fy2014-10k"
+          ]
+        },
+        {
+          "label": "Year-over-year unit sales change",
+          "unit": "percent",
+          "basis": "reconstruction",
+          "calculated": "-45.498313052048978353993707115508548466583266992684",
+          "published": "-45",
+          "delta": "-0.498313052048978353993707115508548466583266992684",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": null,
+          "published_quantum": "1",
+          "source_ids": [
+            "apple-fy2014-10k"
+          ]
+        },
+        {
+          "label": "Prior-year baseline versus actual net sales",
+          "unit": "USD million",
+          "basis": "prior_year_baseline",
+          "calculated": "4411",
+          "published": "2286",
+          "delta": "2125",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "apple-fy2013-prior-sales",
+            "apple-fy2014-sales-note"
+          ]
+        }
+      ],
+      "limitations": [
+        "FY2014 and FY2013 both span 52 weeks.",
+        "The reported rows aggregate models across the product line. These historical changes alone cannot establish demand for a new product."
+      ],
+      "forecast": {
+        "input_cutoff": "2013-10-30",
+        "input_period_end": "2013-09-28",
+        "input_source_id": "apple-fy2013-prior-sales",
+        "input_sales_usd_millions": 4411,
+        "forecast_sales_usd_millions": 4411,
+        "target_period_end": "2014-09-27",
+        "issuer_results_announced": "2014-10-20",
+        "issuer_results_announcement_url": "https://www.apple.com/uk/newsroom/2014/10/20Apple-Reports-Fourth-Quarter-Results/",
+        "actual_release_date": "2014-10-27",
+        "actual_release_basis": "Publication of the target-year 10-K used for scoring.",
+        "rule": "Carry the previous fiscal year's reported net sales forward unchanged.",
+        "scope": "Annual iPod category net sales in USD millions. Both fiscal years had 52 weeks. The original FY2013 iPod amount agrees with the FY2014 filing's FY2013 comparative.",
+        "study_design": "Retrospective holdout against a fixed persistence rule, independent of issuer guidance."
+      },
+      "category": "Consumer electronics",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "cc72a8d359d157bc2bf48f6155845dcc8669a03e547f49646c8711dcddae0272",
+        "decision": "accept",
+        "findings": [],
+        "checks": 2,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "toyota-prius-le-2024",
+      "product": "Toyota Prius LE FWD",
+      "period": "U.S. model year 2024",
+      "inputs": {
+        "vehicle_id": 47243,
+        "engine": "2.0 L four-cylinder non-plug-in hybrid",
+        "transmission": "Automatic (variable gear ratios)",
+        "drive": "Front-wheel drive",
+        "primary_fuel": "Regular gasoline",
+        "city_mpg": 57,
+        "highway_mpg": 56,
+        "city_mile_share": "0.55",
+        "highway_mile_share": "0.45",
+        "input_display_step_mpg": 1
+      },
+      "sources": [
+        {
+          "id": "feg-vehicle-47243",
+          "title": "FuelEconomy.gov model year 2024 vehicle record 47243",
+          "publisher": "U.S. Department of Energy and Environmental Protection Agency",
+          "url": "https://www.fueleconomy.gov/ws/rest/vehicle/47243",
+          "locator": "Record 47243. Primary-fuel label fields city08, highway08 and comb08. Configuration fields year, model, displ, cylinders, trany, drive and fuelType1.",
+          "description": "Adjusted U.S. gasoline MPG estimates for this engine, drivetrain and transmission."
+        },
+        {
+          "id": "epa-combined-rule-2024",
+          "title": "Calculation of fuel economy and CO₂ emission values for labeling",
+          "publisher": "U.S. Environmental Protection Agency",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2024-title40-vol32/pdf/CFR-2024-title40-vol32-part600.pdf",
+          "locator": "40 CFR § 600.210–12(c)(1)(i), 2024 edition.",
+          "description": "The gasoline label uses unrounded city and highway MPG, a 55/45 harmonic average, and whole-MPG output."
+        },
+        {
+          "id": "trim-47243",
+          "title": "Toyota 2024 U.S. trim specifications",
+          "publisher": "Toyota",
+          "url": "https://www.toyota.com/content/dam/toyota/brochures/pdf/2024/prius_ebrochure.pdf",
+          "locator": "2024 Prius specifications, disclosure 1 for LE FWD.",
+          "description": "Manufacturer identification of the selected retail trim."
+        }
+      ],
+      "methods": {
+        "Combined gasoline fuel economy": "On one combined mile, gallons consumed are 0.55/city MPG + 0.45/highway MPG. Taking the reciprocal gives combined MPG. Vary each displayed input by half an MPG and compare the resulting range to the published combined label's rounding interval."
+      },
+      "comparisons": [
+        {
+          "label": "Combined gasoline fuel economy",
+          "unit": "mi/US gal",
+          "basis": "reconstruction",
+          "calculated": "56.54561558901682905225863596102745792736935341009743135518157663",
+          "published": "57",
+          "delta": "-0.45438441098317094774136403897254207263064658990256864481842337",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": [
+            "56.04557640750670241286863270777479892761394101876675603217158175",
+            "57.04565408252853380158033362598770851624231782265144863915715541"
+          ],
+          "published_quantum": "1",
+          "source_ids": [
+            "feg-vehicle-47243",
+            "epa-combined-rule-2024"
+          ]
+        }
+      ],
+      "limitations": [
+        "The comparator is a regulated test-derived label. Individual on-road mileage depends on the vehicle, route and driver.",
+        "City and highway labels display whole MPG. The reconstructed interval represents display rounding only."
+      ],
+      "unknowns": [
+        {
+          "label": "Owner annual fuel cost",
+          "reason": "Owner annual miles, achieved MPG and local fuel price are unavailable."
+        }
+      ],
+      "category": "Automotive",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "255156ae88e8b3a28ef3c764d1dbbc70d572a93b7106b0a05065b9a11cb5dce7",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "honda-civic-lx-2024",
+      "product": "Honda Civic LX Sedan",
+      "period": "U.S. model year 2024",
+      "inputs": {
+        "vehicle_id": 47071,
+        "engine": "2.0 L four-cylinder",
+        "transmission": "Automatic (variable gear ratios)",
+        "drive": "Front-wheel drive",
+        "primary_fuel": "Regular gasoline",
+        "city_mpg": 31,
+        "highway_mpg": 40,
+        "city_mile_share": "0.55",
+        "highway_mile_share": "0.45",
+        "input_display_step_mpg": 1
+      },
+      "sources": [
+        {
+          "id": "feg-vehicle-47071",
+          "title": "FuelEconomy.gov model year 2024 vehicle record 47071",
+          "publisher": "U.S. Department of Energy and Environmental Protection Agency",
+          "url": "https://www.fueleconomy.gov/ws/rest/vehicle/47071",
+          "locator": "Record 47071. Primary-fuel label fields city08, highway08 and comb08. Configuration fields year, model, displ, cylinders, trany, drive and fuelType1.",
+          "description": "Adjusted U.S. gasoline MPG estimates for this engine, drivetrain and transmission."
+        },
+        {
+          "id": "epa-combined-rule-2024",
+          "title": "Calculation of fuel economy and CO₂ emission values for labeling",
+          "publisher": "U.S. Environmental Protection Agency",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2024-title40-vol32/pdf/CFR-2024-title40-vol32-part600.pdf",
+          "locator": "40 CFR § 600.210–12(c)(1)(i), 2024 edition.",
+          "description": "The gasoline label uses unrounded city and highway MPG, a 55/45 harmonic average, and whole-MPG output."
+        },
+        {
+          "id": "trim-47071",
+          "title": "Honda 2024 U.S. trim specifications",
+          "publisher": "Honda",
+          "url": "https://www.hondainfocenter.com/2024/Civic-Sedan/Feature-Guide/EPA-Fuel-Economy-Ratings/",
+          "locator": "2024 Civic Sedan, EPA mileage ratings, LX CVT column.",
+          "description": "Manufacturer identification of the selected retail trim."
+        }
+      ],
+      "methods": {
+        "Combined gasoline fuel economy": "On one combined mile, gallons consumed are 0.55/city MPG + 0.45/highway MPG. Taking the reciprocal gives combined MPG. Vary each displayed input by half an MPG and compare the resulting range to the published combined label's rounding interval."
+      },
+      "comparisons": [
+        {
+          "label": "Combined gasoline fuel economy",
+          "unit": "mi/US gal",
+          "basis": "reconstruction",
+          "calculated": "34.49235048678720445062586926286509040333796940194714881780250348",
+          "published": "35",
+          "delta": "-0.50764951321279554937413073713490959666203059805285118219749652",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": [
+            "33.98448519040902679830747531734837799717912552891396332863187588",
+            "35.00000000000000000000000000000000000000000000000000000000000000"
+          ],
+          "published_quantum": "1",
+          "source_ids": [
+            "feg-vehicle-47071",
+            "epa-combined-rule-2024"
+          ]
+        }
+      ],
+      "limitations": [
+        "The comparator is a regulated test-derived label. Individual on-road mileage depends on the vehicle, route and driver.",
+        "City and highway labels display whole MPG. The reconstructed interval represents display rounding only."
+      ],
+      "unknowns": [
+        {
+          "label": "Owner annual fuel cost",
+          "reason": "Owner annual miles, achieved MPG and local fuel price are unavailable."
+        }
+      ],
+      "category": "Automotive",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "15473a66de87e4a72bd4902d7d36c90a3d97e11d2933dfef839df99d77bb2589",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "ford-f150-raptor-r-2024",
+      "product": "Ford F-150 Raptor R 4WD",
+      "period": "U.S. model year 2024",
+      "inputs": {
+        "vehicle_id": 47617,
+        "engine": "5.2 L supercharged eight-cylinder",
+        "transmission": "Automatic (S10)",
+        "drive": "Part-time four-wheel drive",
+        "primary_fuel": "Regular gasoline",
+        "city_mpg": 10,
+        "highway_mpg": 15,
+        "city_mile_share": "0.55",
+        "highway_mile_share": "0.45",
+        "input_display_step_mpg": 1
+      },
+      "sources": [
+        {
+          "id": "feg-vehicle-47617",
+          "title": "FuelEconomy.gov model year 2024 vehicle record 47617",
+          "publisher": "U.S. Department of Energy and Environmental Protection Agency",
+          "url": "https://www.fueleconomy.gov/ws/rest/vehicle/47617",
+          "locator": "Record 47617. Primary-fuel label fields city08, highway08 and comb08. Configuration fields year, model, displ, cylinders, trany, drive and fuelType1.",
+          "description": "Adjusted U.S. gasoline MPG estimates for this engine, drivetrain and transmission."
+        },
+        {
+          "id": "epa-combined-rule-2024",
+          "title": "Calculation of fuel economy and CO₂ emission values for labeling",
+          "publisher": "U.S. Environmental Protection Agency",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2024-title40-vol32/pdf/CFR-2024-title40-vol32-part600.pdf",
+          "locator": "40 CFR § 600.210–12(c)(1)(i), 2024 edition.",
+          "description": "The gasoline label uses unrounded city and highway MPG, a 55/45 harmonic average, and whole-MPG output."
+        }
+      ],
+      "methods": {
+        "Combined gasoline fuel economy": "On one combined mile, gallons consumed are 0.55/city MPG + 0.45/highway MPG. Taking the reciprocal gives combined MPG. Vary each displayed input by half an MPG and compare the resulting range to the published combined label's rounding interval."
+      },
+      "comparisons": [
+        {
+          "label": "Combined gasoline fuel economy",
+          "unit": "mi/US gal",
+          "basis": "reconstruction",
+          "calculated": "11.76470588235294117647058823529411764705882352941176470588235294",
+          "published": "12",
+          "delta": "-0.23529411764705882352941176470588235294117647058823529411764706",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": [
+            "11.24489795918367346938775510204081632653061224489795918367346939",
+            "12.28301886792452830188679245283018867924528301886792452830188679"
+          ],
+          "published_quantum": "1",
+          "source_ids": [
+            "feg-vehicle-47617",
+            "epa-combined-rule-2024"
+          ]
+        }
+      ],
+      "limitations": [
+        "The comparator is a regulated test-derived label. Individual on-road mileage depends on the vehicle, route and driver.",
+        "City and highway labels display whole MPG. The reconstructed interval represents display rounding only."
+      ],
+      "unknowns": [
+        {
+          "label": "Owner annual fuel cost",
+          "reason": "Owner annual miles, achieved MPG and local fuel price are unavailable."
+        }
+      ],
+      "category": "Automotive",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "72999230a289cd44574eb7997a75279c1cbe117cc587debce6d216c164f2c6b4",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "mazda-mx5-miata-sport-2024",
+      "product": "Mazda MX-5 Miata Sport",
+      "period": "U.S. model year 2024",
+      "inputs": {
+        "vehicle_id": 47756,
+        "engine": "2.0 L four-cylinder",
+        "transmission": "Six-speed manual",
+        "drive": "Rear-wheel drive",
+        "primary_fuel": "Premium gasoline",
+        "city_mpg": 26,
+        "highway_mpg": 34,
+        "city_mile_share": "0.55",
+        "highway_mile_share": "0.45",
+        "input_display_step_mpg": 1
+      },
+      "sources": [
+        {
+          "id": "feg-vehicle-47756",
+          "title": "FuelEconomy.gov model year 2024 vehicle record 47756",
+          "publisher": "U.S. Department of Energy and Environmental Protection Agency",
+          "url": "https://www.fueleconomy.gov/ws/rest/vehicle/47756",
+          "locator": "Record 47756. Primary-fuel label fields city08, highway08 and comb08. Configuration fields year, model, displ, cylinders, trany, drive and fuelType1.",
+          "description": "Adjusted U.S. gasoline MPG estimates for this engine, drivetrain and transmission."
+        },
+        {
+          "id": "epa-combined-rule-2024",
+          "title": "Calculation of fuel economy and CO₂ emission values for labeling",
+          "publisher": "U.S. Environmental Protection Agency",
+          "url": "https://www.govinfo.gov/content/pkg/CFR-2024-title40-vol32/pdf/CFR-2024-title40-vol32-part600.pdf",
+          "locator": "40 CFR § 600.210–12(c)(1)(i), 2024 edition.",
+          "description": "The gasoline label uses unrounded city and highway MPG, a 55/45 harmonic average, and whole-MPG output."
+        },
+        {
+          "id": "trim-47756",
+          "title": "Mazda 2024 U.S. trim specifications",
+          "publisher": "Mazda",
+          "url": "https://news.mazdausa.com/2024-01-25-24MY-2024-Mazda-MX-5-Miata-Pricing-and-Packaging",
+          "locator": "2024 model announcement, MX-5 Miata Sport and its standard six-speed manual. The EPA record covers the manual MX-5 configuration shared by multiple trims.",
+          "description": "Manufacturer identification of the selected retail trim."
+        }
+      ],
+      "methods": {
+        "Combined gasoline fuel economy": "On one combined mile, gallons consumed are 0.55/city MPG + 0.45/highway MPG. Taking the reciprocal gives combined MPG. Vary each displayed input by half an MPG and compare the resulting range to the published combined label's rounding interval."
+      },
+      "comparisons": [
+        {
+          "label": "Combined gasoline fuel economy",
+          "unit": "mi/US gal",
+          "basis": "reconstruction",
+          "calculated": "29.07894736842105263157894736842105263157894736842105263157894737",
+          "published": "29",
+          "delta": "0.07894736842105263157894736842105263157894736842105263157894737",
+          "status": "consistent_with_rounding",
+          "calculated_bounds": [
+            "28.57023411371237458193979933110367892976588628762541806020066890",
+            "29.58737864077669902912621359223300970873786407766990291262135923"
+          ],
+          "published_quantum": "1",
+          "source_ids": [
+            "feg-vehicle-47756",
+            "epa-combined-rule-2024"
+          ]
+        }
+      ],
+      "limitations": [
+        "The comparator is a regulated test-derived label. Individual on-road mileage depends on the vehicle, route and driver.",
+        "City and highway labels display whole MPG. The reconstructed interval represents display rounding only."
+      ],
+      "unknowns": [
+        {
+          "label": "Owner annual fuel cost",
+          "reason": "Owner annual miles, achieved MPG and local fuel price are unavailable."
+        }
+      ],
+      "category": "Automotive",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "c6893732794fa57281f0bd0e6fde67d7e078a83f757e67c2da80163e955225be",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "pebble-time",
+      "product": "Pebble Time smartwatch",
+      "period": "2015-02-24 to 2015-03-28 (campaign funding period as displayed)",
+      "inputs": {
+        "currency": "USD",
+        "campaign_start_display": "2015-02-24",
+        "campaign_end_display": "2015-03-28",
+        "published_goal_usd": 500000,
+        "final_gross_pledged_usd": 20338986,
+        "headline_backers": 78471,
+        "first_time_kickstarter_backers": 35098,
+        "returning_kickstarter_backers": 43373
+      },
+      "sources": [
+        {
+          "id": "pebble-time-kickstarter",
+          "title": "Pebble Time smartwatch — original campaign and Community tab",
+          "publisher": "Pebble Technology on Kickstarter",
+          "published": "2015-02-24",
+          "url": "https://www.kickstarter.com/projects/getpebble/pebble-time-awesome-smartwatch-no-compromises",
+          "community_url": "https://www.kickstarter.com/projects/getpebble/pebble-time-awesome-smartwatch-no-compromises/community",
+          "locator": "Campaign: headline, pledged of goal, backers and Funding period. Community tab: New Backers and Returning Backers.",
+          "description": "The publication date is the campaign launch. The campaign and Community tab are two views of the same platform record."
+        }
+      ],
+      "comparisons": [
+        {
+          "label": "Funding goal versus final gross pledges",
+          "unit": "USD",
+          "basis": "target_outcome",
+          "calculated": "500000",
+          "published": "20338986",
+          "delta": "-19838986",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "pebble-time-kickstarter"
+          ]
+        },
+        {
+          "label": "Backers reconstructed from new and returning groups",
+          "unit": "backers",
+          "basis": "reconstruction",
+          "calculated": "78471",
+          "published": "78471",
+          "delta": "0",
+          "status": "exact",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "pebble-time-kickstarter"
+          ]
+        },
+        {
+          "label": "Net cash paid to creator",
+          "unit": "USD",
+          "basis": "reconstruction",
+          "calculated": null,
+          "published": null,
+          "delta": null,
+          "status": "unknown",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "pebble-time-kickstarter"
+          ]
+        }
+      ],
+      "derived": {
+        "pledges_above_goal_usd": 19838986,
+        "pledged_percent_of_goal": "4067.7972"
+      },
+      "methods": {
+        "Target comparison": "The announced funding goal is the baseline; final gross pledges are the observed outcome. The comparison delta is goal minus pledges.",
+        "Funding coverage": "100 × final gross pledges / announced goal. Pledges above goal are final gross pledges minus announced goal.",
+        "Backer count": "Sum the two disjoint platform-history groups from the Community tab and compare to the separately displayed campaign headline."
+      },
+      "limitations": [
+        "Net payout is unknown from the cited record. The pledge tally excludes evidence of actual settlement, platform/processing fees, failed collections and refunds.",
+        "The campaign totals cannot establish product units delivered, recognised revenue, profitability, repeat demand or customer return on investment.",
+        "The funding goal is a creator-set threshold. The realised surplus measures campaign performance against that target, without establishing forecast accuracy.",
+        "Kickstarter renders calendar dates in its display timezone. An adjacent end date can appear in a different locale. Cohort counts describe prior backing on Kickstarter, including projects by other creators."
+      ],
+      "category": "Crowdfunding",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "f04a47dc5d977ecd2913e2ea15c4780e78d506a08d22f89a35bc2e529740cda9",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "oculus-rift",
+      "product": "Oculus Rift development kit",
+      "period": "2012-08-01 to 2012-09-01 (campaign funding period as displayed)",
+      "inputs": {
+        "currency": "USD",
+        "campaign_start_display": "2012-08-01",
+        "campaign_end_display": "2012-09-01",
+        "published_goal_usd": 250000,
+        "final_gross_pledged_usd": 2437429,
+        "headline_backers": 9522,
+        "first_time_kickstarter_backers": 4163,
+        "returning_kickstarter_backers": 5359
+      },
+      "sources": [
+        {
+          "id": "oculus-rift-kickstarter",
+          "title": "Oculus Rift development kit — original campaign and Community tab",
+          "publisher": "Oculus on Kickstarter",
+          "published": "2012-08-01",
+          "url": "https://www.kickstarter.com/projects/1523379957/oculus-rift-step-into-the-game",
+          "community_url": "https://www.kickstarter.com/projects/1523379957/oculus-rift-step-into-the-game/community",
+          "locator": "Campaign: headline, pledged of goal, backers and Funding period. Community tab: New Backers and Returning Backers.",
+          "description": "The publication date is the campaign launch. The campaign and Community tab are two views of the same platform record."
+        }
+      ],
+      "comparisons": [
+        {
+          "label": "Funding goal versus final gross pledges",
+          "unit": "USD",
+          "basis": "target_outcome",
+          "calculated": "250000",
+          "published": "2437429",
+          "delta": "-2187429",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "oculus-rift-kickstarter"
+          ]
+        },
+        {
+          "label": "Backers reconstructed from new and returning groups",
+          "unit": "backers",
+          "basis": "reconstruction",
+          "calculated": "9522",
+          "published": "9522",
+          "delta": "0",
+          "status": "exact",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "oculus-rift-kickstarter"
+          ]
+        },
+        {
+          "label": "Net cash paid to creator",
+          "unit": "USD",
+          "basis": "reconstruction",
+          "calculated": null,
+          "published": null,
+          "delta": null,
+          "status": "unknown",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "oculus-rift-kickstarter"
+          ]
+        }
+      ],
+      "derived": {
+        "pledges_above_goal_usd": 2187429,
+        "pledged_percent_of_goal": "974.9716"
+      },
+      "methods": {
+        "Target comparison": "The announced funding goal is the baseline; final gross pledges are the observed outcome. The comparison delta is goal minus pledges.",
+        "Funding coverage": "100 × final gross pledges / announced goal. Pledges above goal are final gross pledges minus announced goal.",
+        "Backer count": "Sum the two disjoint platform-history groups from the Community tab and compare to the separately displayed campaign headline."
+      },
+      "limitations": [
+        "Net payout is unknown from the cited record. The pledge tally excludes evidence of actual settlement, platform/processing fees, failed collections and refunds.",
+        "The campaign totals cannot establish product units delivered, recognised revenue, profitability, repeat demand or customer return on investment.",
+        "The funding goal is a creator-set threshold. The realised surplus measures campaign performance against that target, without establishing forecast accuracy.",
+        "Kickstarter renders calendar dates in its display timezone. An adjacent end date can appear in a different locale. Cohort counts describe prior backing on Kickstarter, including projects by other creators."
+      ],
+      "category": "Crowdfunding",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "ebfd2899016ae44b1b1b73e2166ef9a7b788c68d345fded2e0dc3df27a871363",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "exploding-kittens",
+      "product": "Exploding Kittens card game",
+      "period": "2015-01-20 to 2015-02-20 (campaign funding period as displayed)",
+      "inputs": {
+        "currency": "USD",
+        "campaign_start_display": "2015-01-20",
+        "campaign_end_display": "2015-02-20",
+        "published_goal_usd": 10000,
+        "final_gross_pledged_usd": 8782571,
+        "headline_backers": 219382,
+        "first_time_kickstarter_backers": 95583,
+        "returning_kickstarter_backers": 123799
+      },
+      "sources": [
+        {
+          "id": "exploding-kittens-kickstarter",
+          "title": "Exploding Kittens card game — original campaign and Community tab",
+          "publisher": "Exploding Kittens on Kickstarter",
+          "published": "2015-01-20",
+          "url": "https://www.kickstarter.com/projects/elanlee/exploding-kittens",
+          "community_url": "https://www.kickstarter.com/projects/elanlee/exploding-kittens/community",
+          "locator": "Campaign: headline, pledged of goal, backers and Funding period. Community tab: New Backers and Returning Backers.",
+          "description": "The publication date is the campaign launch. The campaign and Community tab are two views of the same platform record."
+        }
+      ],
+      "comparisons": [
+        {
+          "label": "Funding goal versus final gross pledges",
+          "unit": "USD",
+          "basis": "target_outcome",
+          "calculated": "10000",
+          "published": "8782571",
+          "delta": "-8772571",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "exploding-kittens-kickstarter"
+          ]
+        },
+        {
+          "label": "Backers reconstructed from new and returning groups",
+          "unit": "backers",
+          "basis": "reconstruction",
+          "calculated": "219382",
+          "published": "219382",
+          "delta": "0",
+          "status": "exact",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "exploding-kittens-kickstarter"
+          ]
+        },
+        {
+          "label": "Net cash paid to creator",
+          "unit": "USD",
+          "basis": "reconstruction",
+          "calculated": null,
+          "published": null,
+          "delta": null,
+          "status": "unknown",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "exploding-kittens-kickstarter"
+          ]
+        }
+      ],
+      "derived": {
+        "pledges_above_goal_usd": 8772571,
+        "pledged_percent_of_goal": "87825.71"
+      },
+      "methods": {
+        "Target comparison": "The announced funding goal is the baseline; final gross pledges are the observed outcome. The comparison delta is goal minus pledges.",
+        "Funding coverage": "100 × final gross pledges / announced goal. Pledges above goal are final gross pledges minus announced goal.",
+        "Backer count": "Sum the two disjoint platform-history groups from the Community tab and compare to the separately displayed campaign headline."
+      },
+      "limitations": [
+        "Net payout is unknown from the cited record. The pledge tally excludes evidence of actual settlement, platform/processing fees, failed collections and refunds.",
+        "The campaign totals cannot establish product units delivered, recognised revenue, profitability, repeat demand or customer return on investment.",
+        "The funding goal is a creator-set threshold. The realised surplus measures campaign performance against that target, without establishing forecast accuracy.",
+        "Kickstarter renders calendar dates in its display timezone. An adjacent end date can appear in a different locale. Cohort counts describe prior backing on Kickstarter, including projects by other creators."
+      ],
+      "category": "Crowdfunding",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "330a47e50cf49fa95ea65a833a4c19925745cae561e2aee618f85701c961ce65",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    },
+    {
+      "id": "peak-design-travel-tripod",
+      "product": "Peak Design Travel Tripod",
+      "period": "2019-05-21 to 2019-07-18 (campaign funding period as displayed)",
+      "inputs": {
+        "currency": "USD",
+        "campaign_start_display": "2019-05-21",
+        "campaign_end_display": "2019-07-18",
+        "published_goal_usd": 500000,
+        "final_gross_pledged_usd": 12143435,
+        "headline_backers": 27168,
+        "first_time_kickstarter_backers": 9086,
+        "returning_kickstarter_backers": 18082
+      },
+      "sources": [
+        {
+          "id": "peak-design-travel-tripod-kickstarter",
+          "title": "Peak Design Travel Tripod — original campaign and Community tab",
+          "publisher": "Peak Design on Kickstarter",
+          "published": "2019-05-21",
+          "url": "https://www.kickstarter.com/projects/peak-design/travel-tripod-by-peak-design",
+          "community_url": "https://www.kickstarter.com/projects/peak-design/travel-tripod-by-peak-design/community",
+          "locator": "Campaign: headline, pledged of goal, backers and Funding period. Community tab: New Backers and Returning Backers.",
+          "description": "The publication date is the campaign launch. The campaign and Community tab are two views of the same platform record."
+        }
+      ],
+      "comparisons": [
+        {
+          "label": "Funding goal versus final gross pledges",
+          "unit": "USD",
+          "basis": "target_outcome",
+          "calculated": "500000",
+          "published": "12143435",
+          "delta": "-11643435",
+          "status": "different",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "peak-design-travel-tripod-kickstarter"
+          ]
+        },
+        {
+          "label": "Backers reconstructed from new and returning groups",
+          "unit": "backers",
+          "basis": "reconstruction",
+          "calculated": "27168",
+          "published": "27168",
+          "delta": "0",
+          "status": "exact",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "peak-design-travel-tripod-kickstarter"
+          ]
+        },
+        {
+          "label": "Net cash paid to creator",
+          "unit": "USD",
+          "basis": "reconstruction",
+          "calculated": null,
+          "published": null,
+          "delta": null,
+          "status": "unknown",
+          "calculated_bounds": null,
+          "published_quantum": null,
+          "source_ids": [
+            "peak-design-travel-tripod-kickstarter"
+          ]
+        }
+      ],
+      "derived": {
+        "pledges_above_goal_usd": 11643435,
+        "pledged_percent_of_goal": "2428.687"
+      },
+      "methods": {
+        "Target comparison": "The announced funding goal is the baseline; final gross pledges are the observed outcome. The comparison delta is goal minus pledges.",
+        "Funding coverage": "100 × final gross pledges / announced goal. Pledges above goal are final gross pledges minus announced goal.",
+        "Backer count": "Sum the two disjoint platform-history groups from the Community tab and compare to the separately displayed campaign headline."
+      },
+      "limitations": [
+        "Net payout is unknown from the cited record. The pledge tally excludes evidence of actual settlement, platform/processing fees, failed collections and refunds.",
+        "The campaign totals cannot establish product units delivered, recognised revenue, profitability, repeat demand or customer return on investment.",
+        "The funding goal is a creator-set threshold. The realised surplus measures campaign performance against that target, without establishing forecast accuracy.",
+        "Kickstarter renders calendar dates in its display timezone. An adjacent end date can appear in a different locale. Cohort counts describe prior backing on Kickstarter, including projects by other creators."
+      ],
+      "category": "Crowdfunding",
+      "numeric_review": {
+        "pin": {
+          "skill_id": "venturelab-review",
+          "version": "1.0.0",
+          "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+          "role": "independent_reviewer"
+        },
+        "input_manifest_hash": "f585a4d273296342d137fc406121de56ed66b2102ef380f1e92724706824782e",
+        "decision": "accept",
+        "findings": [],
+        "checks": 1,
+        "tools": [
+          "read_project_sources",
+          "review_evidence"
+        ]
+      }
+    }
+  ],
+  "blind_tests": [
+    {
+      "case_id": "catalyst",
+      "label": "Withhold the reported per-unit electricity-dollar savings",
+      "status": "passed",
+      "expected": true,
+      "observed": true,
+      "reason": "The metered calculation uses the study's weather-normalised annual inputs. The separate Table 21 per-unit dollar figures enter only the scoring step.",
+      "failure_action": "Check the tariff, equipment counts and annualisation basis.",
+      "source_ids": [
+        "nrel-tp-5500-61072"
+      ],
+      "comparison": {
+        "label": "Annual gross avoided electricity cost",
+        "unit": "USD per year",
+        "basis": "reconstruction",
+        "calculated": "42426.48",
+        "published": "42428",
+        "delta": "-1.52",
+        "status": "consistent_with_rounding",
+        "calculated_bounds": null,
+        "published_quantum": "11",
+        "source_ids": [
+          "nrel-tp-5500-61072"
+        ]
+      }
+    },
+    {
+      "case_id": "dropbox",
+      "label": "Reconstruct withheld FY2024 ARPU",
+      "status": "passed",
+      "expected": true,
+      "observed": true,
+      "reason": "The finance core received annual revenue, cost and paying-unit counts. The separately disclosed ARPU was revealed for scoring after calculation. This is a same-period KPI reconstruction.",
+      "failure_action": "Inspect unit scaling, the denominator convention and the rounding bounds.",
+      "source_ids": [
+        "dropbox-fy2024-10k"
+      ],
+      "features": {
+        "currency": "USD",
+        "annual_revenue": "2548200000",
+        "annual_cost_of_revenue": "445100000",
+        "opening_paying_units": 18120000,
+        "closing_paying_units": 18220000
+      },
+      "comparison": {
+        "label": "Annual ARPU",
+        "unit": "USD per paying user-year",
+        "basis": "reconstruction",
+        "calculated": "140.2421574023115024766097963676389653274628508530544854155200881",
+        "published": "140.23",
+        "delta": "0.0121574023115024766097963676389653274628508530544854155200881",
+        "status": "consistent_with_rounding",
+        "calculated_bounds": [
+          "140.20082530949105914718019257221458046767537826685",
+          "140.28351224883016790531241398293421414808698045692"
+        ],
+        "published_quantum": "0.01",
+        "source_ids": [
+          "dropbox-fy2024-10k"
+        ]
+      }
+    },
+    {
+      "case_id": "dropbox",
+      "label": "Disclosure claim supplied without its passage",
+      "status": "passed",
+      "expected": {
+        "decision": "repair",
+        "finding_reasons": [
+          "claim missing citation"
+        ]
+      },
+      "observed": {
+        "decision": "repair",
+        "finding_reasons": [
+          "claim missing citation"
+        ]
+      },
+      "reason": "The value was drawn from the filing, then the locator and source passage were deliberately withheld from the review packet.",
+      "failure_action": "Block publication and obtain the original filing passage.",
+      "source_ids": [
+        "dropbox-fy2024-10k"
+      ],
+      "skill_pin": {
+        "skill_id": "venturelab-review",
+        "version": "1.0.0",
+        "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+        "role": "independent_reviewer"
+      },
+      "tools": [
+        "read_project_sources",
+        "review_evidence"
+      ],
+      "synthetic_validation": true,
+      "input_manifest_hash": "c5bf363f7c109441b6106aae50489066fc94cb8eae08e7130e18313c17a2220e",
+      "checks": []
+    },
+    {
+      "case_id": "dropbox",
+      "label": "Inject a USD 1 million gross-profit error",
+      "status": "passed",
+      "expected": {
+        "decision": "repair",
+        "finding_reasons": [
+          "numeric mismatch"
+        ]
+      },
+      "observed": {
+        "decision": "repair",
+        "finding_reasons": [
+          "numeric mismatch"
+        ]
+      },
+      "reason": "The reported figure remains fixed. A deliberate USD 1 million increase is applied only to the calculated gross profit.",
+      "failure_action": "Block publication and reconcile the revenue and cost inputs.",
+      "source_ids": [
+        "dropbox-fy2024-10k"
+      ],
+      "skill_pin": {
+        "skill_id": "venturelab-review",
+        "version": "1.0.0",
+        "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+        "role": "independent_reviewer"
+      },
+      "tools": [
+        "read_project_sources",
+        "review_evidence"
+      ],
+      "synthetic_validation": true,
+      "input_manifest_hash": "1f8adc266c9ed651b8c6c2b82bbc3fc59c5e0447e4261c5fd7e8fa09006a7e32",
+      "checks": [
+        {
+          "label": "gross-profit",
+          "actual": "2104100000",
+          "expected": "2103100000.0",
+          "tolerance": "0",
+          "unit": "USD"
+        }
+      ]
+    },
+    {
+      "case_id": "dropbox",
+      "label": "Offsetting fabricated inputs preserve gross profit",
+      "status": "passed",
+      "expected": {
+        "decision": "repair",
+        "finding_reasons": [
+          "claim missing citation"
+        ]
+      },
+      "observed": {
+        "decision": "repair",
+        "finding_reasons": [
+          "claim missing citation"
+        ]
+      },
+      "reason": "Both revenue and cost are artificially inflated by USD 1 million. Gross profit still agrees, but the unsupported input assertion must trigger repair.",
+      "failure_action": "Inspect the two original line items separately.",
+      "source_ids": [
+        "dropbox-fy2024-10k"
+      ],
+      "skill_pin": {
+        "skill_id": "venturelab-review",
+        "version": "1.0.0",
+        "content_hash": "3ba0c9d20ef908c1407e07761977cf352f4893ac3156cc8808b87e70dd2ecdd7",
+        "role": "independent_reviewer"
+      },
+      "tools": [
+        "read_project_sources",
+        "review_evidence"
+      ],
+      "synthetic_validation": true,
+      "input_manifest_hash": "9252a74d85e65f1aec752a3116c7352519e1581c532b523f83d75f5d2bc7a6d2",
+      "checks": [
+        {
+          "label": "gross-profit",
+          "actual": "2103100000",
+          "expected": "2103100000.0",
+          "tolerance": "0",
+          "unit": "USD"
+        }
+      ]
+    },
+    {
+      "case_id": "nintendo",
+      "label": "Score the frozen prelaunch shipment guidance",
+      "status": "passed",
+      "expected": {
+        "prelaunch": true,
+        "underforecast_units": "740000"
+      },
+      "observed": {
+        "prelaunch": true,
+        "underforecast_units": "740000"
+      },
+      "reason": "The October 2016 issuer guidance was frozen using a November 1 information cutoff, before the entire March shipping window. Passing verifies error scoring.",
+      "failure_action": "Check the forecast vintage, fiscal cutoff and shipment basis.",
+      "source_ids": [
+        "nintendo-fy2017-interim-qa",
+        "nintendo-fy2017-results-briefing"
+      ],
+      "comparison": {
+        "label": "Frozen launch shipment guidance",
+        "unit": "hardware units",
+        "basis": "issuer_forecast",
+        "calculated": "2000000",
+        "published": "2740000",
+        "delta": "-740000",
+        "status": "different",
+        "calculated_bounds": null,
+        "published_quantum": "10000",
+        "source_ids": [
+          "nintendo-fy2017-interim-qa",
+          "nintendo-fy2017-results-briefing"
+        ]
+      }
+    },
+    {
+      "case_id": "nintendo",
+      "label": "Worldwide consumer sell-through remains unknown",
+      "status": "passed",
+      "expected": {
+        "status": "unknown",
+        "reference": null,
+        "delta": null
+      },
+      "observed": {
+        "status": "unknown",
+        "reference": null,
+        "delta": null
+      },
+      "reason": "Use the guidance count as a deliberately hypothetical consumer-demand scenario. The cited worldwide figure measures shipments. Neither source supplies a comparable worldwide retail outcome.",
+      "failure_action": "Obtain period-matched global retail sell-through before scoring the consumer scenario.",
+      "source_ids": [
+        "nintendo-fy2017-interim-qa",
+        "nintendo-fy2017-results-briefing"
+      ],
+      "hypothetical_input": "2000000"
+    },
+    {
+      "case_id": "nintendo",
+      "label": "Shipment disclosures leave customer-discovery gaps",
+      "status": "passed",
+      "expected": {
+        "interview_refs": [],
+        "paid_pilot_refs": [],
+        "missing_roles": [
+          "approver",
+          "buyer",
+          "gatekeeper",
+          "user"
+        ]
+      },
+      "observed": {
+        "interview_refs": [],
+        "paid_pilot_refs": [],
+        "missing_roles": [
+          "approver",
+          "buyer",
+          "gatekeeper",
+          "user"
+        ]
+      },
+      "reason": "The two issuer disclosures supply no customer interview records or paid-pilot observations.",
+      "failure_action": "Require linked discovery evidence before promoting a buying hypothesis.",
+      "source_ids": [
+        "nintendo-fy2017-interim-qa",
+        "nintendo-fy2017-results-briefing"
+      ],
+      "skill_pin": {
+        "skill_id": "venturelab-discovery",
+        "version": "1.0.0",
+        "content_hash": "41dcb0295baf07db8993f3b9e58ed776975b09bfff2091e488551c7bacdbf785",
+        "role": "commercial_analyst"
+      },
+      "tools": [
+        "read_project_sources"
+      ],
+      "input_manifest_hash": "3280982f4c1d8b5de97034a0a2a05f2b907493e54e3e602738d15bfa4f3bdfdd"
+    }
+  ]
+}

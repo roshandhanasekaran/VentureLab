@@ -1,15 +1,15 @@
-"""Unit and rounding rules for the GBP fixture models."""
+"""Decimal units and half-up rounding to the common minor unit of GBP, USD and EUR."""
 
 from decimal import ROUND_HALF_UP, Context, Decimal, InvalidOperation
 
-PENNY = Decimal("0.01")
+MINOR_UNIT = Decimal("0.01")
 ZERO = Decimal(0)
 TWELVE = Decimal(12)
 FINANCE_CONTEXT = Context(prec=64)
 
 
 def amount(value: object, name: str, *, fraction: bool = False) -> Decimal:
-    """Accept finite exact nonnegative amounts. Currency inputs use whole pennies."""
+    """Accept finite exact nonnegative amounts. Currency inputs use whole minor units."""
     if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
         raise ValueError(f"{name} requires a decimal string, integer or Decimal")
     try:
@@ -27,7 +27,7 @@ def amount(value: object, name: str, *, fraction: bool = False) -> Decimal:
 
 
 def money(value: Decimal) -> Decimal:
-    return value.quantize(PENNY, rounding=ROUND_HALF_UP, context=FINANCE_CONTEXT)
+    return value.quantize(MINOR_UNIT, rounding=ROUND_HALF_UP, context=FINANCE_CONTEXT)
 
 
 def count(value: int, name: str, upper: int = 10**9) -> int:

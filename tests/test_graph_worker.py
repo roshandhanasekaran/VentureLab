@@ -3,8 +3,10 @@
 import asyncio
 import hashlib
 import json
+import shutil
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -12,7 +14,7 @@ import pytest
 from venturelab.graph_worker import admit_api_graph, run_api_graph, run_graph_fixture
 from venturelab.providers import BudgetPolicy, CostLedger, RequestBound, RequestIntent
 from venturelab.skills import SkillRegistry
-from venturelab.workflow import Workflow
+from venturelab.workflow import Conflict, Workflow
 
 pytest.importorskip("langgraph.checkpoint.sqlite.aio")
 
@@ -150,3 +152,53 @@ def test_checkpoint_inode_alias_preserves_existing_business_database(tmp_path):
         asyncio.run(run_graph_fixture(app, alias, "must-not-exist"))
     with closing(sqlite3.connect(app)) as db:
         assert db.execute("SELECT name FROM sqlite_master").fetchall() == [("unrelated",)]
+
+
+def _prior_fixture(tmp_path, monkeypatch, require_human=False):
+    from venturelab import skill_tools
+
+    folder = tmp_path / "previous-install"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "skills", folder)
+    finance = folder / "venturelab-finance" / "SKILL.md"
+    with finance.open("a", encoding="utf-8") as stream:
+        stream.write("\nPrevious release procedure.\n")
+    old_skills = SkillRegistry.load(folder)
+    inputs = skill_tools.fixture_skill_inputs()
+    inputs["venturelab-finance"].pop("currency", None)
+    database, checkpoints = tmp_path / "app.sqlite", tmp_path / "cursor.sqlite"
+    with monkeypatch.context() as old:
+        old.setattr(SkillRegistry, "load", classmethod(lambda cls: old_skills))
+        old.setattr(skill_tools, "fixture_skill_inputs", lambda: inputs)
+        before = asyncio.run(run_graph_fixture(database, checkpoints, require_human=require_human))
+    return database, checkpoints, before
+
+
+def test_old_completed_default_reopens_read_only_with_original_thread_and_policy(tmp_path, monkeypatch):
+    db, checkpoints, before = _prior_fixture(tmp_path, monkeypatch)
+    assert before["status"] == "succeeded"
+    old_events = Workflow(db).events(before["run_id"])
+
+    def unexpected_writer(*args, **kwargs):
+        pytest.fail("historical inspection must not initialise a workflow writer")
+
+    with monkeypatch.context() as guard:
+        guard.setattr(Workflow, "__init__", unexpected_writer)
+        missing_checkpoint = tmp_path / "absent" / "cursor.sqlite"
+        assert asyncio.run(run_graph_fixture(db, missing_checkpoint)) == before
+        assert not missing_checkpoint.parent.exists()
+        with pytest.raises(Conflict, match="different pinned inputs"):
+            asyncio.run(run_graph_fixture(db, checkpoints, require_human=True))
+        with pytest.raises(Conflict, match="answer requires"):
+            asyncio.run(run_graph_fixture(db, checkpoints, answer="private-answer"))
+    assert Workflow(db).events(before["run_id"]) == old_events
+
+
+def test_unfinished_old_fixture_keeps_human_gate_and_refuses_new_procedures(tmp_path, monkeypatch):
+    db, checkpoints, before = _prior_fixture(tmp_path, monkeypatch, require_human=True)
+    assert before["waiting_for_input"] is True
+    events = Workflow(db).events(before["run_id"])
+    with pytest.raises(Conflict, match="original pinned inputs and skills"):
+        asyncio.run(run_graph_fixture(db, checkpoints, require_human=True, answer="private-answer"))
+    assert Workflow(db).events(before["run_id"]) == events
+    with closing(sqlite3.connect(db)) as conn:
+        assert conn.execute("SELECT count(*) FROM wf_tasks WHERE answer IS NOT NULL").fetchone()[0] == 0

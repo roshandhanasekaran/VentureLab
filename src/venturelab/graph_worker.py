@@ -36,6 +36,13 @@ def _digest(value):
     return hashlib.sha256(canonical_json(value)).hexdigest()
 
 
+def _thread_id(db, run_id):
+    identity = db.execute("SELECT value FROM graph_identity WHERE id=1").fetchone()
+    if not identity or not identity[0]:
+        raise Conflict("missing original graph database identity")
+    return "venturelab-v1-" + _digest([identity[0], run_id])
+
+
 def _check_database_paths(database, checkpoints):
     """Compare resolved paths and existing inode aliases before opening either store."""
     business = Path(database).resolve()
@@ -238,9 +245,7 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
             p.skill_id: asdict(p) for p in registry.pins
         }:
             raise Conflict("local runtime differs from the graph's pinned configuration")
-        thread = "venturelab-v1-" + _digest(
-            [db.execute("SELECT value FROM graph_identity WHERE id=1").fetchone()[0], run_id]
-        )
+        thread = _thread_id(db, run_id)
         mode = run["mode"]
     if (mode == "api") != (adapter is not None) or mode not in {"api", "fixture"}:
         raise Conflict("graph executor does not match run mode")
@@ -423,6 +428,47 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
     )
 
 
+def _historical_fixture(database, run_id, requested, answer):
+    """Reopen completed output when bundled procedures changed between releases."""
+    if not database.is_file():
+        return None
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='graph_policies'").fetchone():
+            return None
+        run = db.execute(
+            "SELECT r.*,p.policy FROM wf_runs r JOIN graph_policies p ON p.run=r.run_id WHERE r.run_id=?",
+            (run_id,),
+        ).fetchone()
+        if run is None or run["seed"] == _digest(requested):
+            return None  # Normal admission and drive retain all current-version checks.
+        stored = json.loads(run["policy"])
+
+        # Only bundled inputs and skill pins may drift on a historical fixture.
+        # All caller-selected policy, project and graph topology still have to match.
+        def settings(policy):
+            return {k: v for k, v in policy.items() if k not in {"source_hash", "skills"}}
+
+        if (
+            _digest(stored) != run["seed"]
+            or settings(stored) != settings(requested)
+            or stored["skills"] == requested["skills"]
+            or run["mode"] != "fixture"
+            or run["project_id"] != "predictive-building-controls"
+            or run["profile"] != "commercial-v1"
+            or run["max_parallel"] != 3
+            or run["max_reviews"] != 2
+        ):
+            raise Conflict("run ID already has different pinned inputs")
+        snapshot = Workflow._snapshot(db, run)
+        if snapshot["status"] != "succeeded":
+            raise Conflict("unfinished fixture requires its original pinned inputs and skills")
+        if answer is not None:
+            raise Conflict("answer requires an interrupted task")
+        return dict(snapshot, thread_id=_thread_id(db, run_id), waiting_for_input=False)
+
+
 async def run_graph_fixture(
     database,
     checkpoints,
@@ -435,10 +481,13 @@ async def run_graph_fixture(
     from venturelab.skill_tools import fixture_skill_inputs
 
     database, checkpoints = _check_database_paths(database, checkpoints)
-    database.parent.mkdir(parents=True, exist_ok=True)
-    engine = Workflow(database, operations=operations)
     registry = SkillRegistry.load()
     policy = _policy(registry, _digest(fixture_skill_inputs()), require_human)
+    historical = _historical_fixture(database, run_id, policy, answer)
+    if historical is not None:
+        return historical
+    database.parent.mkdir(parents=True, exist_ok=True)
+    engine = Workflow(database, operations=operations)
     _register(engine, "predictive-building-controls", run_id, policy, "fixture")
     return await _drive(engine, checkpoints, run_id, registry, answer=answer)
 

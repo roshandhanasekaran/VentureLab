@@ -22,6 +22,10 @@ uv run --frozen venturelab skills run venturelab-market-sizing \
 
 The `--example` and `--input` forms select the fictional case and your supplied data respectively. For small exploratory runs you may omit `--expected-hash`. Preserve the project, task, input versions and procedure hash when storing results in a run.
 
+The finance skill accepts `"currency": "GBP"`, `"USD"` or `"EUR"`. Omitting the field selects GBP for compatibility with the Predictive Building Controls example. Supply the customer inputs, vendor inputs and scenarios in one currency. Setting the code labels the monetary amounts and performs no exchange-rate conversion. Savings depend on the supplied addressable share, reduction and billing terms. The output records spreadsheet recalculation separately.
+
+To compare real published product figures with VentureLab's calculations, run `uv run --frozen venturelab benchmarks`. Each case invokes the registered review procedure on its comparison inputs. Review can check arithmetic and flag missing support. The evaluation retains unknown payouts, gives forecast errors their original time basis, and links to public records for factual verification. [Product findings](product-benchmarks.md)
+
 `venturelab graph-demo` uses the `commercial-v1` profile to run all twelve procedures with a durable graph cursor and persisted local outputs. It pins the full catalog, including each procedure's ID, role, version and content hash, in the business database before claiming work. Independent research tasks execute concurrently in the local fixture. The downstream stages read their committed inputs and a repair can retain completed research. See the [graph procedure and restart instructions](operations.md).
 
 ## Catalog

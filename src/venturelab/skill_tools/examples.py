@@ -108,6 +108,7 @@ def fixture_skill_inputs() -> dict:
         },
         "finance": {
             "assumptions_version": version,
+            "currency": case["currency"],
             "customer": case["customer"],
             "vendor": case["vendor"],
             "sales_months": case["sales_months"],
@@ -136,6 +137,7 @@ def fixture_skill_inputs() -> dict:
             "title": case["case"],
             "model_version": version,
             "model_metrics": {"customer_year_one_net": "2400"},
+            "model_units": {"customer_year_one_net": case["currency"]},
             "figures": [
                 {
                     "metric_id": "customer_year_one_net",
@@ -276,7 +278,7 @@ def stage_assignment(stage: str, previous: dict[str, dict]) -> tuple[str, dict]:
         ]
         data["target_version"] = finance["assumptions_version"]
         data["checks"] = [
-            {"label": label, "actual": actual, "expected": expected, "unit": "GBP"}
+            {"label": label, "actual": actual, "expected": expected, "unit": finance["currency"]}
             for actual, expected, label in values
         ]
         data["checks"].extend(previous["evidence_review"]["checks"])
@@ -288,9 +290,12 @@ def stage_assignment(stage: str, previous: dict[str, dict]) -> tuple[str, dict]:
         finance = previous["finance"]
         data["model_version"] = finance["assumptions_version"]
         data["figures"][0].update(
-            value=finance["customer"]["first_year_net_benefit"], model_version=data["model_version"]
+            value=finance["customer"]["first_year_net_benefit"],
+            unit=finance["currency"],
+            model_version=data["model_version"],
         )
         data["model_metrics"]["customer_year_one_net"] = finance["customer"]["first_year_net_benefit"]
+        data["model_units"]["customer_year_one_net"] = finance["currency"]
         data["critical_findings"] = [
             f["reason"] for f in previous["independent_review"]["findings"] if f["severity"] == "critical"
         ]
@@ -299,8 +304,11 @@ def stage_assignment(stage: str, previous: dict[str, dict]) -> tuple[str, dict]:
             f"Validate the {strategy['provisional_route']} route for {strategy['segment']} through a metered pilot."
         )
         if "funding" in previous:
+            if previous["funding"]["currency"] != finance["currency"]:
+                raise ValueError("Funding and finance must use the same reporting currency")
             buffer_gap = str(previous["funding"]["capital_to_maintain_buffer"])
             data["model_metrics"]["buffer_gap"] = buffer_gap
+            data["model_units"]["buffer_gap"] = previous["funding"]["currency"]
             data["figures"].append(
                 {
                     "metric_id": "buffer_gap",

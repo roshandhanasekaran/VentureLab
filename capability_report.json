@@ -16,7 +16,7 @@
   },
   "release_verification": {
     "command": "python scripts/verify_core.py --python VERSION",
-    "tests_per_interpreter": {"passed": 180, "failed": 0, "skipped": 0},
+    "tests_per_interpreter": {"passed": 276, "failed": 0, "skipped": 0},
     "locked_lint_and_format_checks": "passed on all three interpreters",
     "distribution_checks": "source distribution and wheel built, base and graph installations exercised outside the checkout on each interpreter",
     "fixture_committed_events": 29,
@@ -24,6 +24,13 @@
     "observed_fixture_network_attempts_with_host_tracing_enabled": 0,
     "provider_recovery": "process termination before and after canonical commit, synthetic sends counted in separate storage, receipts recovered and charges reconciled",
     "documentation": "docs/README.md"
+  },
+  "real_product_benchmarks": {
+    "products": 15, "comparisons": 34, "exact": 6, "consistent_with_rounding": 15,
+    "forecast_or_target_differences": 9, "unknown_net_payouts": 4, "controlled_trials_passed": 8,
+    "frontend_tests_passed": 9, "frontend_production_build": "passed",
+    "documented_sources": "docs/product-benchmarks.md",
+    "local_benchmark_history": "two distinct HTTP runs saved and retrieved with identical figures"
   },
   "delivery_host_tools": {
     "node": "24.22.3",
@@ -38,6 +45,6 @@
     "xai_responses_and_cost_reconciliation": "offline contract tests",
     "paid_calls_made": 0,
     "live_source_permissions": "unverified",
-    "react_dashboard": "assigned to Grok"
+    "react_dashboard": "product benchmark workspace implemented; general user project workflows remain on the delivery backlog"
   }
 }

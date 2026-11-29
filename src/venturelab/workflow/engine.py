@@ -583,7 +583,8 @@ class Workflow:
             )
             self._event(db, run_id, "cancel_confirmed", task_id)
 
-    def _snapshot(self, db, run):
+    @staticmethod
+    def _snapshot(db, run):
         tasks = [
             dict(r)
             for r in db.execute(

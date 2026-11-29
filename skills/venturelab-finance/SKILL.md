@@ -2,7 +2,7 @@
 name: venturelab-finance
 description: Calculate deterministic customer and vendor scenarios with explicit cash timing, cohorts, deferred revenue and independent checks.
 metadata:
-  version: '1.0.0'
+  version: '1.1.0'
   role: 'financial_analyst'
 allowed-tools: read_project_sources calculate_finance
 ---
@@ -13,6 +13,8 @@ allowed-tools: read_project_sources calculate_finance
 
 Frozen assumption and scenario versions, explicit currency, unit economics, deployment schedule, billing and recognition terms, opening balances and costs. Start from the task envelope and pinned project inputs.
 
+Set the top-level `currency` to `GBP`, `USD` or `EUR`. Omission selects GBP. Supply every monetary input in this currency, with precision to 0.01. The calculator applies no exchange rate. Prepare any conversions to the selected currency before submitting the assumptions.
+
 ## Procedure
 
 1. Calculate addressable expenditure, gross saving, net benefit, ROI denominator and payback. State smooth accrual or actual payment schedule. Return a typed unavailable outcome for unreached payback.
@@ -22,6 +24,8 @@ Frozen assumption and scenario versions, explicit currency, unit economics, depl
 ## Outputs
 
 model_results.json, frozen scenario assumptions, monthly operating model and workbook inputs with units, timing and source pins. Submit a versioned result bound to the original project, run, task and input-manifest hash.
+
+The output's `currency` labels all customer, vendor, commercial forecast and scenario amounts. ROI and savings fractions retain their dimensionless units, and payback uses months.
 
 ## Acceptance
 

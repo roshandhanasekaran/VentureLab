@@ -1,5 +1,15 @@
 # VentureLab build status
 
+## Product benchmarks and dashboard · 29 November 2026
+
+The installed CLI ran 15 public product cases through the registered numerical review skill. Among 34 comparisons, six numerical reconstructions matched exactly and fifteen agreed within the source precision. Four campaign goals and five retrospective forecasts differed from their outcomes. Four campaigns had no disclosed net payout. Eight controlled trials passed, including altered calculations, missing evidence and deliberately withheld target figures. The Nintendo shipment claim still calls for passage review.
+
+The React dashboard reads these results on Overview, Products, Financials, Evidence and Checks. The local FastAPI service recomputes the cases and keeps each completed run in SQLite. An HTTP smoke test created two distinct runs, retrieved both snapshots and matched the figures. The hosted edition reads a saved public-data run. [Product results and source links](docs/product-benchmarks.md) · [Run the dashboard](README.md#open-the-product-dashboard)
+
+Locked Linux builds on Python 3.11.18, 3.12.14 and 3.13.5 each passed **276 tests** with zero failures and skips. Each build also installed the base wheel, executed all 15 real-product cases and 12 packaged skills, installed the graph extra and reopened the completed example. The dashboard's reference JSON is compared with the real CLI output in the Python suite.
+
+The frozen pnpm install, TypeScript check, production build and all **nine frontend tests** passed. The CATALYST chart was exercised at 1,200-pixel and 390-pixel viewport widths. At the historical tariff its annual gross savings are $42,426.48. The dashboard uses the same cent rounding as the Python model, so its ten-year energy-only net is $257,640.80 under the displayed assumptions. NREL's lifecycle study reports payback in year five. The different timing and cost treatment remain visible.
+
 ## Astra handoff · 29 November 2026
 
 The installed Python package runs the fictional Predictive Building Controls case through **14 workflow stages using 12 versioned skills**. LangGraph runs the work and persists its execution position. SQLite stores task inputs, accepted results, human decisions and the financial model. The publisher produces a draft decision packet that carries its evidence gaps. The original ten-stage example also remains available.
@@ -19,7 +29,7 @@ Start with the [folder map](docs/README.md), [responsibility map for all 34 area
 
 ### Reproduce the checks
 
-Fresh Linux installs on CPython 3.11.18, 3.12.14 and 3.13.5 each passed **180 tests, zero failed and zero skipped**. Lint and formatting passed on all three. For each interpreter the verification script built a source distribution and wheel, ran all twelve examples from a separately installed base wheel, then installed the graph extra, completed the case and reopened the saved publish result.
+The preceding core release at `d0e097f` passed 180 tests on each interpreter. The expanded product-dashboard release results appear above.
 
 One CLI run emitted 29 committed workflow events for 14 stages. A second invocation returned the same snapshot at sequence 29 and emitted zero new events. The fixture completed with zero DNS or network connection attempts observed in the graph privacy test. Provider recovery used counted synthetic requests and made zero paid calls.
 
@@ -38,7 +48,7 @@ The suite uses fictional records, independent numeric expectations, real SQLite 
 
 | Order | Owner and deliverable | Acceptance gate |
 | --- | --- | --- |
-| 1 | Backend and Dashboard integrate FastAPI, migrations and the React/TypeScript workspace with the installed package | Create two projects, admit a run, display real events, refresh and inspect pinned inputs and saved numbers after restart. Enforce authenticated project scope at each HTTP entry point. |
+| 1 | Extend the local benchmark service and React workspace to general user projects and commercialisation runs | Create two projects, admit a run, display real workflow events, refresh and inspect pinned inputs and saved numbers after restart. Enforce authenticated project scope at each HTTP entry point. |
 | 2 | Research and Artifacts integrate permitted document ingestion, full result bundles, scenarios, XLSX, DOCX and PPTX | Open evidence at the original passage. Recalculate a formula workbook in Calc, perturb an input, reconcile numbers with the pinned model and inspect the rendered output. |
 | 3 | Research and Commercial connect live source adapters, social imports, consortium edges and customer discovery | Demonstrate a permitted source and a blocked source. Preserve dates, roles, upstream origin and processing grants. |
 | 4 | Backend connects the native routine transport and a live xAI adapter to the existing LangGraph worker | Verify actual account capabilities, disable SDK retries, enforce a priced request ceiling and reconcile an authorised receipt. Keep ordinary CI on fixtures. |
