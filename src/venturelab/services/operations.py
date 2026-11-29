@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import threading
 import zipfile
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from venturelab.appkit.inputs import CustomerAssumptions, VendorAssumptions
+from venturelab.appkit.inputs import validated_finance_assumptions
 from venturelab.appkit.paths import data_path
 from venturelab.appkit.redact import redact
 from venturelab.appkit.rules import (
@@ -39,6 +40,8 @@ from venturelab.errors import (
     PreconditionRequired,
 )
 from venturelab.finance.presentation import DEMO_LABEL, SCHEMA_VERSION, present_case
+from venturelab.review.history import RevisionConflict, RevisionStore
+from venturelab.services import project_revisions as revisions
 from venturelab.services import project_runtime
 from venturelab.settings import Settings
 from venturelab.storage.orm import (
@@ -221,13 +224,17 @@ def update_project(session: Session, project_id: str, changes: dict, if_match: s
 def list_projects(
     session: Session, *, limit: int, cursor: str | None, query: str | None, include_archived: bool
 ) -> dict:
+    if limit < 1:
+        raise AppError("invalid_limit", "Page size must be positive.", 422)
     stmt = select(ProjectRow).order_by(ProjectRow.created_at, ProjectRow.id)
     if not include_archived:
         stmt = stmt.where(ProjectRow.archived.is_(False))
     if query:
         stmt = stmt.where(ProjectRow.name.contains(query))
     if cursor:
-        created, project_id = cursor.split("|", 1)
+        created, separator, project_id = cursor.partition("|")
+        if not separator or not created or not project_id or "|" in project_id:
+            raise AppError("invalid_cursor", "Use the next_cursor returned by the project list.", 422)
         stmt = stmt.where(
             (ProjectRow.created_at > created)
             | ((ProjectRow.created_at == created) & (ProjectRow.id > project_id))
@@ -388,11 +395,11 @@ def public_source(row: SourceRow) -> dict:
 
 
 def list_sources(session: Session, project_id: str) -> list[dict]:
-    from venturelab.services.project_sources import catalog, passages, version_grants
+    from venturelab.services.project_sources import catalog, passages, project_grants, version_grants
 
     project = get_project(session, project_id)
     rows = session.scalars(select(SourceRow).where(SourceRow.project_id == project_id)).all()
-    older = [public_source(row) for row in rows]
+    older = [public_source(row) for row in rows] if "local" in project_grants(project) else []
     latest = {s.source_id: s for s in catalog(session, project_id)}
     result = []
     for source in latest.values():
@@ -437,28 +444,33 @@ def public_claim(row: ClaimRow) -> dict:
 
 
 def list_claims(session: Session, project_id: str) -> list[dict]:
+    from venturelab.services.project_sources import visible_claims
+
     get_project(session, project_id)
-    rows = session.scalars(select(ClaimRow).where(ClaimRow.project_id == project_id)).all()
-    refs = {}
-    for claim, source, version, locator in session.connection().exec_driver_sql(
-        "SELECT r.claim_id,r.source_id,r.version,r.locator FROM app_native_claim_refs r "
-        "JOIN claims c ON c.id=r.claim_id WHERE c.project_id=? ORDER BY r.claim_id,r.source_id,r.version,r.locator",
-        (project_id,),
-    ):
-        refs.setdefault(claim, []).append({"source_id": source, "version": version, "locator": locator})
-    return [dict(public_claim(row), citations=refs.get(row.id, [])) for row in rows]
+    return visible_claims(session, project_id)
 
 
 def create_assumption(session: Session, project_id: str, payload: dict) -> AssumptionRow:
+    db = revisions.connection(session, write=True)
     project = get_project(session, project_id)
-    customer = CustomerAssumptions.model_validate(payload["customer"])
-    vendor = VendorAssumptions.model_validate(payload["vendor"])
+    customer, vendor = validated_finance_assumptions(payload["customer"], payload["vendor"])
     labels = project_labels(project.data_class, project.fictional or customer.fictional)
-    existing = session.scalars(
-        select(AssumptionRow).where(AssumptionRow.project_id == project.id).order_by(AssumptionRow.version)
-    ).all()
-    family_id = existing[-1].family_id if existing else new_id("fam")
-    version = (existing[-1].version + 1) if existing else 1
+    previous = session.scalars(
+        select(AssumptionRow)
+        .where(AssumptionRow.project_id == project.id)
+        .order_by(AssumptionRow.version.desc(), AssumptionRow.created_at.desc(), AssumptionRow.id.desc())
+        .limit(1)
+    ).first()
+    prior = revisions.assumption_ref(db, project.id, previous.id) if previous else None
+    expected = prior.version if prior else 0
+    if payload.get("expected_version") is not None and payload["expected_version"] != expected:
+        raise AppError("version_conflict", f"Current assumption version is {expected}.", 409)
+    evidence = payload.get("evidence")
+    if evidence is None:
+        evidence = RevisionStore.bound(db).inspect(project.id, prior)["payload"]["evidence"] if prior else []
+    pins = revisions.evidence_dependencies(session, project, evidence)
+    family_id = previous.family_id if previous else new_id("fam")
+    version = expected + 1
     row = AssumptionRow(
         id=new_id("asm"),
         project_id=project.id,
@@ -475,6 +487,12 @@ def create_assumption(session: Session, project_id: str, payload: dict) -> Assum
     )
     session.add(row)
     session.flush()
+    snapshot = _assumption_projection(row)
+    snapshot["evidence"] = evidence
+    try:
+        revisions.store_assumption(db, snapshot, expected=expected, pins=pins)
+    except RevisionConflict as exc:
+        raise AppError("revision_conflict", str(exc), 409) from exc
     _mark_family_stale(session, project.id, family_id, row.id)
     session.commit()
     return row
@@ -494,6 +512,28 @@ def _mark_family_stale(session: Session, project_id: str, family_id: str, curren
 
 
 def public_assumption(row: AssumptionRow) -> dict:
+    data = _assumption_projection(row)
+    session = object_session(row)
+    if session is not None:
+        db = revisions.connection(session)
+        ref = revisions.assumption_ref(db, row.project_id, row.id)
+        snapshot = RevisionStore.bound(db).inspect(row.project_id, ref)["payload"]
+        data.update(
+            customer=snapshot["customer"],
+            vendor=snapshot["vendor"],
+            evidence=snapshot["evidence"],
+            revision_ref={"record_id": ref.record_id, "version": ref.version},
+        )
+    return data
+
+
+def _assumption_projection(row: AssumptionRow) -> dict:
+    try:
+        validated_finance_assumptions(row.customer_json, row.vendor_json)
+    except AppError as exc:
+        validation = {"status": "correction_required", "reason": exc.message}
+    else:
+        validation = {"status": "ready", "reason": None}
     labels = presented_flag(
         project_labels(row.data_class, row.fictional),
         getattr(row, "presented_as_research", False),
@@ -509,6 +549,7 @@ def public_assumption(row: AssumptionRow) -> dict:
         "owner": row.owner,
         "customer": row.customer_json,
         "vendor": row.vendor_json,
+        "calculation_validation": validation,
         "created_at": row.created_at,
         **labels,
     }
@@ -550,9 +591,13 @@ def prepare_model_artifacts(
     run: RunRow | None,
     assumption: AssumptionRow,
     model: dict,
+    *,
+    pack_id: str | None = None,
 ) -> list[ArtifactRow]:
     labels = project_labels(model["data_class"], model["fictional"])
-    pack = new_id("pack")
+    pack = pack_id or new_id("pack")
+    if not re.fullmatch(r"pack_[0-9a-f]{16}", pack):
+        raise ValueError("invalid publication pack id")
     base = f"projects/{project.id}/artifacts/{pack}"
     customer = model["customer"]
     vendor = {**model["vendor"], "cash_increased_while_loss": model["cash_increased_while_loss"]}
@@ -676,6 +721,8 @@ def prepare_model_artifacts(
             created_at=utcnow(),
             **labels,
         )
+        if kind == "model_results":
+            artifact._revision_model = model
         prepared.append(artifact)
     return prepared
 
@@ -691,6 +738,13 @@ def commit_model_artifacts(
         artifact.freshness = freshness
         session.add(artifact)
     session.flush()
+    batch = []
+    for artifact in prepared:
+        item = revisions.artifact_record(artifact)
+        if hasattr(artifact, "_revision_model"):
+            item["model"] = artifact._revision_model
+        batch.append(item)
+    revisions.store_artifact_batch(revisions.connection(session, write=True), batch)
     for artifact in prepared:
         session.add(
             ArtifactDependencyRow(
@@ -734,6 +788,13 @@ def public_artifact(row: ArtifactRow) -> dict:
         project_labels(row.data_class, row.fictional),
         getattr(row, "presented_as_research", False),
     )
+    rev = None
+    session = object_session(row)
+    if session is not None and row.assumption_version_id:
+        try:
+            rev = revisions.inspect_revision(session, row.project_id, "app:artifact:" + row.id, 1)
+        except NotFound:
+            pass  # Legacy unlinked imports retain the application's original metadata.
     return {
         "id": row.id,
         "project_id": row.project_id,
@@ -744,7 +805,10 @@ def public_artifact(row: ArtifactRow) -> dict:
         "content_hash": row.content_hash,
         "assumption_version_id": row.assumption_version_id,
         "review_status": row.review_status,
-        "freshness": row.freshness,
+        "freshness": ("fresh" if rev["fresh"] else "stale") if rev else row.freshness,
+        "revision_ref": rev["revision_ref"] if rev else None,
+        "dependencies": rev["dependencies"] if rev else [],
+        "stale_inputs": rev["stale_inputs"] if rev else [],
         "validation_status": row.validation_status,
         "formula_inspection_status": row.formula_inspection_status,
         "recalculation_status": row.recalculation_status,
@@ -765,8 +829,6 @@ def calculate_for_assumption(
     )
     if assumption is None or assumption.project_id != project.id:
         raise NotFound("assumption")
-    CustomerAssumptions.model_validate(assumption.customer_json)
-    VendorAssumptions.model_validate(assumption.vendor_json)
     labels = project_labels(project.data_class, project.fictional)
     model = present_case(assumption.customer_json, assumption.vendor_json, labels)
     prepared = prepare_model_artifacts(settings, project, None, assumption, model)
@@ -989,8 +1051,6 @@ def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
         )
     elif task.skill == "customer-and-venture-finance":
         assumption = latest_assumption(session, project.id)
-        CustomerAssumptions.model_validate(assumption.customer_json)
-        VendorAssumptions.model_validate(assumption.vendor_json)
         model = present_case(
             assumption.customer_json,
             assumption.vendor_json,
@@ -1547,17 +1607,39 @@ def history(session: Session, project_id: str | None) -> dict:
 
 
 def search_records(session: Session, query: str) -> dict:
-    from venturelab.services.project_sources import search_titles
+    from venturelab.services.project_sources import search_claims, search_titles
 
-    projects = session.scalars(select(ProjectRow).where(ProjectRow.name.contains(query)).limit(20)).all()
-    claims = session.scalars(select(ClaimRow).where(ClaimRow.assertion.contains(query)).limit(20)).all()
-    sources = session.scalars(select(SourceRow).where(SourceRow.title.contains(query)).limit(20)).all()
-    return {
-        "query": query,
-        "projects": [public_project(row) for row in projects],
-        "claims": [public_claim(row) for row in claims],
-        "sources": (search_titles(session, query) + [public_source(row) for row in sources])[:20],
-    }
+    query = query.strip()
+    result = {"query": query, "projects": [], "runs": [], "claims": [], "sources": []}
+    if not query:
+        return result
+    projects = session.scalars(
+        select(ProjectRow)
+        .where(
+            ProjectRow.name.icontains(query, autoescape=True)
+            | ProjectRow.id.icontains(query, autoescape=True)
+        )
+        .order_by(ProjectRow.name, ProjectRow.id)
+        .limit(20)
+    )
+    result["projects"] = [public_project(row) for row in projects]
+    runs = session.execute(
+        select(RunRow.id, RunRow.project_id, RunRow.title)
+        .where(RunRow.title.icontains(query, autoescape=True) | RunRow.id.icontains(query, autoescape=True))
+        .order_by(RunRow.created_at.desc(), RunRow.id)
+        .limit(20)
+    ).mappings()
+    result["runs"] = [dict(row) for row in runs]
+    result["claims"] = search_claims(session, query)
+    result["sources"] = search_titles(session, query)
+    records = [*result["runs"], *result["claims"], *result["sources"]]
+    project_ids = {record["project_id"] for record in records}
+    names = dict(
+        session.execute(select(ProjectRow.id, ProjectRow.name).where(ProjectRow.id.in_(project_ids))).all()
+    )
+    for record in records:
+        record["project_name"] = _scrub(names[record["project_id"]])
+    return result
 
 
 def get_preferences(session: Session) -> dict:

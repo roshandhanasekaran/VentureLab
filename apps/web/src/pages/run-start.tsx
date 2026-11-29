@@ -19,6 +19,10 @@ export function RunStart({
   const path = "/api/projects/" + encodeURIComponent(projectId);
   const [attempt, setAttempt] = useState(() => crypto.randomUUID());
   const [choice, choose] = useState<Mode>(fixture ? "fixture" : "assisted");
+  const [pendingGrant, setPendingGrant] = useState<{
+    target: string;
+    allow: boolean;
+  } | null>(null);
   const key = ["project-policy", projectId];
   const policy = useQuery({
     queryKey: key,
@@ -55,6 +59,7 @@ export function RunStart({
         body: JSON.stringify({ destinations: [...revised] }),
       });
     },
+    onSettled: () => setPendingGrant(null),
     onSuccess: (updated) => {
       queries.setQueryData(key, updated);
       void queries.invalidateQueries({ queryKey: ["project", projectId] });
@@ -101,8 +106,8 @@ export function RunStart({
           <input
             type="checkbox"
             checked={
-              change.isPending && change.variables?.target === grant.target
-                ? change.variables.allow
+              pendingGrant?.target === grant.target
+                ? pendingGrant.allow
                 : grant.allowed
             }
             disabled={
@@ -111,12 +116,14 @@ export function RunStart({
               change.isPending ||
               start.isPending
             }
-            onChange={(event) =>
-              change.mutate({
+            onChange={(event) => {
+              const request = {
                 target: grant.target,
-                allow: event.target.checked,
-              })
-            }
+                allow: event.currentTarget.checked,
+              };
+              setPendingGrant(request);
+              change.mutate(request);
+            }}
           />
           {grant.label}
         </label>

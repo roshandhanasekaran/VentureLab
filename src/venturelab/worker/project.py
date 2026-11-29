@@ -2,9 +2,11 @@
 
 import json
 import time
+from contextlib import nullcontext
 from dataclasses import asdict
 from types import SimpleNamespace
 
+from venturelab.appkit.inputs import validated_finance_assumptions
 from venturelab.finance.presentation import present_case
 from venturelab.services import operations as ops
 from venturelab.services import project_runtime as rt
@@ -14,9 +16,12 @@ from venturelab.skills import SkillRegistry
 from venturelab.storage.orm import AssumptionRow, RunRow
 from venturelab.workflow import Conflict
 
+from .staging import publication_pack
+
 
 def _finance_inputs(data, assumption):
     customer, vendor = assumption["customer"], assumption["vendor"]
+    validated_finance_assumptions(customer, vendor)
     data.update(
         assumptions_version=assumption["id"],
         customer={
@@ -42,9 +47,9 @@ def _finance_inputs(data, assumption):
         {
             "eligible_starts": starts,
             "deployment_capacity": starts,
-            "renewals": None if month < 12 else starts if vendor["renew_expiring"] else 0,
+            "renewals": None if vendor["renew_expiring"] else 0,
         }
-        for month in range(vendor["horizon_months"])
+        for _ in range(vendor["horizon_months"])
     ]
 
 
@@ -176,7 +181,7 @@ def _fixture(session, settings, lease, prepared):
         )
 
 
-def _stage_publication(factory, settings, lease):
+def _stage_publication(factory, settings, lease, pack_id):
     if lease.stage != "publish":
         return []
     # The lengthy external render holds neither the SQLite write lock nor a read snapshot.
@@ -192,7 +197,9 @@ def _stage_publication(factory, settings, lease):
             vendor_json=assumption["vendor"],
         )
     model = present_case(assumption["customer"], assumption["vendor"], plan["labels"])
-    return ops.prepare_model_artifacts(settings, project, SimpleNamespace(id=lease.run_id), frozen, model)
+    return ops.prepare_model_artifacts(
+        settings, project, SimpleNamespace(id=lease.run_id), frozen, model, pack_id=pack_id
+    )
 
 
 def _provider_wakeups(session_factory):
@@ -250,21 +257,24 @@ def step(session_factory, settings, engine):
         if mode in ("assisted", "native_webhook"):
             engine.handoff(lease)
         else:
-            prepared = []
             try:
-                prepared = _stage_publication(session_factory, settings, lease)
-                with session_factory() as session:
-                    _fixture(session, settings, lease, prepared)
-                    session.commit()
+                scope = (
+                    publication_pack(session_factory, settings, lease)
+                    if lease.stage == "publish"
+                    else nullcontext(None)
+                )
+                with scope as pack_id:
+                    prepared = _stage_publication(session_factory, settings, lease, pack_id)
+                    with session_factory() as session:
+                        _fixture(session, settings, lease, prepared)
+                        session.commit()
             except Conflict:
-                ops.discard_prepared_artifacts(settings, prepared)
                 # Cooperatively settle an operator cancellation. A lost lease stays fenced.
                 try:
                     engine.confirm_cancel(run_id, lease.task_id, lease=lease)
                 except Conflict:
                     pass
             except Exception:
-                ops.discard_prepared_artifacts(settings, prepared)
                 engine.abandon_fixture_attempt(lease)
                 raise
         return True

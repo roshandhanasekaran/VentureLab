@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime
+from functools import cache
 from hashlib import sha256
 
 from sqlalchemy import inspect, text
@@ -9,6 +10,7 @@ from sqlalchemy import inspect, text
 from venturelab.contracts import Project, Source, SourceChunk, SourceRef
 from venturelab.errors import AppError, NotFound
 from venturelab.handoff import Extract
+from venturelab.storage.orm import ClaimRow, ProjectRow, SourceRow
 
 DESTINATIONS = {"local", "native_grok", "xai_api", "typesafe"}
 
@@ -272,33 +274,197 @@ def entity_key(ref):
     return "passage-" + sha256(ref.model_dump_json().encode()).hexdigest()[:32]
 
 
+class _ProjectReader:
+    """Read permissions and table presence cached only for the duration of one search."""
+
+    def __init__(self, session):
+        self.session = session
+        self.tables = set(inspect(session.connection()).get_table_names())
+        self.project = cache(lambda pid: session.get(ProjectRow, pid))
+        self.revisions = cache(self._revisions)
+        self.readable = cache(self._readable)
+
+    def _revisions(self, pid, source_id):
+        return {s.version: s for s in catalog(self.session, pid, source_id=source_id)}
+
+    def _readable(self, pid, source_id, version):
+        project = self.project(pid)
+        if project is None or "local" not in project_grants(project):
+            return False
+        revisions = self.revisions(pid, source_id)
+        if version is None:
+            # A legacy association did not pin the source's version. It can only be
+            # disclosed if every revision it might mean is still readable.
+            if revisions:
+                return all(self.readable(pid, source_id, v) for v in revisions)
+            old = self.session.get(SourceRow, source_id)
+            return bool(
+                old and old.project_id == pid and old.access_status in {"local", "accessible", "partial"}
+            )
+        source = revisions.get(version)
+        return bool(
+            source
+            and source.access_status in {"accessible", "partial"}
+            and "local" in version_grants(self.session, project, source)
+        )
+
+
 def search_titles(session, query, *, limit=20):
-    """Find matching canonical sources without exposing private passage text."""
-    result = []
-    params = {"q": query, "n": limit}
-    if _exists(session, "doc_documents"):
-        result.extend(
+    """Match a revision's own title or ID, applying current rights before limiting results."""
+    if limit <= 0 or not query.strip():
+        return []
+    access = _ProjectReader(session)
+    parts = ["SELECT project_id,id,1 AS version,title,'legacy' AS store FROM sources"]
+    if "doc_documents" in access.tables:
+        parts.append("""SELECT project_id,document_id AS id,version,
+            COALESCE(filename,document_id) AS title,'canonical' AS store FROM doc_documents""")
+    if "rs_sources" in access.tables:
+        parts.append("""SELECT project_id,source_id AS id,version,
+            json_extract(payload,'$.title') AS title,'canonical' AS store FROM rs_sources""")
+    sql = (
+        "SELECT * FROM ("
+        + " UNION ALL ".join(parts)
+        + """) WHERE
+        instr(lower(title),lower(:q)) OR instr(lower(id),lower(:q))
+        ORDER BY project_id,id,version DESC,store"""
+    )
+    matches = []
+    for row in _rows(session, sql, q=query.strip()):
+        pid, sid = row["project_id"], row["id"]
+        if row["store"] == "legacy" and access.revisions(pid, sid):
+            continue
+        version = row["version"] if row["store"] == "canonical" else None
+        if access.readable(pid, sid, version):
+            matches.append(dict(row))
+            if len(matches) == limit:
+                break
+    return matches
+
+
+def _claim_candidates(access, query, project_id):
+    parts = ["SELECT project_id,id,1 AS version,assertion,'workbench' AS store FROM claims"]
+    if "rs_claims" in access.tables:
+        parts.append("""SELECT project_id,claim_id AS id,version,
+            json_extract(payload,'$.assertion') AS assertion,'research' AS store FROM rs_claims""")
+    sql = (
+        "SELECT * FROM ("
+        + " UNION ALL ".join(parts)
+        + """) WHERE
+        (:p IS NULL OR project_id=:p) AND (instr(lower(assertion),lower(:q)) OR instr(lower(id),lower(:q)))
+        ORDER BY project_id,id,version DESC,store"""
+    )
+    return _rows(access.session, sql, p=project_id, q=query)
+
+
+def _workbench_refs(access, pid, claim_id):
+    params = {"p": pid, "id": claim_id}
+    refs = []
+    if "app_native_claim_refs" in access.tables:
+        refs.extend(
             _rows(
-                session,
-                """SELECT project_id,document_id AS id,MAX(version) AS version,
-            COALESCE(filename,document_id) AS title FROM doc_documents
-            WHERE instr(lower(COALESCE(filename,document_id)),lower(:q))>0
-            GROUP BY project_id,document_id ORDER BY project_id,document_id LIMIT :n""",
+                access.session,
+                """SELECT source_id,version,locator FROM app_native_claim_refs
+            WHERE claim_id=:id""",
                 **params,
             )
         )
-    if _exists(session, "rs_sources"):
-        result.extend(
+    if "app_passage_reviews" in access.tables:
+        refs.extend(
             _rows(
-                session,
-                """SELECT project_id,source_id AS id,MAX(version) AS version,
-            json_extract(payload,'$.title') AS title FROM rs_sources
-            WHERE instr(lower(json_extract(payload,'$.title')),lower(:q))>0
-            GROUP BY project_id,source_id ORDER BY project_id,source_id LIMIT :n""",
+                access.session,
+                """SELECT DISTINCT source_id,version,locator FROM app_passage_reviews
+            WHERE claim_id=:id AND project_id=:p""",
                 **params,
             )
         )
-    return [dict(row) for row in result[:limit]]
+    unique = sorted({(r["source_id"], r["version"], r["locator"]) for r in refs})
+    citations = [
+        {"source_id": sid, "version": version, "locator": locator} for sid, version, locator in unique
+    ]
+    legacy = [
+        r["source_id"]
+        for r in _rows(
+            access.session,
+            "SELECT source_id FROM claim_sources WHERE claim_id=:id ORDER BY source_id",
+            **params,
+        )
+    ]
+    return citations, legacy
+
+
+def _read_claims(session, *, query="", project_id=None, limit=None, details=False):
+    from venturelab.services.operations import project_labels, public_claim
+
+    access = _ProjectReader(session)
+    out = []
+    for row in _claim_candidates(access, query, project_id):
+        pid, cid, version = row["project_id"], row["id"], row["version"]
+        project = access.project(pid)
+        if not project or "local" not in project_grants(project):
+            continue
+        legacy = []
+        model = None
+        if row["store"] == "research":
+            payload = _rows(
+                session,
+                "SELECT payload FROM rs_claims WHERE project_id=:p AND claim_id=:id AND version=:v",
+                p=pid,
+                id=cid,
+                v=version,
+            ).one()["payload"]
+            model = json.loads(payload)
+            citations = model["citations"]
+            if not all(
+                access.readable(pid, dep["record_id"], dep["version"])
+                for dep in model["dependencies"]
+                if dep["record_type"] == "source"
+            ):
+                continue
+        else:
+            citations, legacy = _workbench_refs(access, pid, cid)
+        if not all(access.readable(pid, ref["source_id"], ref["version"]) for ref in citations):
+            continue
+        if not all(access.readable(pid, sid, None) for sid in legacy):
+            continue
+        item = dict(row)
+        if details:
+            if model is None:
+                item.update(public_claim(session.get(ClaimRow, cid)))
+            else:
+                cited_fixture = any(
+                    access.revisions(pid, r["source_id"])[r["version"]].data_label == "fixture"
+                    for r in citations
+                )
+                labels = project_labels(project.data_class, project.fictional or cited_fixture)
+                item.update(
+                    labels,
+                    run_id=None,
+                    task_id=None,
+                    created_at="",
+                    presented_as_research=False,
+                    support_status="unreviewed" if labels["fictional"] else model["support_status"],
+                    provenance_kind=model["provenance_kind"],
+                    scope=model["scope"],
+                    units=model["unit"] or "",
+                    caveats=" ".join(model["caveats"]),
+                )
+            item.update(citations=citations, source_ids=legacy)
+        out.append(item)
+        if limit is not None and len(out) == limit:
+            break
+    return out
+
+
+def search_claims(session, query, *, limit=20):
+    """Find readable assertions across the workbench and research store."""
+    if limit <= 0 or not query.strip():
+        return []
+    return _read_claims(session, query=query.strip(), limit=limit)
+
+
+def visible_claims(session, project_id):
+    """Populate the project inspector using the same citation rights as global search."""
+    return _read_claims(session, project_id=project_id, details=True)
 
 
 def signal_views(session, project):

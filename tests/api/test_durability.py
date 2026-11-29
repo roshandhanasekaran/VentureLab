@@ -176,3 +176,22 @@ def test_dashboard_run_does_not_leave_an_unadvanced_core_run(settings) -> None:
         assert snapshot["run_id"] == "dashboard-graph-fixture"
         assert snapshot["status"] == "succeeded"
         assert any(task["status"] == "succeeded" for task in snapshot["tasks"])
+
+
+def test_project_list_has_stable_pages_and_rejects_invalid_cursors(client):
+    ids = {client.post("/api/projects", json={"name": f"Page {index}"}).json()["id"] for index in range(5)}
+    cursor = None
+    seen = []
+    for expected_size in [2, 2, 1]:
+        params = {"limit": 2, "q": "Page"}
+        if cursor is not None:
+            params["cursor"] = cursor
+        response = client.get("/api/projects", params=params)
+        response.raise_for_status()
+        batch = response.json()
+        assert len(batch["projects"]) == expected_size
+        seen.extend(item["id"] for item in batch["projects"])
+        cursor = batch["next_cursor"]
+    assert cursor is None and len(seen) == len(ids) and set(seen) == ids
+    for params in ({"cursor": "incomplete"}, {"cursor": "time|"}, {"limit": 0}, {"limit": -1}):
+        assert client.get("/api/projects", params=params).status_code == 422

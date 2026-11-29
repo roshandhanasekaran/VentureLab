@@ -8,6 +8,7 @@ from hashlib import sha256
 
 from sqlalchemy import select
 
+from venturelab.appkit.inputs import validated_finance_assumptions
 from venturelab.contracts import Limits, TaskEnvelope
 from venturelab.errors import AppError, ConflictError, NotFound, PaidApiDisabled
 from venturelab.handoff import canonical_json, native_manifest
@@ -108,6 +109,8 @@ def admit(session, settings, project_id, payload, key=None):
             raise AppError(
                 "missing_input", "Create the project's financial assumptions before this fixture run.", 422
             )
+        if assumption and name != "branch-test":
+            validated_finance_assumptions(assumption.customer_json, assumption.vendor_json)
         labels = ops.project_labels(
             "fixture" if mode == "fixture" else project.data_class, mode == "fixture" or project.fictional
         )
@@ -261,16 +264,10 @@ def public_run(session, row):
         control = engine._run(db, row.id)["control"]
         policy = {"control": control, "profile": plan["profile"]}
         submissions = {}
-        if (
-            row.mode == "native_webhook"
-            and db.execute("SELECT 1 FROM sqlite_master WHERE name='app_routine_submissions'").fetchone()
-        ):
-            submissions = {
-                r[0]: r[1]
-                for r in db.execute(
-                    "SELECT task_id,state FROM app_routine_submissions WHERE run_id=?", (row.id,)
-                )
-            }
+        if row.mode == "native_webhook":
+            from venturelab.worker.native_routine import submission_states
+
+            submissions = submission_states(db, row.id)
         for projected, canonical in zip(tasks, snapshot["tasks"], strict=True):
             projected["can_retry"] = engine.can_retry(policy, canonical)
             projected["can_dispatch"] = False

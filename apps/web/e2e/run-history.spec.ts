@@ -15,11 +15,18 @@ test("a new project can permit assisted work, recover its event stream and compa
   const id = project.id;
   await page.goto("/p/" + id + "/inputs");
   await expect(page.getByRole("button", { name: "Start run" })).toBeDisabled();
-  await page
-    .getByRole("checkbox", {
-      name: "Allow native Grok processing for this project",
-    })
-    .check();
+  const permit = page.getByRole("checkbox", {
+    name: "Allow native Grok processing for this project",
+  });
+  const policyResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/research/policy") &&
+      response.request().method() === "PUT",
+  );
+  await permit.click();
+  const policy = await policyResponse;
+  expect(policy.ok(), await policy.text()).toBe(true);
+  await expect(permit).toBeChecked();
   await page.getByRole("button", { name: "Start run" }).click();
   await expect(page).toHaveURL(/\/runs\/[^/]+$/);
   const original = page.url().split("/").pop()!;
@@ -62,12 +69,17 @@ test("a new project can permit assisted work, recover its event stream and compa
       .count(),
   ).toBe(1);
 
-  const latestProject = await (await page.request.get("/api/projects/" + id)).json();
+  const latestProject = await (
+    await page.request.get("/api/projects/" + id)
+  ).json();
   const projectEdit = await page.request.patch("/api/projects/" + id, {
-    headers: { Origin: origin, "If-Match": String(latestProject.project.version) },
+    headers: {
+      Origin: origin,
+      "If-Match": String(latestProject.project.version),
+    },
     data: { objective: "Second project brief" },
   });
-  expect(projectEdit.ok(),await projectEdit.text()).toBe(true);
+  expect(projectEdit.ok(), await projectEdit.text()).toBe(true);
   const second = await page.request.post("/api/projects/" + id + "/runs", {
     headers: { Origin: origin },
     data: {

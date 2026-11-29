@@ -157,14 +157,38 @@
         "additionalProperties": false,
         "properties": {
           "customer": {
-            "additionalProperties": true,
-            "title": "Customer",
-            "type": "object"
+            "$ref": "#/components/schemas/CustomerAssumptions"
           },
           "definition": {
             "default": "Assumption version",
             "title": "Definition",
             "type": "string"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SourceRef"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
           },
           "owner": {
             "default": "local-user",
@@ -177,9 +201,7 @@
             "type": "string"
           },
           "vendor": {
-            "additionalProperties": true,
-            "title": "Vendor",
-            "type": "object"
+            "$ref": "#/components/schemas/VendorAssumptions"
           }
         },
         "required": [
@@ -271,6 +293,48 @@
         "title": "Capture",
         "type": "object"
       },
+      "ClaimSearchHit": {
+        "properties": {
+          "assertion": {
+            "title": "Assertion",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "store": {
+            "enum": [
+              "workbench",
+              "research"
+            ],
+            "title": "Store",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "assertion",
+          "version",
+          "store"
+        ],
+        "title": "ClaimSearchHit",
+        "type": "object"
+      },
       "CuratedPost": {
         "additionalProperties": false,
         "properties": {
@@ -349,6 +413,98 @@
           "hypothesis"
         ],
         "title": "CuratedPost",
+        "type": "object"
+      },
+      "CustomerAssumptions": {
+        "additionalProperties": false,
+        "properties": {
+          "addressable_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Addressable Share"
+          },
+          "annual_maintenance_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Annual Maintenance Gbp"
+          },
+          "annual_subscription_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Annual Subscription Gbp"
+          },
+          "currency": {
+            "const": "GBP",
+            "default": "GBP",
+            "title": "Currency",
+            "type": "string"
+          },
+          "fictional": {
+            "default": true,
+            "title": "Fictional",
+            "type": "boolean"
+          },
+          "installation_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Installation Gbp"
+          },
+          "reduction_on_addressable": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Reduction On Addressable"
+          },
+          "total_energy_bill_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Total Energy Bill Gbp"
+          }
+        },
+        "required": [
+          "total_energy_bill_gbp",
+          "addressable_share",
+          "reduction_on_addressable",
+          "annual_subscription_gbp",
+          "annual_maintenance_gbp",
+          "installation_gbp"
+        ],
+        "title": "CustomerAssumptions",
         "type": "object"
       },
       "DiscoveryNote": {
@@ -442,6 +598,51 @@
           "explanation"
         ],
         "title": "Explanation",
+        "type": "object"
+      },
+      "GlobalSearchResults": {
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimSearchHit"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectSearchHit"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunSearchHit"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSearchHit"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "projects",
+          "runs",
+          "claims",
+          "sources"
+        ],
+        "title": "GlobalSearchResults",
         "type": "object"
       },
       "Grant": {
@@ -730,6 +931,25 @@
         "title": "ProjectPatch",
         "type": "object"
       },
+      "ProjectSearchHit": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ProjectSearchHit",
+        "type": "object"
+      },
       "Query": {
         "additionalProperties": false,
         "properties": {
@@ -814,6 +1034,34 @@
           }
         },
         "title": "RunIn",
+        "type": "object"
+      },
+      "RunSearchHit": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "title"
+        ],
+        "title": "RunSearchHit",
         "type": "object"
       },
       "SignalIn": {
@@ -1028,6 +1276,48 @@
         "title": "SourceRef",
         "type": "object"
       },
+      "SourceSearchHit": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "store": {
+            "enum": [
+              "canonical",
+              "legacy"
+            ],
+            "title": "Store",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "title",
+          "version",
+          "store"
+        ],
+        "title": "SourceSearchHit",
+        "type": "object"
+      },
       "SupportIn": {
         "additionalProperties": false,
         "properties": {
@@ -1208,6 +1498,150 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VendorAssumptions": {
+        "additionalProperties": false,
+        "properties": {
+          "cac_per_new_site_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cac Per New Site Gbp"
+          },
+          "currency": {
+            "const": "GBP",
+            "default": "GBP",
+            "title": "Currency",
+            "type": "string"
+          },
+          "fictional": {
+            "default": true,
+            "title": "Fictional",
+            "type": "boolean"
+          },
+          "fixed_opex_per_month_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fixed Opex Per Month Gbp"
+          },
+          "horizon_months": {
+            "default": 12,
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Horizon Months",
+            "type": "integer"
+          },
+          "installation_direct_cost_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Installation Direct Cost Gbp"
+          },
+          "installation_fee_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Installation Fee Gbp"
+          },
+          "monthly_earn_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional first month of recognition per site. Derived from annual prepaid fee.",
+            "title": "Monthly Earn Gbp"
+          },
+          "new_sites_per_month": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "New Sites Per Month",
+            "type": "integer"
+          },
+          "opening_cash_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Opening Cash Gbp"
+          },
+          "prepaid_subscription_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Prepaid Subscription Gbp"
+          },
+          "recurring_direct_cost_gbp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Recurring Direct Cost Gbp"
+          },
+          "renew_expiring": {
+            "default": false,
+            "title": "Renew Expiring",
+            "type": "boolean"
+          },
+          "term_months": {
+            "const": 12,
+            "default": 12,
+            "title": "Term Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new_sites_per_month",
+          "prepaid_subscription_gbp",
+          "installation_fee_gbp",
+          "installation_direct_cost_gbp",
+          "recurring_direct_cost_gbp",
+          "cac_per_new_site_gbp",
+          "fixed_opex_per_month_gbp",
+          "opening_cash_gbp"
+        ],
+        "title": "VendorAssumptions",
         "type": "object"
       },
       "venturelab__api__curriculum__Assessment": {
@@ -3718,6 +4152,61 @@
         "summary": "Original"
       }
     },
+    "/api/projects/{project_id}/revisions/{record_id}/{version}": {
+      "get": {
+        "operationId": "analytical_revision_api_projects__project_id__revisions__record_id___version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analytical Revision"
+      }
+    },
     "/api/projects/{project_id}/runs": {
       "post": {
         "operationId": "post_run_api_projects__project_id__runs_post",
@@ -4327,6 +4816,7 @@
             "name": "q",
             "required": true,
             "schema": {
+              "maxLength": 200,
               "title": "Q",
               "type": "string"
             }
@@ -4336,7 +4826,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalSearchResults"
+                }
               }
             },
             "description": "Successful Response"

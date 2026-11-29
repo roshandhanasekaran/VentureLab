@@ -91,7 +91,7 @@ The API graph accepts a trusted, text-only Responses transport. Its request body
 
 The independent crash cases terminate a subprocess immediately after a local result commit, after a synthetic provider send, and after accepting a synthetic provider receipt. Recovery reopens the business and checkpoint stores. The synthetic transport keeps a separate durable send log so the test can count external effects independently, verify one send per task and reconcile the ledger. A parked human decision also survives repeated polling and reopening. [Crash acceptance tests](../tests/test_graph_acceptance.py)
 
-The workbench xAI worker uses a dated model snapshot, operator-verified context and tariff ceilings, and project and source grants. Paid execution defaults off. Its local capability check reads configuration and installed components. Confirm account entitlement separately. See [xAI project worker](xai-worker.md) for configuration, spending bounds and recovery.
+The workbench xAI worker uses a dated model snapshot, operator-verified context and tariff ceilings, and project and source grants. Paid execution defaults off. Its local capability check reads configuration and installed components. Confirm account entitlement separately. See [xAI project worker](xai-worker.md) for configuration, spending bounds and recovery. The [native Grok routine guide](native-routine.md) covers the separate subscription webhook and manual return.
 
 ## Verify a checkout and its distribution
 

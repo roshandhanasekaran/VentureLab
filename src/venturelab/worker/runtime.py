@@ -82,6 +82,9 @@ def _dependencies_succeeded(session: Session, task: TaskRow) -> bool:
 
 
 def process_available(session_factory, settings: Settings, limit: int = 25) -> int:
+    from .staging import reconcile_publications
+
+    reconcile_publications(session_factory, settings)
     session = session_factory()
     try:
         recover_expired(session)

@@ -201,3 +201,40 @@ def test_dns_private_destination_fails_before_the_socket(waiting, monkeypatch):
     )
     assert _send(waiting, None)["dispatch_state"] == "not_sent"
     assert client.get(f"/api/tasks/{task['id']}/result").json()["result"]["status"] == "failed"
+
+
+def test_changed_verified_routine_never_receives_an_admitted_package(waiting):
+    settings, _, _, _, _ = waiting
+    replacement = "https://other.example.org/bot/another-approved-routine"
+    settings.grok_routine_webhook_url = replacement
+    settings.grok_routine_verified_url_sha256 = hashlib.sha256(replacement.encode()).hexdigest()
+    assert native_routine.capability(settings)["enabled"]
+    sender = Sender(200)
+    from venturelab.errors import ConflictError
+
+    with pytest.raises(ConflictError, match="differs"):
+        _send(waiting, sender)
+    assert not sender.requests
+
+
+def test_revoked_project_grant_is_rechecked_after_dispatch_grant(waiting, monkeypatch):
+    _, _, factory, _, task = waiting
+    from venturelab.storage.orm import ProjectRow
+
+    original = native_routine._package
+    count = 0
+
+    def revoke(*args, **kwargs):
+        nonlocal count
+        count += 1
+        if count == 2:
+            with factory.begin() as session:
+                session.get(ProjectRow, task["project_id"]).source_policy_json = {
+                    "permitted_processing": ["local"]
+                }
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(native_routine, "_package", revoke)
+    sender = Sender(200)
+    assert _send(waiting, sender)["dispatch_state"] == "not_sent"
+    assert not sender.requests

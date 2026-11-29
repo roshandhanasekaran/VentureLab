@@ -1,3 +1,4 @@
+import { AssumptionEditor, type Assumption } from "./assumption-editor";
 import { RunStart } from "./run-start";
 import { SourceReader } from "@/pages/source-reader";
 import { SkillAdvice } from "@/features/skill-advice/SkillAdvice";
@@ -18,17 +19,6 @@ import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import ReactECharts from "echarts-for-react";
-
-type Assumption = {
-  id: string;
-  version: number;
-  definition: string;
-  owner: string;
-  customer: Record<string, string | number | boolean>;
-  vendor: Record<string, string | number | boolean>;
-  created_at: string;
-  demo_label: string | null;
-};
 
 type Detail = {
   project: Project;
@@ -113,7 +103,6 @@ export function ProjectsPage({ creating = false }: { creating?: boolean }) {
           <EmptyState
             title="No projects yet"
             body="Create one, or load the fictional case. It is labelled DEMO / FIXTURE."
-            action={<Button onClick={() => navigate("/projects/new")}>Create project</Button>}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -347,7 +336,7 @@ export function InputsPage() {
       )}
       <h2 className="mt-6 text-section font-semibold">Assumptions</h2>
       {assumptions.length === 0 ? (
-        <EmptyState title="No assumptions" body="Add the first set before a run. The fictional case loads them with the demo." />
+        <EmptyState title="No assumptions" body="Add the first set to calculate project scenarios." />
       ) : (
         <table className="mt-2 w-full text-sm">
           <caption className="sr-only">Assumptions</caption>
@@ -357,6 +346,7 @@ export function InputsPage() {
               <th>Definition</th>
               <th>Owner</th>
               <th>Bill</th>
+              <th>Calculation</th>
               <th>Data</th>
             </tr>
           </thead>
@@ -367,12 +357,14 @@ export function InputsPage() {
                 <td>{item.definition}</td>
                 <td>{item.owner}</td>
                 <td className="tabular">{String(item.customer.total_energy_bill_gbp ?? "Unknown")}</td>
+                <td>{item.calculation_validation?.status === "correction_required" ? <><p>{item.calculation_validation.reason}</p><Link className="underline" to={`/p/${projectId}/scenarios?assumption=${encodeURIComponent(item.id)}`}>Correct version {item.version}</Link></> : "Ready"}</td>
                 <td>{item.demo_label || "User"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      <Link className="mt-3 inline-block text-sm underline" to={`/p/${projectId}/scenarios`}>{assumptions.length ? "Manage assumption versions" : "Enter finance assumptions"}</Link>
     </Region>
   );
 }
@@ -675,28 +667,37 @@ export function ScenariosPage() {
   const { projectId = "" } = useParams();
   const detail = useDetail(projectId);
   const queryClient = useQueryClient();
-  const storedArtifact = detail.data?.artifacts.find((item) => item.kind === "model_results");
+  const [filters, setFilters] = useSearchParams();
+  const versions = detail.data?.assumptions ?? [];
+  const latest = versions[versions.length - 1];
+  const selected = versions.find(item => item.id === filters.get("assumption")) ?? latest;
+  const correction = selected?.calculation_validation?.status === "correction_required";
+  const selectVersion = (id: string) => setFilters({assumption:id}, {replace:true});
+  const storedArtifact = detail.data?.artifacts.filter(item => item.kind === "model_results" && item.assumption_version_id === selected?.id).sort((a,b) => (b.created_at || "").localeCompare(a.created_at || ""))[0];
   const stored = useQuery({
     queryKey: ["model", storedArtifact?.id],
     enabled: Boolean(storedArtifact),
     queryFn: () => api<StoredModel>(storedArtifact!.download_path),
   });
   const calculate = useMutation({
-    mutationFn: () => api<{ model: StoredModel }>(`/api/projects/${projectId}/finance/calculate`, { method: "POST", body: "{}" }),
+    mutationFn: (id: string) => api<{ model: StoredModel }>(`/api/projects/${projectId}/finance/calculate`, { method: "POST", body: JSON.stringify({assumption_version_id:id}) }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["project", projectId] }),
     onError: (error: Error) => toast.error(error.message),
   });
-  const model = calculate.data?.model ?? stored.data;
+  const model = (calculate.variables === selected?.id ? calculate.data?.model : undefined) ?? stored.data;
   return (
     <Region query={detail} label="scenarios">
       <div className="flex items-center justify-between gap-3">
         <h1>Scenarios</h1>
-        <Button onClick={() => calculate.mutate()} disabled={!(detail.data?.assumptions.length)}>
+        <Button onClick={() => selected && calculate.mutate(selected.id)} disabled={!selected || correction || calculate.isPending}>
           Recalculate
         </Button>
       </div>
-      {detail.data?.project.fictional && (
-        <p className="mt-2 text-sm">Fictional calculation, conditional on stored assumptions. Not an observed saving.</p>
+      {versions.length > 0 && <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">Assumption version<select className="rounded border border-input bg-background p-1.5" value={selected?.id} onChange={event=>selectVersion(event.target.value)}>{versions.map(item=><option key={item.id} value={item.id}>Version {item.version} · {item.definition}</option>)}</select></label>}
+      {correction && <p role="alert" className="mt-2"><strong>Correction required for version {selected.version}. </strong>{selected.calculation_validation?.reason}</p>}
+      {detail.data && <AssumptionEditor key={selected?.id ?? projectId} previous={selected} latestVersion={latest?.version ?? 0} fixture={detail.data.project.fictional} projectId={projectId} onSaved={selectVersion}/>}
+      {(detail.data?.project.fictional || selected?.customer.fictional === true || selected?.vendor.fictional === true) && (
+        <p className="mt-2 text-sm">Fictional calculation based on the selected assumptions. Savings are conditional estimates.</p>
       )}
       {!model ? (
         <div className="mt-4">

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from venturelab.contracts import Claim, Organisation, Relationship, Signal, Source, SourceChunk
 from venturelab.research.identity import safe_id, sha256_hex
+from venturelab.review.source_versions import register_source_version
 
 _SCHEMA = """
     CREATE TABLE IF NOT EXISTS rs_version(version INTEGER PRIMARY KEY);
@@ -346,6 +347,9 @@ class ResearchStore:
                     extractor_version,
                     stored.model_dump_json(),
                 ),
+            )
+            register_source_version(
+                self._db, stored.project_id, "web", stored.source_id, version, stored.content_hash
             )
             for chunk in stored_chunks:
                 self._db.execute(

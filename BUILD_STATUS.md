@@ -14,7 +14,9 @@ The release branch brings PRs #1–#7 together. Open the project and benchmark w
 | Provider execution and cost accounting | [Bounded xAI worker](docs/xai-worker.md), [Jev replay and pricing limits](docs/JEV.md). External provider transports are replaced in automated tests. |
 | Local installation, backup and restore | [Startup](README.md#open-the-product-dashboard), [operations](docs/operations.md), [backup integrity tests](tests/test_data_backup.py) |
 
-## Workbench integration and worker recovery · PR #5
+The public-data pilot imported a freshly downloaded DOE/EPA source through the project API and reproduced the Prius rating from its city and highway values. Direct guarded requests to the Hacker News endpoint and IANA could not connect from this host. Account-bound provider checks used controlled transports. [Public-data results](docs/product-benchmarks.md#integrated-workbench-acceptance-29-november-2026) · [Native routine guide](docs/native-routine.md)
+
+## Earlier branch acceptance · PR #5
 
 Builder owns the single product shell in `apps/web/`. The 15-product lab moves into its global Benchmarks section. Astra supplies a mountable benchmark API that preserves existing snapshot IDs. At cutover the project planner will submit a frozen plan to the core workflow, which owns execution and run status. The portal migration and skills corrections are still open on their respective PRs. [Integration decisions](docs/astra-integration-decisions.md) · [Dashboard cutover](docs/dashboard-convergence.md) · [Skills review at c4fd41b](https://github.com/roshandhanasekaran/VentureLab/pull/3#pullrequestreview-6102237085)
 

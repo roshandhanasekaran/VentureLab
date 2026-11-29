@@ -2,6 +2,8 @@
 
 Within the evidence column, a `SKILL.md` link documents the procedure. An implemented exercise, integration or acceptance check has a separate code or test reference. [Cross-team decisions](astra-integration-decisions.md)
 
+The [integrated release record](../BUILD_STATUS.md#integrated-workbench--pr-8) and [hands-on guide](workbench-guide.md) cover the combined implementation. The table below preserves the original responsibility assignments and their acceptance criteria.
+
 The numbered rows follow the project's 34-area ownership agreement. The evidence column points to the core API, decision or test behind each handoff. The last column gives Grok a concrete integration or release check. The current command results and outstanding milestones live in [BUILD_STATUS.md](../BUILD_STATUS.md).
 
 | # | Responsibility | Astra delivery and evidence | Grok integration or remaining acceptance |

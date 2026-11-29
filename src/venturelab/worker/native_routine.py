@@ -97,6 +97,15 @@ def _receipt(row):
     }
 
 
+def submission_states(db, run_id):
+    """Expose transport status independently from canonical task completion."""
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_routine_submissions'"
+    ).fetchone():
+        return {}
+    return dict(db.execute("SELECT task_id,state FROM app_routine_submissions WHERE run_id=?", (run_id,)))
+
+
 def has_submission(db, run_id, task_id, dispatch_id):
     """Only an actual durable send grant permits an authenticated manual return."""
     if not db.execute(
@@ -187,6 +196,8 @@ def dispatch_routine(session, settings, run_id, task_id, *, http_transport=None)
     cap = capability(settings)
     if not cap["enabled"]:
         raise AppError(cap["code"], cap["reason"], 409)
+    url, secret = settings.grok_routine_webhook_url, settings.grok_routine_webhook_secret
+    verified_url_hash = _sha(url.encode())
     bind = session.get_bind()
     # Use an independent, committed write transaction before contacting a routine.
     # The caller's project lookup may already own a read-only transaction.
@@ -203,6 +214,10 @@ def dispatch_routine(session, settings, run_id, task_id, *, http_transport=None)
         prior = db.execute("SELECT * FROM app_routine_submissions WHERE task_id=?", (task_id,)).fetchone()
         if prior is not None:
             return _receipt(prior)
+        if project_runtime.load_plan(db, run_id).get("native_routine_url_sha256") != verified_url_hash:
+            raise ConflictError(
+                "The verified routine destination differs from the one admitted for this run."
+            )
         dispatch_id = task["dispatch_id"]
         if not dispatch_id or task["status"] != "dispatch_unknown" or run["control"] != "active":
             raise ConflictError("The task is not available for native routine dispatch.")
@@ -210,23 +225,28 @@ def dispatch_routine(session, settings, run_id, task_id, *, http_transport=None)
         fingerprint = _sha(wire)
         db.execute(
             """INSERT INTO app_routine_submissions VALUES(?,?,?,?,?,'dispatch_unknown',NULL)""",
-            (task_id, run_id, dispatch_id, _sha(settings.grok_routine_webhook_url.encode()), fingerprint),
+            (task_id, run_id, dispatch_id, verified_url_hash, fingerprint),
         )
         engine._event(db, run_id, "routine_dispatch_granted", task_id)
 
     try:
         with Session(bind) as local:
             authorized = _package(local, settings, run_id, task_id)
-            if _sha(authorized) != fingerprint:
+            if (
+                not capability(settings)["enabled"]
+                or url != settings.grok_routine_webhook_url
+                or secret != settings.grok_routine_webhook_secret
+                or _sha(authorized) != fingerprint
+            ):
                 raise ConflictError("The native handoff no longer matches its grant.")
     except (AppError, ValueError):
         return _finish(bind, run_id, task_id, dispatch_id, "not_sent")
 
     request = FetchRequest(
         "POST",
-        settings.grok_routine_webhook_url,
+        url,
         (
-            ("Authorization", "Bearer " + settings.grok_routine_webhook_secret),
+            ("Authorization", "Bearer " + secret),
             ("Content-Type", "application/json"),
         ),
         wire,

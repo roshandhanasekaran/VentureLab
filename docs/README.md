@@ -4,6 +4,7 @@
 
 | If you want to… | Start here |
 | --- | --- |
+| Use the project workspace and read the example outputs | [Workbench guide](workbench-guide.md) |
 | Install the core and run a fictional case | [Project README](../README.md) |
 | Explore published product results, charts and earlier evaluations | [Start the local benchmark dashboard](operations.md#local-product-benchmark-dashboard) |
 | Reproduce product calculations or inspect their sources | [Product benchmarks](product-benchmarks.md) |

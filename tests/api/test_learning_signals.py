@@ -109,3 +109,40 @@ def test_opted_in_hacker_news_uses_the_mocked_client(client, settings, monkeypat
     assert signal["demo_label"] is None
     assert signal["permalink"] == "https://example.com/story"
     assert "mocked" in signal["excerpt"].lower() or signal["excerpt"] == "A mocked public post"
+
+
+def test_portal_search_uses_the_execution_catalog_with_credentials(client, settings, monkeypatch):
+    settings.research_live = True
+    settings.paid_api_enabled = True
+    settings.github_token = ""
+    settings.openalex_api_key = ""
+    settings.crossref_mailto = ""
+    settings.xai_api_key = "unused-x-credential"
+    settings.linkedin_access_token = "unused-linkedin-credential"
+    from decimal import Decimal
+
+    settings.api_run_budget_usd = Decimal("1")
+
+    def no_transport(**kwargs):
+        raise AssertionError("An unsupported action constructed a transport")
+
+    monkeypatch.setattr("venturelab.research.adapters.UrllibTransport", no_transport)
+    project = client.post("/api/projects", json={"name": "Capabilities"}).json()["id"]
+    body = client.get("/api/capabilities").json()
+    by_id = {r["id"]: r for r in body["research_adapters"]}
+    for name in ("linkedin", "x", "web"):
+        report = by_id[name]
+        assert not report["enabled"] and report["failure_reason"]
+        assert report["probe_status"] == "not_run"
+        response = client.post(
+            f"/api/projects/{project}/signals/search", json={"adapter": name, "query": "test", "mode": "live"}
+        )
+        assert response.status_code == 409 and report["failure_reason"] in response.json()["message"]
+    assert by_id["linkedin"]["auth_present"] and by_id["x"]["auth_present"]
+    for name in ("openalex", "github", "hackernews", "crossref"):
+        assert by_id[name]["enabled"] and not by_id[name]["auth_required"] and not by_id[name]["auth_present"]
+    settings.openalex_api_key = "unused-openalex-credential"
+    body = client.get("/api/capabilities").json()
+    openalex = next(row for row in body["research_adapters"] if row["id"] == "openalex")
+    assert openalex["auth_present"] and openalex["optional_auth_present"] and openalex["enabled"]
+    assert "unused-" not in str(body)

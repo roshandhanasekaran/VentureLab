@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from venturelab.errors import AdapterDisabled, BudgetRejected
+from venturelab.errors import AdapterDisabled
 from venturelab.finance.presentation import DEMO_LABEL
+from venturelab.research.catalog import ADAPTERS as RESEARCH_ADAPTERS
+from venturelab.research.catalog import capability as catalog_capability
 from venturelab.research.catalog import execute, read_json
 from venturelab.research.config import ResearchConfig
 from venturelab.research.errors import ResearchError
@@ -30,41 +32,36 @@ class Adapter:
     paid: bool = False
     notes: str = ""
 
-    def missing_env(self, settings: Settings) -> list[str]:
-        missing = []
-        for name in self.required_env:
-            if not _env_value(settings, name):
-                missing.append(name)
-        return missing
-
     def capability(self, settings: Settings) -> dict:
-        missing = self.missing_env(settings)
-        reasons: list[str] = []
-        if missing:
-            reasons.append("missing " + ", ".join(missing))
-        if not settings.research_live:
-            reasons.append("VENTURELAB_RESEARCH_LIVE is false")
-        if self.paid and not settings.paid_api_enabled:
-            reasons.append("VENTURELAB_PAID_API_ENABLED is false")
-        if self.paid and settings.api_run_budget_usd <= 0:
-            reasons.append("API run budget is 0")
-        enabled = not reasons
+        """Report the particular operation exposed by the workbench's signal-search endpoint."""
+        status = catalog_capability(self.id, _research_config(settings))
+        searchable = self.id in SOCIAL_PARSERS or self.id in PUBLIC_PARSERS
+        enabled = status.enabled and searchable
+        reason = status.failure_reason
+        if self.id == "web":
+            reason = "The portal accepts supplied source material. Signal search cannot discover general web pages."
+        elif not searchable and not reason:
+            reason = "No portal search adapter is registered for this source."
         return {
             "id": self.id,
             "title": self.title,
             "enabled": enabled,
+            "availability": status.availability if searchable else "blocked",
+            "probe_status": status.probe_status,
             "live": False,
             "fixture_available": True,
-            "auth_present": not missing,
-            "missing_env": missing,
-            "required_env": list(self.required_env),
+            "auth_present": status.auth_present,
+            "optional_auth_present": status.optional_auth_present,
+            "auth_required": bool(status.required_env),
+            "missing_env": list(status.missing_env),
+            "required_env": list(status.required_env),
             "public_opt_in": self.public_opt_in,
-            "failure_reason": "; ".join(reasons) if reasons else "",
-            "notes": self.notes,
+            "failure_reason": reason,
+            "notes": status.notes,
             "data_class": "fixture",
             "demo_label": DEMO_LABEL,
             "release": 2,
-            "release_label": "Release 2. Left off unless research live mode is explicitly enabled.",
+            "release_label": "Live queries require an enabled and configured portal adapter.",
         }
 
     def fixture_signals(self, query: str) -> list[dict]:
@@ -90,21 +87,7 @@ class Adapter:
         capability = self.capability(settings)
         if not capability["enabled"]:
             raise AdapterDisabled(self.id, capability["failure_reason"] or "disabled")
-        if self.paid:
-            raise BudgetRejected("Paid search requires a verified per-request cost bound.")
-        if self.id not in SOCIAL_PARSERS and self.id not in PUBLIC_PARSERS:
-            raise AdapterDisabled(self.id, "Use the permitted curated import for this platform.")
-        config = ResearchConfig(
-            live=settings.research_live,
-            timeout_seconds=settings.request_timeout_seconds,
-            github_token=settings.github_token,
-            openalex_api_key=settings.openalex_api_key,
-            crossref_mailto=settings.crossref_mailto,
-            youtube_api_key=settings.youtube_api_key,
-            reddit_client_id=settings.reddit_client_id,
-            reddit_client_secret=settings.reddit_client_secret,
-            reddit_user_agent=settings.reddit_user_agent,
-        )
+        config = _research_config(settings)
         transport = UrllibTransport(
             timeout=config.timeout_seconds, max_bytes=config.max_bytes, resolver=socket_resolver
         )
@@ -153,78 +136,27 @@ class Adapter:
         ]
 
 
-def _env_value(settings: Settings, name: str) -> str:
-    mapping = {
-        "XAI_API_KEY": settings.xai_api_key,
-        "GITHUB_TOKEN": settings.github_token,
-        "OPENALEX_API_KEY": settings.openalex_api_key,
-        "CROSSREF_MAILTO": settings.crossref_mailto,
-        "REDDIT_CLIENT_ID": settings.reddit_client_id,
-        "REDDIT_CLIENT_SECRET": settings.reddit_client_secret,
-        "REDDIT_USER_AGENT": settings.reddit_user_agent,
-        "LINKEDIN_ACCESS_TOKEN": settings.linkedin_access_token,
-        "YOUTUBE_API_KEY": settings.youtube_api_key,
-    }
-    return mapping.get(name, "")
+def _research_config(settings: Settings) -> ResearchConfig:
+    return ResearchConfig(
+        live=settings.research_live,
+        paid_api_enabled=settings.paid_api_enabled,
+        timeout_seconds=settings.request_timeout_seconds,
+        github_token=settings.github_token,
+        openalex_api_key=settings.openalex_api_key,
+        crossref_mailto=settings.crossref_mailto,
+        youtube_api_key=settings.youtube_api_key,
+        reddit_client_id=settings.reddit_client_id,
+        reddit_client_secret=settings.reddit_client_secret,
+        reddit_user_agent=settings.reddit_user_agent,
+        linkedin_access_token=settings.linkedin_access_token,
+        xai_api_key=settings.xai_api_key,
+        xai_model=settings.xai_model,
+    )
 
 
-ADAPTERS: tuple[Adapter, ...] = (
-    Adapter("web", "Public web pages", (), public_opt_in=True, notes="Ordinary HTTP extraction."),
-    Adapter(
-        "x",
-        "X via xAI X Search",
-        ("XAI_API_KEY",),
-        paid=True,
-        notes="Uses the xAI x_search tool and the xAI key. There is no separate X token.",
-    ),
-    Adapter(
-        "reddit",
-        "Reddit",
-        ("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USER_AGENT"),
-        notes="Approved API access only. Not a universal collector.",
-    ),
-    Adapter(
-        "linkedin",
-        "LinkedIn",
-        ("LINKEDIN_ACCESS_TOKEN",),
-        notes="Approved connector or curated import. No feed scraping.",
-    ),
-    Adapter(
-        "youtube",
-        "YouTube Data API",
-        ("YOUTUBE_API_KEY",),
-        notes="Added at Roshan's request. Not a substitute for watching the video.",
-    ),
-    Adapter(
-        "hackernews",
-        "Hacker News",
-        (),
-        public_opt_in=True,
-        notes="Public Algolia API. No key. Still requires VENTURELAB_RESEARCH_LIVE=true.",
-    ),
-    Adapter(
-        "github",
-        "GitHub",
-        (),
-        public_opt_in=True,
-        notes="Public issue search. GITHUB_TOKEN is optional and not required to describe the adapter.",
-    ),
-    Adapter("ukri", "UKRI Gateway to Research", (), public_opt_in=True),
-    Adapter("cordis", "CORDIS", (), public_opt_in=True),
-    Adapter(
-        "crossref",
-        "Crossref",
-        (),
-        public_opt_in=True,
-        notes="CROSSREF_MAILTO is optional and identifies the client. It does not prove full text.",
-    ),
-    Adapter(
-        "openalex",
-        "OpenAlex",
-        (),
-        public_opt_in=True,
-        notes="OPENALEX_API_KEY is optional.",
-    ),
+ADAPTERS = tuple(
+    Adapter(spec.adapter_id, spec.title, spec.required_env, spec.public, spec.paid, spec.notes)
+    for spec in RESEARCH_ADAPTERS
 )
 
 

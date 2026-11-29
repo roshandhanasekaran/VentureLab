@@ -97,7 +97,7 @@ def test_malformed_conversion_outputs_are_failed_checks(tmp_path, monkeypatch):
     write_workbook(xlsx, CUSTOMER, VENDOR, True)
     assert office.check_workbook(xlsx, CUSTOMER, VENDOR)["status"] == "failed"
     previews = office.render_previews(
-        tmp_path / "brief.docx", tmp_path / "deck.pptx", present_case(CUSTOMER, VENDOR, {})
+        tmp_path / "brief.docx", tmp_path / "deck.pptx", present_case(CUSTOMER, VENDOR, {"fictional": True})
     )
     assert previews["status"] == "failed"
     assert not list(tmp_path.glob("*.pdf"))
@@ -106,11 +106,13 @@ def test_malformed_conversion_outputs_are_failed_checks(tmp_path, monkeypatch):
 def test_calc_rejects_formula_that_passes_only_original_case(tmp_path):
     _require_office()
     path = tmp_path / "model.xlsx"
-    vendor = {**VENDOR, "horizon_months": 13, "renew_expiring": True, "prepaid_subscription_gbp": "4800.01"}
+    vendor = {**VENDOR, "horizon_months": 25, "renew_expiring": True, "prepaid_subscription_gbp": "4800.01"}
     write_workbook(path, CUSTOMER, vendor, True)
     assert office.check_workbook(path, CUSTOMER, vendor)["status"] == "passed"
     book = load_workbook(path, data_only=True)
     assert book["Revenue"]["B17"].value == 48000.10
+    assert book["Revenue"]["B29"].value == 72000.15
+    assert book["Sales"]["D29"].value == 125
     book.close()
     book = load_workbook(path)
     book["Customer Value"]["B3"] = "=Inputs!B3*0.12"
@@ -126,8 +128,7 @@ def test_calc_rejects_formula_that_passes_only_original_case(tmp_path):
 def test_converter_supervisor_kills_descendants_when_parent_pipe_closes(tmp_path):
     marker = tmp_path / "pids"
     script = (
-        "import os,sys,time,subprocess;from decimal import Decimal
-from pathlib import Path;"
+        "import os,sys,time,subprocess;from pathlib import Path;"
         "child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(90)']);"
         "Path(sys.argv[1]).write_text(str(os.getpid())+' '+str(child.pid));time.sleep(90)"
     )

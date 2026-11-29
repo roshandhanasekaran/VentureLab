@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from venturelab.appkit.inputs import validated_finance_assumptions
 from venturelab.finance.customer import CustomerInputs, customer_scenarios, customer_value
 from venturelab.finance.vendor import SalesMonth, VendorInputs, vendor_forecast
 
@@ -16,6 +17,7 @@ SCHEMA_VERSION = 1
 
 
 def present_case(customer: dict, vendor: dict, labels: dict) -> dict:
+    validated_finance_assumptions(customer, vendor)
     customer_view, scenarios = _customer(customer)
     label = labels.get("demo_label") if labels.get("fictional") else None
     vendor_view = _vendor(vendor, demo_label=label if isinstance(label, str) else None)
@@ -111,15 +113,12 @@ def vendor_forecast_for(payload: dict):
     new_sites = int(payload["new_sites_per_month"])
     renew = bool(payload.get("renew_expiring"))
     months = []
-    for index in range(horizon):
-        renewals = None
-        if index >= 12:
-            renewals = new_sites if renew else 0
+    for _ in range(horizon):
         months.append(
             SalesMonth(
                 eligible_starts=new_sites,
                 deployment_capacity=new_sites,
-                renewals=renewals,
+                renewals=None if renew else 0,
             )
         )
     return vendor_forecast(inputs, months)

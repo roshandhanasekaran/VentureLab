@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 from venturelab.fixture_mark import fixture_mark
+from venturelab.review.source_versions import register_source_version
 
 from .extract import ChunkDraft, DocumentRejected, extract_bounded_pdf, extract_document
 
@@ -307,6 +308,7 @@ class DocumentStore:
                     created,
                 ),
             )
+            register_source_version(db, project_id, "document", identity, version, digest)
             for grant in grants:
                 db.execute(
                     "INSERT INTO doc_grants(project_id, document_id, version, destination) VALUES (?,?,?,?)",

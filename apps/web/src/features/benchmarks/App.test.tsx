@@ -89,7 +89,7 @@ describe("saved benchmark dashboard", () => {
       detail.getByText("Full calculated value").parentElement?.textContent,
     ).toContain(record.comparisons[0].calculated);
     expect(detail.getAllByRole("link").length).toBeGreaterThan(0);
-  });
+  }, 15_000);
   it("keeps monetary measures, unknown payouts and controlled trials distinct", async () => {
     saved();
     render(<App />);

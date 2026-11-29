@@ -90,7 +90,7 @@ def test_adapters_are_disabled_without_credentials() -> None:
     assert all(item["fixture_available"] is True for item in capabilities)
     for adapter in ADAPTERS:
         with pytest.raises(AdapterDisabled):
-            adapter.live_search(settings, "building controls")
+            adapter.live_search(settings, "building controls", project_id="disabled-project", fictional=False)
         signal = adapter.fixture_signals("building controls")[0]
         assert signal["data_class"] == "fixture"
         assert signal["fictional"] is True

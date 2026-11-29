@@ -133,7 +133,7 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         "OpenAlex",
         (),
         public=True,
-        notes="OPENALEX_API_KEY is optional. Keyless access is not a successful capability probe.",
+        notes="Basic first-page queries support anonymous access. An optional bearer key raises the usage allowance. Cursor paging requires a key.",
     ),
 )
 
@@ -157,8 +157,6 @@ def _optional_auth(spec: AdapterSpec, config: ResearchConfig) -> bool:
         return bool(config.github_token)
     if spec.adapter_id == "openalex":
         return bool(config.openalex_api_key)
-    if spec.adapter_id == "crossref":
-        return bool(config.crossref_mailto)
     return False
 
 
@@ -172,8 +170,8 @@ def spec_for(adapter_id: str) -> AdapterSpec:
 def capability(adapter_id: str, config: ResearchConfig) -> Capability:
     spec = spec_for(adapter_id)
     missing = tuple(name for name in spec.required_env if not _value(config, name))
-    auth_present = not missing
     optional = _optional_auth(spec, config)
+    auth_present = (bool(spec.required_env) and not missing) or optional
     if spec.adapter_id == "linkedin":
         reason = LINKEDIN_BLOCKED_REASON
         if config.linkedin_access_token:

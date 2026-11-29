@@ -11,15 +11,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from venturelab.api.curriculum import curriculum_router
 from venturelab.api.evidence_routes import build_evidence_router
+from venturelab.api.search import GlobalSearchResults
 from venturelab.api.skill_advice import skill_advice_router
 from venturelab.appkit.core_bridge import (
     describe_installed_skill,
@@ -28,8 +29,10 @@ from venturelab.appkit.core_bridge import (
     run_installed_skill,
     skill_catalog,
 )
+from venturelab.appkit.inputs import CustomerAssumptions, VendorAssumptions
 from venturelab.appkit.session import COOKIE, issue_token, token_ok
 from venturelab.benchmarks.service import benchmark_router
+from venturelab.contracts import SourceRef
 from venturelab.curriculum.backend import ApiError as CurriculumError
 from venturelab.curriculum.store import CurriculumStore
 from venturelab.errors import AppError, OriginRejected, Unauthorized
@@ -81,11 +84,13 @@ class RunIn(BaseModel):
 class AssumptionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    expected_version: int | None = Field(default=None, ge=0)
+    evidence: list[SourceRef] | None = None
     definition: str = "Assumption version"
     rationale: str = ""
     owner: str = "local-user"
-    customer: dict
-    vendor: dict
+    customer: CustomerAssumptions
+    vendor: VendorAssumptions
 
 
 class CalculateIn(BaseModel):
@@ -406,6 +411,15 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
     def support(claim_id: str, payload: SupportIn, session: Session = Depends(db)):
         return ops.set_support(session, claim_id, payload.support_status)
 
+    @app.get("/api/projects/{project_id}/revisions/{record_id}/{version}")
+    def analytical_revision(
+        project_id: str, record_id: str, version: int, request: Request, session: Session = Depends(db)
+    ):
+        if not token_ok(settings, request.cookies.get(COOKIE)):
+            raise Unauthorized()
+        ops.get_project(session, project_id)
+        return ops.revisions.inspect_revision(session, project_id, record_id, version)
+
     @app.get("/api/projects/{project_id}/assumptions")
     def assumptions(project_id: str, session: Session = Depends(db)):
         return {"assumptions": ops.list_assumptions(session, project_id)}
@@ -683,8 +697,8 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
             "paid_api_enabled": settings.paid_api_enabled,
         }
 
-    @app.get("/api/search")
-    def search(q: str, session: Session = Depends(db)):
+    @app.get("/api/search", response_model=GlobalSearchResults)
+    def search(q: str = Query(max_length=200), session: Session = Depends(db)):
         return ops.search_records(session, q)
 
     @app.get("/api/preferences")

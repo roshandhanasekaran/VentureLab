@@ -22,7 +22,7 @@ uv run --locked venturelab benchmarks
 uv run --locked venturelab benchmarks --case dropbox
 ```
 
-See the [15-product report](docs/product-benchmarks.md), [folder map](docs/README.md) and [release acceptance record](BUILD_STATUS.md).
+See the [workbench guide](docs/workbench-guide.md), [15-product report](docs/product-benchmarks.md), [folder map](docs/README.md) and [release acceptance record](BUILD_STATUS.md).
 
 ## Collaboration
 

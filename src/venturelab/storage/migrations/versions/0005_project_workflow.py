@@ -42,7 +42,6 @@ def downgrade():
     db = op.get_bind()
     if db.exec_driver_sql("SELECT 1 FROM app_workflow_plans LIMIT 1").first():
         raise RuntimeError("preserve canonical run history before downgrading")
-    op.execute("DROP TABLE app_native_claim_refs")
     op.execute("DROP TABLE app_provider_poll")
     op.execute("DROP TABLE app_workflow_outputs")
     op.execute("DROP TABLE app_workflow_plans")

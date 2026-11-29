@@ -148,3 +148,124 @@ def test_default_requires_explicit_native_project_authorization_and_rechecks_on_
     payload = client.get(f"/api/runs/{run['id']}/inputs").json()
     assert payload["project"]["name"] == "Research" and payload["profile"] == "commercial-v1"
     assert len(payload["skills"]) == 12
+
+
+def test_revision_bound_native_claims_and_repeatable_export(client):
+    import io
+    import zipfile
+
+    project = client.post("/api/projects", json={"name": "Research"}).json()["id"]
+    base = f"/api/projects/{project}/research"
+    saved = client.post(
+        base + "/sources",
+        json={"url": "https://example.org/study", "text": "Reported installation costs were £12,000."},
+    ).json()
+    ref = saved["passages"][0]
+    policy = {"destinations": ["local", "native_grok"]}
+    assert client.put(base + "/policy", json=policy).status_code == 200
+    assert (
+        client.put(
+            base + "/grants", json={**policy, "source_id": ref["source_id"], "version": ref["version"]}
+        ).status_code
+        == 200
+    )
+    run = client.post(f"/api/projects/{project}/runs", json={}).json()
+    task = next(t for t in run["tasks"] if t["stage"] == "intake")
+    path = f"/api/tasks/{task['id']}"
+    first = client.get(path + "/export").content
+    with zipfile.ZipFile(io.BytesIO(first)) as archive:
+        assert all(info.date_time == (1980, 1, 1, 0, 0, 0) for info in archive.infolist())
+        assert archive.read("inputs/0001.txt").decode() == "Reported installation costs were £12,000."
+    assert client.get(path + "/export").content == first
+    result = {
+        "schema_version": 1,
+        "project_id": project,
+        "run_id": run["id"],
+        "task_id": task["id"],
+        "input_manifest_hash": task["input_manifest_hash"],
+        "usage": {"billing_kind": "native_subscription", "actual_cost_usd": None},
+        "summary": "Recorded scoped source detail.",
+        "status": "succeeded",
+    }
+    claim = {
+        "assertion": "This installation cost £12,000.",
+        "provenance_kind": "observed",
+        "citations": [ref],
+    }
+    wrong = {**claim, "citations": [{**ref, "locator": "fabricated page 109"}]}
+    assert client.post(path + "/results", json={**result, "claims": [wrong]}).status_code == 422
+    assert client.get(f"/api/runs/{run['id']}").json()["status"] == "waiting_native"
+    assert client.post(path + "/results", json={**result, "claims": [claim]}).json()["committed"]
+    stored = client.get(f"/api/projects/{project}/claims").json()["claims"]
+    assert (
+        len(stored) == 1 and stored[0]["citations"] == [ref] and stored[0]["support_status"] == "unreviewed"
+    )
+    client.post("/api/worker/tick")
+    progressed = client.get(f"/api/runs/{run['id']}").json()
+    assert next(t for t in progressed["tasks"] if t["stage"] == "scope")["status"] == "waiting_native"
+
+
+def test_queued_finance_pins_prior_price_and_publishes_stale_artifacts(client, monkeypatch):
+    import shutil
+    from decimal import Decimal
+
+    from venturelab.fixture_case import CUSTOMER, VENDOR
+
+    # This acceptance flow exercises the supported converter-unavailable path.
+    # Dedicated Office acceptance tests verify recalculation and PDF contents.
+    original = shutil.which
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda executable, *a, **kw: (
+            None if executable in ("soffice", "libreoffice") else original(executable, *a, **kw)
+        ),
+    )
+    pid = client.post("/api/projects", json={"name": "Pinned price"}).json()["id"]
+    base = f"/api/projects/{pid}"
+    a = client.post(base + "/assumptions", json={"customer": CUSTOMER, "vendor": VENDOR}).json()
+    run = client.post(base + "/runs", json={"mode": "fixture", "workflow": "example"}).json()
+    client.post(
+        base + "/assumptions",
+        json={"customer": {**CUSTOMER, "annual_subscription_gbp": "6000"}, "vendor": VENDOR},
+    )
+    assert client.post("/api/worker/tick").status_code == 200
+    finished = client.get(f"/api/runs/{run['id']}").json()
+    assert finished["status"] == "succeeded" and finished["assumption_version_id"] == a["id"]
+    finance = next(t for t in finished["tasks"] if t["stage"] == "finance")
+    output = client.get(f"/api/tasks/{finance['id']}/result").json()["output"]
+    assert (
+        output["assumptions_version"] == a["id"]
+        and Decimal(output["customer"]["first_year_net_benefit"]) == 2400
+    )
+    artifacts = client.get(base).json()["artifacts"]
+    assert artifacts and all(
+        r["freshness"] == "stale" and r["assumption_version_id"] == a["id"] for r in artifacts
+    )
+    events = client.get(f"/api/runs/{run['id']}/events/history").json()
+    saved = events["current_seq"] - 2
+    resumed = client.get(f"/api/runs/{run['id']}/events?after_seq={saved}&live=false")
+    assert [int(x.removeprefix("id: ")) for x in resumed.text.splitlines() if x.startswith("id: ")] == [
+        saved + 1,
+        saved + 2,
+    ]
+
+
+def test_project_finance_renews_the_entire_due_cohort_in_month_25():
+    from venturelab.fixture_case import CUSTOMER, VENDOR
+    from venturelab.skill_tools import execute_skill, fixture_skill_inputs
+    from venturelab.worker.project import _finance_inputs
+
+    for renew, expected_renewed, expected_expired in [(True, 10, 0), (False, 0, 5)]:
+        data = fixture_skill_inputs()["venturelab-finance"]
+        _finance_inputs(
+            data,
+            {
+                "id": "assumption-25",
+                "customer": CUSTOMER,
+                "vendor": dict(VENDOR, horizon_months=25, renew_expiring=renew),
+            },
+        )
+        finance = execute_skill("venturelab-finance", data)
+        flows = finance["vendor_months"][24]["flows"]
+        assert flows["renewed_sites"] == expected_renewed and flows["expired_sites"] == expected_expired

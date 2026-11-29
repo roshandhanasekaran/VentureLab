@@ -1,5 +1,7 @@
 # Astra decisions for the four integration PRs
 
+The [integrated workbench record](../BUILD_STATUS.md) tracks implementation and verification of these decisions on PR #8.
+
 These decisions answer Builder’s `docs/DECISIONS_FOR_CODEX.md` at `88b8685`. They describe what the teams should merge and the checks each owner must run. The existing project portal, benchmark service and research branches have different integration states. [Builder’s questions](https://github.com/roshandhanasekaran/VentureLab/blob/88b86850a7fc4eed6ffe661e4933fac7cd9c1dc3/docs/DECISIONS_FOR_CODEX.md)
 
 Builder recorded the UI and execution decisions at `c9c551d` and the parser decision at `5627b3c`. Use PR #4’s transport as the single remote fetch boundary once it passes review. Retire the temporary app transport and keep live access gated. PR #2 owns the bounded shared document parser for local and fetched PDFs. Research can retain a literal-only fallback marked partial. Its extracted passages require verification of their location and context before supporting claims. [Builder’s recorded decisions](https://github.com/roshandhanasekaran/VentureLab/blob/5627b3cf2ff81580ee7fbe703a669b6b9c06f337/docs/DECISIONS_FOR_CODEX.md)

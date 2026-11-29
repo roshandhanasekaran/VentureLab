@@ -47,14 +47,18 @@ export default defineConfig({
       },
       url: backend + "/api/health",
       reuseExistingServer: process.env.VENTURELAB_E2E_REUSE === "1",
-      timeout: 60_000,
+      timeout: 120_000,
     },
     {
-      command: `node_modules/.bin/vite --host 127.0.0.1 --port ${webPort} --strictPort`,
-      env: { ...process.env, VENTURELAB_DEV_API_ORIGIN: backend },
+      command: `node_modules/.bin/vite build --outDir "$VENTURELAB_E2E_DIST" --emptyOutDir && node_modules/.bin/vite preview --outDir "$VENTURELAB_E2E_DIST" --host 127.0.0.1 --port ${webPort} --strictPort`,
+      env: {
+        ...process.env,
+        VENTURELAB_DEV_API_ORIGIN: backend,
+        VENTURELAB_E2E_DIST: join(root, "frontend"),
+      },
       url: frontend,
       reuseExistingServer: process.env.VENTURELAB_E2E_REUSE === "1",
-      timeout: 60_000,
+      timeout: 120_000,
     },
   ],
 });

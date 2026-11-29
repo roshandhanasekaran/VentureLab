@@ -58,6 +58,8 @@ export type Source = {
 };
 
 export type Artifact = {
+  assumption_version_id?: string | null;
+  created_at?: string;
   id: string;
   kind: string;
   filename: string;
@@ -148,9 +150,15 @@ async function readError(response: Response): Promise<ApiError> {
     error_code?: string;
     retryable?: boolean;
     trace_id?: string;
+    detail?: unknown;
   };
+  const fields = Array.isArray(body.detail) ? body.detail.flatMap((issue) => {
+    if (!issue || typeof issue.msg !== "string" || !Array.isArray(issue.loc)) return [];
+    const field = issue.loc.filter((part: unknown) => typeof part === "string" && part !== "body").join(".");
+    return [field ? field + " — " + issue.msg : issue.msg];
+  }) : [];
   return new ApiError(
-    body.message || response.statusText,
+    body.message || fields.join(". ") || response.statusText,
     body.error_code || "request_failed",
     Boolean(body.retryable),
     body.trace_id || "",
