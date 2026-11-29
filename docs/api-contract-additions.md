@@ -74,7 +74,7 @@ The hand references covered by tests are: three annual inflows of 500 discounted
 
 1. The private project pack is still absent. Which file should become the cohort source for word, page, slide, and video limits?
 2. Should supplemental finance stay `unmapped`, given that the public page mentions financial literacy but not this formula?
-3. The dashboard branch maps concepts to workflow ids such as `example` and `finance-calculate`, and its learning note can set `understands` directly. This proposal uses Astra skill ids and a separate assessment write. Which record should the Learning screen read?
+3. Resolved on this branch: this learning model wins. Mastery requires a recorded learner attempt, the assessor comes from server-side config, and producing a report does not mark a topic mastered. Who may assess remains Roshan's setting. Automated and report actors are refused.
 4. pypdf and Docling are not dependencies of the core package. Should the Lead add them before PDF table extraction is promised?
 5. DCF and IRR are not wired to the vendor forecast. Which cash-flow definition should include tax, debt, capital expenditure, and the terminal value?
 6. A committed programme still stays out of cash until a milestone receipt is entered. Is that the rule when an award has no payment date?
