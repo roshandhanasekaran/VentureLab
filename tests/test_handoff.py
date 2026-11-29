@@ -117,7 +117,9 @@ def test_assisted_export_and_actual_result(assignment):
     scope = dict(project_id="p", run_id="run", task_id=exported.task_id, dispatch_id=dispatch)
     assert import_native_result(engine, payload, **scope)
     assert not import_native_result(engine, payload, **scope)
-    assert engine.claim("run", "worker").stage == "scope"
+    stored = next(task for task in engine.snapshot("run")["tasks"] if task["task_id"] == exported.task_id)
+    assert stored["status"] == "partial"
+    assert engine.claim("run", "worker") is None
 
 
 def test_verified_procedure_travels_with_native_assignment(assignment):
@@ -150,7 +152,16 @@ def test_verified_procedure_travels_with_native_assignment(assignment):
             )
         )
     ) as bundle:
-        assert sha256(bundle.read("procedure/SKILL.md")).hexdigest() == pin.content_hash
+        from venturelab.skills.registry import fingerprint_procedure
+
+        script_names = [
+            name.split("/", 2)[-1]
+            for name in bundle.namelist()
+            if name.startswith("procedure/scripts/") and name.endswith(".py")
+        ]
+        scripts = tuple((name, bundle.read(f"procedure/scripts/{name}")) for name in sorted(script_names))
+        assert scripts == registry.describe(pin.skill_id).scripts
+        assert fingerprint_procedure(bundle.read("procedure/SKILL.md"), scripts) == pin.content_hash
         assert sha256(bundle.read("sources.json")).hexdigest() == root
     with pytest.raises(ValueError):
         export_native_task(task, project, extracts, **options)

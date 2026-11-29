@@ -11,6 +11,7 @@ from venturelab.skill_tools import (
     skill_grants,
     skill_input_example,
 )
+from venturelab.skill_tools.gates import is_blocking
 from venturelab.skills import SkillRegistry
 
 
@@ -23,7 +24,8 @@ def test_entire_catalog_is_pinned_executable_and_runs_only_local_grants():
         assert result["output"]["fixture"] and result["result"]["usage"]["billing_kind"] == "fixture"
         assert result["tool_calls"] == skill_grants(pin.skill_id)
         assert result["content_hash"] == pin.content_hash
-        assert result["result"]["status"] == "succeeded"
+        expected = "partial" if is_blocking(result["output"]["evidence_outcome"]) else "succeeded"
+        assert result["result"]["status"] == expected
 
 
 def test_operator_inputs_bind_hash_and_disable_fixture_label():
@@ -97,7 +99,8 @@ def test_finance_funding_review_publication_and_learning_gates():
     assert len(finance["vendor_months"]) == 24
     assert Decimal(finance["scenarios"]["downside"]["first_year_net_benefit"]) == -4800
     funding = execute_skill("venturelab-funding", skill_input_example("venturelab-funding"))
-    assert Decimal(funding["capital_to_maintain_buffer"]) == 8000
+    assert Decimal(funding["capital_to_maintain_buffer"]) == 9000
+    assert Decimal(funding["unverified_committed"]) == 1000
     data = skill_input_example("venturelab-review")
     data["checks"][0]["actual"] = "24000"
     out = execute_skill("venturelab-review", data)

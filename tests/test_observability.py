@@ -73,7 +73,7 @@ def test_native_import_and_quarantine_log_only_successful_commits(tmp_path):
         "claimed",
         "waiting_native",
         "native_result_quarantined",
-        "result_succeeded",
+        "result_partial",
     ]
     assert records[3]["stream"] == "native_quarantine"
     assert [r["sequence"] for r in records if r["stream"] == "workflow"] == [1, 2, 3, 4]
