@@ -28,3 +28,28 @@ Use `SkillRegistry.load().pins` to enumerate installed procedures with their ver
 For a skill-aware assisted bundle, pass the exact admitted tuple to `native_manifest(..., skill_pins=pins)`. At export, pass the same `skill_pins` and installed `registry`. The archive includes the selected `procedure/SKILL.md`; its SHA-256 must match the trusted pin in the root manifest. Older source-only task packages keep their original wire format.
 
 `run_graph_fixture` is the offline exercise entry point. `admit_api_graph` pins a separately authorised source hash, tool scope and output ceiling for an API-mode run. `run_api_graph` takes an application-owned adapter, the business workflow and a different checkpoint database. Adapter preparation is side-effect-free. Sending uses the durable grant once. Lookup reconciles the existing intent with a trusted response. The bounded text protocol and receipt/cost validation are exercised with a counted synthetic transport. The application adapter owns authorised source selection, current prices, authenticated networking and the live capability checks.
+
+## HTTP routes on this branch
+
+The table above is still the core mapping. These are the routes the FastAPI service actually registers, and how each one relates to that mapping. Release 1 is the first group. Release 2 routes stay in the service and are labelled as such in the shell.
+
+| Route | Release | Core call today |
+| --- | --- | --- |
+| `GET /api/health`, `GET /api/session`, `GET /api/capabilities` | 1 | Application. Capabilities report `paid_api_enabled` from settings. |
+| `GET/POST/PATCH /api/projects`, documents, sources | 1 | Application CRUD. `POST /api/projects/{id}/documents` clashes with PR #2. Provisional lead decision, awaiting Roshan and Astra: PR #2's store is the main record. The route delegates there when that package is installed. Until then responses set `record_status` to `provisional` and `canonical_store` to `pr2_pending`. |
+| `POST /api/projects/{id}/runs` | 1 | Dashboard planner and job queue. It calls `Workflow.admit`, then mirrors the dashboard status into that core run so the snapshot agrees. It does not call `claim` or `complete`. `POST /api/graph/fixture` is the call that drives `run_graph_fixture`. |
+| `GET /api/runs/{id}/events/history` | 1 | Dashboard `run_events`, plus `core_events` from `Workflow.events`. The cursors are separate. |
+| `GET /api/runs/{id}/events` | 1 | SSE transport over the dashboard event log. `Last-Event-ID` skips that cursor. It does not replace `Workflow.events`. |
+| `POST /api/runs/{id}/pause`, `resume`, `cancel` | 1 | Dashboard run row. Not yet `Workflow.control`. |
+| `GET /api/tasks/{id}/export`, `POST /api/tasks/{id}/results` | 1 | Dashboard ZIP and import. Not yet `export_native_task` / `import_native_result`. See `docs/DECISIONS_FOR_CODEX.md`. |
+| `POST /api/projects/{id}/assumptions`, `POST /api/projects/{id}/finance/calculate` | 1 | `customer_value`, `customer_scenarios`, `vendor_forecast`. Assumption rows are the app table, not `RevisionStore`. |
+| `GET /api/costs` | 1 | `CostLedger.summary` for the UTC month. Known, held, and uncertain ticks are separate. Native usage is not reported as zero. |
+| `GET /api/history`, findings, artifacts, search, preferences, claims | 1 | Application view models and files. |
+| `POST /api/demo/seed` | 1 | Fixture case. Creates a project and admits an example run. |
+| `GET/POST /api/projects/{id}/signals`, `POST /api/projects/{id}/signals/search`, `POST /api/providers/{id}/probe` | 2 | Live search stays behind `VENTURELAB_RESEARCH_LIVE`. The Hacker News, GitHub, Crossref and OpenAlex clients are temporary until this search calls PR #4's adapters. The shell labels Signals as Release 2. |
+| `GET /api/skills`, `POST /api/skills/{id}/run` | 1 | `SkillRegistry.load` and `run_local_skill` / `execute_skill`. |
+| `POST /api/graph/fixture` | 2 | `run_graph_fixture`. Checkpoints go to `venturelab-app-graph-checkpoints.sqlite`, not `data/checkpoints.sqlite`. |
+| `GET /api/learning` | 2 | Catalog of PR #2's nine concepts and Astra skill ids. It does not accept `understands` and it does not write `cur_mastery`. Project lessons are `GET /api/projects/{id}/learning/{concept_id}` once that module is mounted. |
+| `POST /api/worker/tick` | 1 | Dashboard job queue, including expired-lease recovery. |
+
+`venturelab demo`, `venturelab graph-demo` and `venturelab history` use Astra's CLI database, `data/venturelab.sqlite` by default. `venturelab serve` uses `data/venturelab-app.sqlite` unless `VENTURELAB_APP_DB` is set. The schemas can share one file: the dashboard usage table is `app_provider_requests`, and Astra's ledger keeps `provider_requests`.

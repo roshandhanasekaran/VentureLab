@@ -4,8 +4,22 @@ version = "0.2.0"
 description = "VentureLab local commercialisation research core"
 requires-python = ">=3.11"
 dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "itsdangerous>=2.2.0",
+    "openpyxl>=3.1.5",
+    "pandas>=3.1.1",
     "pydantic>=2.10,<3",
+    "pydantic-settings>=2.16.3",
+    "pypdf>=7.2.0",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.34",
+    "python-pptx>=1.0.2",
     "pyyaml>=6,<7",
+    "sqlalchemy>=2.1.9",
+    "uvicorn[standard]>=0.55.0",
+    "xlsxwriter>=3.3.4",
 ]
 
 [dependency-groups]
@@ -14,7 +28,9 @@ dev = [
     "httpx>=0.27,<1",
     "langgraph>=1,<2",
     "langgraph-checkpoint-sqlite>=3,<5",
+    "pip-audit>=2.10.1",
     "pytest>=8,<10",
+    "pytest-cov>=7.1.0",
     "ruff>=0.9,<1",
     "uvicorn>=0.30,<1",
 ]
@@ -28,6 +44,10 @@ dashboard = [
     "uvicorn>=0.30,<1",
 ]
 graph = [
+    "langgraph>=1,<2",
+    "langgraph-checkpoint-sqlite>=3,<5",
+]
+api = [
     "langgraph>=1,<2",
     "langgraph-checkpoint-sqlite>=3,<5",
 ]

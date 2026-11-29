@@ -1,0 +1,64 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install Python from the lockfile
+        run: uv sync --locked
+      - name: Ruff
+        run: uv run ruff check src tests
+      - name: Ruff format
+        run: uv run ruff format --check src tests
+      - name: Dependency audit
+        run: uv run pip-audit
+      - name: Install the frontend from the lockfile
+        run: pnpm install --frozen-lockfile
+      - name: OpenAPI and schema drift
+        run: |
+          uv run venturelab export-openapi apps/web/openapi.json
+          pnpm --dir apps/web exec openapi-typescript openapi.json -o src/api/schema.ts
+          git diff --exit-code -- apps/web/openapi.json apps/web/src/api/schema.ts
+      - name: Frontend unit tests
+        run: pnpm --dir apps/web test
+      - name: Frontend lint
+        run: pnpm --dir apps/web lint
+      - name: Frontend build
+        env:
+          VITE_SECRET_CANARY: vl-canary-vite-value
+          XAI_API_KEY: vl-canary-xai-secret-value
+          GROK_ROUTINE_WEBHOOK_SECRET: vl-canary-webhook-secret
+          CROSSREF_MAILTO: vl-canary-mailto@example.com
+        run: pnpm --dir apps/web build
+      - name: Backend tests
+        env:
+          VENTURELAB_REQUIRE_DIST: "1"
+        run: uv run pytest --cov=src/venturelab --cov-report=term-missing
+      - name: Graph extra still installs
+        run: |
+          uv sync --locked --extra graph
+          uv run pytest tests/api/test_core_bridge.py -q
+      - name: Install Playwright Chromium
+        run: pnpm --dir apps/web exec playwright install --with-deps chromium
+      - name: Browser and accessibility checks
+        run: pnpm --dir apps/web exec playwright test

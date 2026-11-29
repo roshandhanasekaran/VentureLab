@@ -61,4 +61,14 @@ The core accepts typed records and a bounded native JSON result. For full result
 
 Measure lock wait, oldest eligible task age, event lag and output store growth under real workload before changing the design. Multiple hosts need a shared transactional database with fencing, object storage and scoped identities. Migrate and verify one populated project and a replayed run before cutover. The current scheduler's work limit is per run; API concurrency is account-wide. The single-host service will need a separate global worker limit if it admits many simultaneous runs.
 
+## Dashboard and core, interim
+
+Two layers are still in use. Astra has chosen `apps/web` as the product dashboard and said project runs should admit, claim and submit through `Workflow`. The copy below is the interim mirror. It is not a committed result.
+
+The dashboard `POST /api/projects/{id}/runs` path stores projects, files, jobs and its own task rows. It also calls `Workflow.admit` and then copies the dashboard status onto that core run, so `Workflow.snapshot` and `GET /api/runs/{id}` name the same status. The dashboard worker still does not call `claim` or `complete`. The copied status is a mirror, not a proof that the core graph executed the tasks, and not a dispatch receipt.
+
+`POST /api/graph/fixture` is the path that uses the core. It calls `run_graph_fixture`, which admits the commercial profile and drives it to a terminal snapshot. Cost display reads `CostLedger.summary`. Finance display reads `customer_value`, `customer_scenarios` and `vendor_forecast`.
+
+Task ZIP export and assumption lists are still dashboard records. `export_native_task` and `RevisionStore` are not wired to those screens. Astra reserved human export and import for assisted runs, and the fixture path stays local. The record is in `docs/DECISIONS_FOR_CODEX.md`.
+
 The current vendor model supports opening equity, operating cash, receivables, payables, annually prepaid service and cohort renewals. For investment appraisal, define incremental period-end free cash flows, time-zero investment, rate period, currency and terminal assumptions in a distinct model version. Reconcile operating cash, capex, debt and equity before calculating valuation. Give IRR a typed ambiguity state for multiple sign changes. Advance this module when its inputs and independent cases exist.
