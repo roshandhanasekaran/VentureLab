@@ -108,8 +108,10 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         (),
         public=True,
         notes=(
-            "Uses the documented https://gtr.ukri.org/gtr/api/projects route. "
-            "The November 2026 content path /api/content/search/project returned HTTP 404."
+            "Uses GET https://gtr.ukri.org/api/search/project with term, page and fetchSize. "
+            "On 29 November 2026 that route returned the faceted project document. "
+            "/api/content/search/project returned HTTP 404. probe_status stays not_run "
+            "until this installation runs its own probe."
         ),
     ),
     AdapterSpec(
@@ -271,7 +273,9 @@ def build_request(adapter_id: str, query: str, config: ResearchConfig) -> FetchR
             headers.append(("Authorization", f"Bearer {config.openalex_api_key}"))
         return FetchRequest("GET", url, tuple(headers))
     if adapter_id == "ukri":
-        url = "https://gtr.ukri.org/gtr/api/projects?" + urlencode({"q": terms, "p": 1, "s": 10})
+        url = "https://gtr.ukri.org/api/search/project?" + urlencode(
+            {"term": terms, "page": 1, "fetchSize": 5}
+        )
         return FetchRequest("GET", url, _json_headers())
     if adapter_id == "cordis":
         expression = " AND ".join(search_terms(query))

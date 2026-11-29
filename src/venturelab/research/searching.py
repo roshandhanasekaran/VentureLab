@@ -345,7 +345,9 @@ def provider_request(provider_id: str, query: str, config: ResearchConfig) -> Fe
             params["mailto"] = config.crossref_mailto
         return _get("https://api.crossref.org/works?" + urlencode(params))
     if provider_id == "ukri":
-        return _get("https://gtr.ukri.org/gtr/api/projects?" + urlencode({"q": terms, "p": 1, "s": 10}))
+        return _get(
+            "https://gtr.ukri.org/api/search/project?" + urlencode({"term": terms, "page": 1, "fetchSize": 5})
+        )
     if provider_id == "cordis":
         return _get(
             "https://cordis.europa.eu/search/en?"

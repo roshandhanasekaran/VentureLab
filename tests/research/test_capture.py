@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -64,6 +64,35 @@ def test_accessible_source_keeps_bytes_and_opens_from_its_claim(tmp_path):
         store, tmp_path, project_id="project-demo", fetched=_page(HTML), retrieved_at=RETRIEVED
     )
     assert again.source.version == captured.source.version
+
+
+def test_same_bytes_with_a_new_grant_or_publication_date_keep_a_revision(tmp_path):
+    store = ResearchStore(tmp_path / "research.sqlite")
+    page = _page(b"<p>Same retained sentence for the revision check.</p>")
+    first = capture_fetched(store, tmp_path, project_id="project-demo", fetched=page, retrieved_at=RETRIEVED)
+    same = capture_fetched(store, tmp_path, project_id="project-demo", fetched=page, retrieved_at=RETRIEVED)
+    assert same.source.version == first.source.version
+    granted = capture_fetched(
+        store,
+        tmp_path,
+        project_id="project-demo",
+        fetched=page,
+        retrieved_at=RETRIEVED,
+        permitted_processing=("local", "xai_api"),
+    )
+    assert granted.source.version == first.source.version + 1
+    assert granted.source.permitted_processing == ["local", "xai_api"]
+    dated = capture_fetched(
+        store,
+        tmp_path,
+        project_id="project-demo",
+        fetched=page,
+        retrieved_at=RETRIEVED,
+        permitted_processing=("local", "xai_api"),
+        published_on=date(2024, 1, 1),
+    )
+    assert dated.source.version == granted.source.version + 1
+    assert dated.source.published_on == date(2024, 1, 1)
 
 
 def test_changed_bytes_are_a_new_version_and_blocked_pages_have_no_text(tmp_path):

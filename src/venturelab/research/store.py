@@ -7,6 +7,7 @@ caller-supplied path.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
@@ -242,6 +243,24 @@ def read_blob(root: Path, key: str) -> bytes:
     return body
 
 
+def _same_revision(
+    current, source: Source, extractor_version: str | None, redirect_chain: str | None
+) -> bool:
+    """Byte identity is not enough. Grants, publication date and extractor changes revise the capture."""
+    if current["content_hash"] != source.content_hash or current["access_status"] != source.access_status:
+        return False
+    previous = json.loads(current["payload"])
+    published = source.published_on.isoformat() if source.published_on else None
+    return (
+        previous.get("permitted_processing") == list(source.permitted_processing)
+        and previous.get("data_label") == source.data_label
+        and previous.get("title") == source.title
+        and previous.get("published_on") == published
+        and (current["extractor_version"] or None) == (extractor_version or None)
+        and (current["redirect_chain"] or None) == (redirect_chain or None)
+    )
+
+
 class ResearchStore:
     """Research-owned records. Claim support stays unreviewed at ingestion."""
 
@@ -275,15 +294,12 @@ class ResearchStore:
         with self._db:
             self._db.execute("BEGIN IMMEDIATE")
             current = self._db.execute(
-                """SELECT version, content_hash, access_status FROM rs_sources
+                """SELECT version, content_hash, access_status, payload, extractor_version, redirect_chain
+                   FROM rs_sources
                    WHERE project_id=? AND source_id=? ORDER BY version DESC LIMIT 1""",
                 (source.project_id, source.source_id),
             ).fetchone()
-            if (
-                current is not None
-                and current["content_hash"] == source.content_hash
-                and current["access_status"] == source.access_status
-            ):
+            if current is not None and _same_revision(current, source, extractor_version, redirect_chain):
                 return self._load_capture(source.project_id, source.source_id, int(current["version"]))
             version = 1 if current is None else int(current["version"]) + 1
             stored = source.model_copy(update={"version": version})

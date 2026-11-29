@@ -8,6 +8,7 @@ full text as read, and a UKRI fund value is not stored as the total cost.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -53,13 +54,24 @@ def parse_ukri(payload: dict) -> tuple[ConsortiumDraft, ...]:
                     "research_organisation",
                     _country(lead.get("address")),
                     "coordinator",
+                    "leadResearchOrganisation.name",
+                    lead_name,
                 )
             )
         organisations.extend(_ukri_roles(composition))
         funder_name = _text(funder.get("name"))
         if funder_name:
+            amount = _decimal(fund.get("valuePounds"))
             organisations.append(
-                OrganisationDraft(funder_name, _text(funder.get("id")) or None, "funder", None, "funder")
+                OrganisationDraft(
+                    funder_name,
+                    _text(funder.get("id")) or None,
+                    "funder",
+                    None,
+                    "funder",
+                    "fund.valuePounds" if amount is not None else "fund.funder.name",
+                    _amount(amount, "GBP") if amount is not None else funder_name,
+                )
             )
         reference = _text(project.get("grantReference"))
         url = (
@@ -220,21 +232,19 @@ def ingest_public_payload(
 def _store_project(
     store: ResearchStore, data_root: Path, *, project_id: str, draft: ConsortiumDraft, retrieved_at: datetime
 ) -> tuple[Source, str]:
-    text = draft.summary or draft.title
-    locator = "abstract" if draft.summary else "title"
-    return _store_text(
+    """Store the project excerpt. The project start date is not a publication date."""
+    return _store_passages(
         store,
         data_root,
         project_id=project_id,
         provider=draft.provider,
         url=draft.url,
         title=draft.title,
-        text=text,
-        locator=locator,
+        passages=_retained_passages(draft),
         source_type=f"{draft.provider}_project",
-        published_on=draft.start_on,
+        published_on=None,
         retrieved_at=retrieved_at,
-        full_text=bool(draft.summary),
+        full_text_locator="abstract" if draft.summary else None,
     )
 
 
@@ -253,6 +263,103 @@ def _store_metadata(store, data_root, *, project_id: str, record: dict, retrieve
         retrieved_at=retrieved_at,
         full_text=False,
     )
+
+
+def _retained_passages(draft: ConsortiumDraft) -> tuple[tuple[str, str], ...]:
+    """Fields kept from a project record. People, streets and VAT numbers are not included."""
+    primary = "abstract" if draft.summary else "title"
+    rows = [(primary, draft.summary or draft.title)]
+    seen = {primary}
+    for organisation in draft.organisations:
+        if organisation.evidence_field and organisation.evidence_field not in seen:
+            seen.add(organisation.evidence_field)
+            rows.append((organisation.evidence_field, organisation.evidence_text or organisation.name))
+    for field, value in _money_fields(draft):
+        if field not in seen:
+            seen.add(field)
+            rows.append((field, value))
+    return tuple(rows)
+
+
+def _money_fields(draft: ConsortiumDraft) -> tuple[tuple[str, str], ...]:
+    if draft.provider == "cordis":
+        rows = []
+        if draft.grant_contribution is not None:
+            rows.append(("ecMaxContribution", _amount(draft.grant_contribution, draft.grant_currency)))
+        if draft.total_cost is not None:
+            rows.append(("totalCost", _amount(draft.total_cost, draft.total_currency)))
+        return tuple(rows)
+    if draft.provider == "ukri" and draft.total_cost is not None:
+        return (
+            ("participantValues.participant.projectCost", _amount(draft.total_cost, draft.total_currency)),
+        )
+    return ()
+
+
+def _amount(value: Decimal | None, currency: str | None) -> str:
+    if value is None:
+        return ""
+    text = format(value, "f")
+    return f"{text} {currency}".strip() if currency else text
+
+
+def _store_passages(
+    store,
+    data_root,
+    *,
+    project_id: str,
+    provider: str,
+    url: str,
+    title: str,
+    passages: tuple[tuple[str, str], ...],
+    source_type: str,
+    published_on: date | None,
+    retrieved_at: datetime,
+    full_text_locator: str | None,
+) -> tuple[Source, str]:
+    body = json.dumps(
+        [{"locator": locator, "text": text} for locator, text in passages], sort_keys=True
+    ).encode()
+    digest = sha256_hex(body)
+    canonical = canonical_url(url)
+    source_id = safe_id("src-", f"{provider}:{canonical}")
+    source = Source(
+        schema_version=1,
+        project_id=project_id,
+        source_id=source_id,
+        version=1,
+        url=url,
+        original_file_id=safe_id("blob-", digest),
+        publisher=provider,
+        title=title,
+        published_on=published_on,
+        retrieved_at=retrieved_at,
+        content_hash=digest,
+        source_type=source_type,
+        access_status="partial",
+        permitted_processing=["local"],
+        independent_origin_id=safe_id("origin-", canonical),
+    )
+    chunks = tuple(
+        SourceChunk(
+            schema_version=1,
+            project_id=project_id,
+            chunk_id=safe_id("chk-", f"{source_id}:1:{locator}"),
+            source=SourceRef(source_id=source_id, version=1, locator=locator),
+            text=text,
+            extraction_quality="complete" if locator == full_text_locator else "partial",
+        )
+        for locator, text in passages
+    )
+    stored, _chunks = store.save_capture(
+        source,
+        chunks,
+        canonical_url=canonical,
+        access_reason="Normalised field capture; the original page was not opened",
+        media_type="application/json",
+        storage_key=write_blob(data_root, body),
+    )
+    return stored, passages[0][0]
 
 
 def _store_text(
@@ -350,6 +457,8 @@ def _parse_ukri_projects(projects: list) -> tuple[ConsortiumDraft, ...]:
                         "organisation",
                         None,
                         "coordinator" if role_code == "LEAD_PARTICIPANT" else "member",
+                        "participantValues.participant.role",
+                        f"{role_code}: {name}" if role_code else name,
                     )
                 )
             offer = _decimal(participant.get("grantOffer"))
@@ -362,7 +471,17 @@ def _parse_ukri_projects(projects: list) -> tuple[ConsortiumDraft, ...]:
                 saw_total = True
         funder = _text(item.get("leadFunder"))
         if funder:
-            organisations.append(OrganisationDraft(funder, None, "funder", None, "funder"))
+            organisations.append(
+                OrganisationDraft(
+                    funder,
+                    None,
+                    "funder",
+                    None,
+                    "funder",
+                    "participantValues.participant.grantOffer" if saw_grant else "leadFunder",
+                    _amount(grant, "GBP") if saw_grant else funder,
+                )
+            )
         drafts.append(
             ConsortiumDraft(
                 "ukri",
@@ -403,6 +522,8 @@ def _ukri_roles(composition: dict) -> list[OrganisationDraft]:
                 "organisation",
                 _country(organisation.get("address")),
                 kind,
+                "organisationRoles.role",
+                f"{code}: {name}" if code else name,
             )
         )
     return drafts
@@ -422,7 +543,13 @@ def _cordis_organisations(project: dict) -> list[OrganisationDraft]:
         organisation_type = "third_party" if role_name == "thirdParty" else "organisation"
         drafts.append(
             OrganisationDraft(
-                name, _text(item.get("id")) or None, organisation_type, _country(item.get("address")), role
+                name,
+                _text(item.get("id")) or None,
+                organisation_type,
+                _country(item.get("address")),
+                role,
+                "relations.associations.attributes.type",
+                f"{role_name}: {name}" if role_name else name,
             )
         )
     return drafts

@@ -90,7 +90,15 @@ def test_ukri_keeps_the_grant_separate_and_drops_people_and_streets(tmp_path):
     assert row["total_cost"] is None
     source = store.load_source("project-demo", json.loads(row["payload"])["source_id"], 1)
     assert source.source.access_status == "partial"
+    assert source.source.published_on is None
+    assert json.loads(row["payload"])["start_on"] == "2024-01-01"
     assert "original page was not opened" in source.access_reason
+    funding = next(item for item in stored[0].relationships if item.relationship_type == "funding")
+    assert funding.sources[0].locator == "fund.valuePounds"
+    coordination = next(item for item in stored[0].relationships if item.relationship_type == "coordination")
+    assert coordination.sources[0].locator == "leadResearchOrganisation.name"
+    chunks = store.chunks_for("project-demo", source.source.source_id, source.source.version)
+    assert any(item.source.locator == "fund.valuePounds" and "250000" in item.text for item in chunks)
 
 
 def test_cordis_distinguishes_grant_total_and_membership(tmp_path):
@@ -121,6 +129,19 @@ def test_cordis_distinguishes_grant_total_and_membership(tmp_path):
     )[0]
     assert {item.relationship_type for item in stored.relationships} == {"coordination", "membership"}
     assert all("not buying intent" in item.confidence_rationale for item in stored.relationships)
+    assert {item.sources[0].locator for item in stored.relationships} == {
+        "relations.associations.attributes.type"
+    }
+    cordis_source = store.load_source("project-demo", stored.relationships[0].sources[0].source_id, 1)
+    assert cordis_source.source.published_on is None
+    cordis_chunks = store.chunks_for("project-demo", cordis_source.source.source_id, 1)
+    assert any(
+        item.source.locator == "ecMaxContribution" and item.text.startswith("800000")
+        for item in cordis_chunks
+    )
+    assert any(
+        item.source.locator == "totalCost" and item.text.startswith("1000000") for item in cordis_chunks
+    )
 
 
 def test_bibliographic_records_are_metadata_and_requests_stay_gated():
@@ -131,8 +152,10 @@ def test_bibliographic_records_are_metadata_and_requests_stay_gated():
     assert openalex["text"] == "The study reports a laboratory measurement."
     assert openalex["published_on"] == date(2024, 5, 4)
     ukri = build_request("ukri", "thermostat", ResearchConfig(live=True))
-    assert ukri.url.startswith("https://gtr.ukri.org/gtr/api/projects?")
+    assert ukri.url.startswith("https://gtr.ukri.org/api/search/project?")
+    assert "term=thermostat" in ukri.url and "fetchSize=5" in ukri.url
     assert "/api/content/" not in ukri.url
+    assert "/gtr/api/projects" not in ukri.url
     cordis = build_request("cordis", "heating", ResearchConfig(live=True))
     assert cordis.url.startswith("https://cordis.europa.eu/search/en?")
     assert "contenttype" in cordis.url

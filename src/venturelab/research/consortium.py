@@ -24,6 +24,8 @@ class OrganisationDraft:
     organisation_type: str
     location: str | None
     role: str
+    evidence_field: str = ""
+    evidence_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -75,11 +77,11 @@ def materialise(
     locator: str,
 ) -> StoredConsortium:
     """Write organisations and cited edges. Buying intent is never inferred."""
-    reference = SourceRef(source_id=source.source_id, version=source.version, locator=locator)
     record_id = safe_id("con-", f"{draft.provider}:{draft.external_id}")
     organisations: list[Organisation] = []
     seen: set[str] = set()
     role_by_id: dict[str, str] = {}
+    evidence_by_id: dict[str, str] = {}
     for item in draft.organisations:
         identifier = item.public_identifier or item.name.casefold()
         organisation_id = safe_id("org-", f"{draft.provider}:{identifier}")
@@ -87,6 +89,7 @@ def materialise(
             continue
         seen.add(organisation_id)
         role_by_id[organisation_id] = item.role
+        evidence_by_id[organisation_id] = item.evidence_field
         organisation = Organisation(
             schema_version=1,
             project_id=project_id,
@@ -96,7 +99,13 @@ def materialise(
             public_identifier=item.public_identifier,
             organisation_type=item.organisation_type,
             location=item.location,
-            sources=[reference],
+            sources=[
+                SourceRef(
+                    source_id=source.source_id,
+                    version=source.version,
+                    locator=item.evidence_field or locator,
+                )
+            ],
         )
         store.save_organisation(organisation)
         organisations.append(organisation)
@@ -118,6 +127,7 @@ def materialise(
             rationale = (
                 "The source names this organisation as a participant. Membership is not buying intent."
             )
+        edge_locator = evidence_by_id.get(organisation_id) or locator
         relationship = Relationship(
             schema_version=1,
             project_id=project_id,
@@ -128,8 +138,8 @@ def materialise(
             relationship_type=relationship_type,
             start_on=draft.start_on,
             end_on=draft.end_on,
-            sources=[reference],
-            confidence_rationale=rationale,
+            sources=[SourceRef(source_id=source.source_id, version=source.version, locator=edge_locator)],
+            confidence_rationale=f"{rationale} The supporting field is {edge_locator}.",
         )
         store.save_relationship(relationship)
         relationships.append(relationship)
