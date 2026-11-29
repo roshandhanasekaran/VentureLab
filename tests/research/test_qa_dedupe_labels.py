@@ -38,7 +38,16 @@ def test_fingerprint_text_normalises_unicode():
 def test_record_posts_does_not_store_the_same_canonical_twice(tmp_path: Path):
     store = ResearchStore(tmp_path / "r.sqlite")
     posts = (
-        ParsedPost("web", "p1", "https://news.example.com/release", None, None, date(2026, 1, 15), EXCERPT, "promotional"),
+        ParsedPost(
+            "web",
+            "p1",
+            "https://news.example.com/release",
+            None,
+            None,
+            date(2026, 1, 15),
+            EXCERPT,
+            "promotional",
+        ),
         ParsedPost(
             "web",
             "p2",

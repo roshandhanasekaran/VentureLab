@@ -274,7 +274,11 @@ def _literal(stream: bytes, index: int) -> tuple[str, int]:
                 break
             escaped = stream[index]
             index += 1
-            chars.append({"n": "\n", "r": "\r", "t": "\t", "(": "(", ")": ")", "\\": "\\"}.get(chr(escaped), chr(escaped)))
+            chars.append(
+                {"n": "\n", "r": "\r", "t": "\t", "(": "(", ")": ")", "\\": "\\"}.get(
+                    chr(escaped), chr(escaped)
+                )
+            )
             continue
         if current == ord(")"):
             break

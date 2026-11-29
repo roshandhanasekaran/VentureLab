@@ -274,7 +274,9 @@ def _extract_pdf(body: bytes) -> Extraction:
     if not extraction.passages:
         return Extraction(None, (), (), document.quality, document.note)
     passages = tuple(
-        ExtractedPassage(item.locator, item.text, "partial" if document.engine == "fallback" else item.quality)
+        ExtractedPassage(
+            item.locator, item.text, "partial" if document.engine == "fallback" else item.quality
+        )
         for item in extraction.passages
     )
     quality = "partial" if document.engine == "fallback" or document.truncated else extraction.quality

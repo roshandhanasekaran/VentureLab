@@ -40,4 +40,6 @@ def test_flate_decompress_is_called_with_a_size_cap(monkeypatch):
         cap = kwargs.get("max_length")
         if cap is None and len(args) >= 2:
             cap = args[1]
-        assert cap is not None and 0 < cap <= 2_000_000, f"uncapped zlib.decompress args={args} kwargs={kwargs}"
+        assert cap is not None and 0 < cap <= 2_000_000, (
+            f"uncapped zlib.decompress args={args} kwargs={kwargs}"
+        )
