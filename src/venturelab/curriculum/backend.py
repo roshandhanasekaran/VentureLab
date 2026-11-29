@@ -10,7 +10,7 @@ from venturelab.documents import DocumentStore, evaluate_fictional_retrieval
 
 from .experiments import experiment_summary, open_experiment, record_outcome
 from .funding import run_funding_scenario
-from .learning import attach_artifact, lesson, record_assessment, record_explanation
+from .learning import AssessmentConfig, attach_artifact, lesson, record_assessment, record_explanation
 from .store import ConstraintConflict, CurriculumStore, SuppliedRequirement, VersionConflict
 
 
@@ -97,19 +97,29 @@ def submit_artifact(
         raise ApiError("invalid_artifact", str(exc), resource=concept_id) from exc
 
 
-def submit_assessment(store: CurriculumStore, project_id: str, concept_id: str, body: dict) -> dict:
+def submit_assessment(
+    store: CurriculumStore,
+    project_id: str,
+    concept_id: str,
+    body: dict,
+    *,
+    config: AssessmentConfig | None = None,
+) -> dict:
+    """Ignore any actor in the body. The assessor is the server-side config."""
     try:
         return record_assessment(
             store,
             project_id,
             concept_id,
-            actor=body["actor"],
             mastered=body["mastered"],
             rationale=body["rationale"],
+            config=config,
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ApiError(
-            "invalid_assessment", "assessment needs actor, mastered, and rationale", resource=concept_id
+            "invalid_assessment",
+            str(exc),
+            resource=concept_id,
         ) from exc
 
 

@@ -2,8 +2,17 @@
 
 from decimal import Decimal
 
+import pytest
+
 from venturelab.curriculum import CurriculumStore
-from venturelab.curriculum.learning import attach_artifact, lesson, record_assessment, record_explanation
+from venturelab.curriculum.backend import ApiError, submit_assessment
+from venturelab.curriculum.learning import (
+    AssessmentConfig,
+    attach_artifact,
+    lesson,
+    record_assessment,
+    record_explanation,
+)
 from venturelab.skill_tools import execute_skill
 
 PARTS = ["method", "evidence", "calculation", "main_uncertainty", "defend_prompt"]
@@ -63,23 +72,77 @@ def test_report_and_explanation_do_not_master_a_topic(tmp_path):
         store,
         "project-a",
         "opportunity-evaluation",
-        actor="roshan",
         mastered=True,
         rationale="The explanation names the missing customer count and how it changes the segment.",
+        config=AssessmentConfig("roshan"),
     )
     assert mastered["mastery_status"] == "mastered"
+    assert mastered["assessor"] == "roshan"
     untouched = attach_artifact(store, "project-a", "opportunity-evaluation", "artifact-report-3", "report")
     assert untouched["mastery_status"] == "mastered"
     cleared = record_assessment(
         store,
         "project-a",
         "opportunity-evaluation",
-        actor="roshan",
         mastered=False,
         rationale="The explanation does not yet say which assumption reverses the decision.",
+        config=AssessmentConfig("roshan"),
     )
     assert cleared["mastery_status"] == "explanation_recorded"
     team = lesson(store, "project-a", "team-dynamics")
     assert team["team"]["supplied"] is False
     assert team["team"]["responsibilities"] == []
     assert team["team"]["decision_log"] == []
+
+
+def test_mastery_needs_an_attempt_and_refuses_automated_actors(tmp_path):
+    store = _store(tmp_path)
+    with pytest.raises(ValueError, match="learner attempt"):
+        record_assessment(
+            store,
+            "project-a",
+            "entrepreneurship",
+            mastered=True,
+            rationale="No learner explanation has been stored.",
+            config=AssessmentConfig("local-assessor"),
+        )
+    record_explanation(
+        store,
+        "project-a",
+        "entrepreneurship",
+        "The public theme does not state a word limit, so I cannot treat the report as complete.",
+    )
+    for actor in ("automated-report-pipeline", "report-writer", "Weekly-Report"):
+        with pytest.raises(ValueError, match="automated or report"):
+            record_assessment(
+                store,
+                "project-a",
+                "entrepreneurship",
+                mastered=True,
+                rationale="The learner named the missing limit and what would change the decision.",
+                config=AssessmentConfig(actor),
+            )
+    refused = submit_assessment(
+        store,
+        "project-a",
+        "entrepreneurship",
+        {
+            "actor": "automated-report-pipeline",
+            "mastered": True,
+            "rationale": "The learner named the missing limit and what would change the decision.",
+        },
+        config=AssessmentConfig("roshan"),
+    )
+    assert refused["mastery_status"] == "mastered"
+    assert refused["assessor"] == "roshan"
+    with pytest.raises(ApiError, match="learner attempt"):
+        submit_assessment(
+            store,
+            "project-a",
+            "team-dynamics",
+            {
+                "actor": "automated-report-pipeline",
+                "mastered": True,
+                "rationale": "Pipeline marked this mastered.",
+            },
+        )

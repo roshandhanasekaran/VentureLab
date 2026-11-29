@@ -6,7 +6,9 @@ explicit decision.
 """
 
 import hashlib
+import re
 import sqlite3
+from dataclasses import dataclass
 from datetime import UTC
 from decimal import Decimal
 
@@ -44,6 +46,17 @@ _TABLES = (
 )
 _KINDS = {"report", "deck", "video", "workbook", "script", "other"}
 _PARTS = ("method", "evidence", "calculation", "main_uncertainty", "defend_prompt")
+_BLOCKED_ASSESSOR = re.compile(r"automated|report", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class AssessmentConfig:
+    """Who may record mastery. Roshan chooses the id; a request cannot supply it.
+
+    Automated and report actors are refused even if placed in this config.
+    """
+
+    assessor_id: str = "local-assessor"
 
 
 def lesson(store: CurriculumStore, project_id: str, concept_id: str) -> dict:
@@ -53,7 +66,7 @@ def lesson(store: CurriculumStore, project_id: str, concept_id: str) -> dict:
     pin = SkillRegistry.load().pin(concept["workflow_id"])
     with store._transaction(write=True) as db:
         _ensure(db)
-        status = _status(db, project_id, concept_id)
+        status, assessor = _status(db, project_id, concept_id)
         explanations = _explanations(db, project_id, concept_id)
         artifacts = _artifacts(db, project_id, concept_id)
     calculation = _calculation(concept)
@@ -92,6 +105,7 @@ def lesson(store: CurriculumStore, project_id: str, concept_id: str) -> dict:
         "explanations": explanations,
         "artifacts": artifacts,
         "mastery_status": status,
+        "assessor": assessor,
         "mastered_by_artifact": False,
     }
 
@@ -102,7 +116,7 @@ def record_explanation(store: CurriculumStore, project_id: str, concept_id: str,
     text = _text(body, "explanation")
     with store._transaction(write=True) as db:
         _ensure(db)
-        current = _status(db, project_id, concept_id)
+        current, _assessor = _status(db, project_id, concept_id)
         digest = hashlib.sha256(text.encode()).hexdigest()[:16]
         explanation_id = f"exp-{digest}"
         db.execute(
@@ -129,13 +143,13 @@ def attach_artifact(
         raise ValueError("artifact_id is required")
     with store._transaction(write=True) as db:
         _ensure(db)
-        before = _status(db, project_id, concept_id)
+        before, _assessor = _status(db, project_id, concept_id)
         db.execute(
             """INSERT OR IGNORE INTO cur_artifacts(project_id, concept_id, artifact_id, kind, recorded_at)
                VALUES (?,?,?,?,?)""",
             (project_id, concept_id, artifact_id.strip(), kind, _now(store)),
         )
-        after = _status(db, project_id, concept_id)
+        after, _assessor_after = _status(db, project_id, concept_id)
         if before != after:
             raise RuntimeError("attaching an artifact changed mastery")
     view = lesson(store, project_id, concept_id)
@@ -149,27 +163,40 @@ def record_assessment(
     project_id: str,
     concept_id: str,
     *,
-    actor: str,
     mastered: bool,
     rationale: str,
+    config: AssessmentConfig | None = None,
 ) -> dict:
-    """Record an assessor's decision. This is the only mastery transition."""
+    """Record mastery from the server-side assessor config, never from a request actor."""
     _known(store, project_id, concept_id)
     if type(mastered) is not bool:
         raise ValueError("mastered must be a boolean")
-    if not isinstance(actor, str) or not actor.strip():
-        raise ValueError("actor is required")
+    policy = config or AssessmentConfig()
+    actor = _allowed_assessor(policy)
     reason = _text(rationale, "rationale")
     with store._transaction(write=True) as db:
         _ensure(db)
+        if mastered and not _explanations(db, project_id, concept_id):
+            raise ValueError("mastery requires a recorded learner attempt")
         if mastered:
             status = "mastered"
         elif _explanations(db, project_id, concept_id):
             status = "explanation_recorded"
         else:
             status = "not_started"
-        _write_status(db, project_id, concept_id, status, actor.strip(), reason, _now(store))
+        _write_status(db, project_id, concept_id, status, actor, reason, _now(store))
     return lesson(store, project_id, concept_id)
+
+
+def _allowed_assessor(config: AssessmentConfig) -> str:
+    if not isinstance(config, AssessmentConfig):
+        raise ValueError("assessment config must come from the server")
+    actor = config.assessor_id.strip()
+    if not actor:
+        raise ValueError("assessor_id is required")
+    if _BLOCKED_ASSESSOR.search(actor):
+        raise ValueError("automated or report actors cannot record mastery")
+    return actor
 
 
 def _calculation(concept: dict) -> dict:
@@ -225,12 +252,14 @@ def _ensure(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
-def _status(db, project_id, concept_id) -> str:
+def _status(db, project_id, concept_id) -> tuple[str, str | None]:
     row = db.execute(
-        "SELECT status FROM cur_mastery WHERE project_id=? AND concept_id=?",
+        "SELECT status, actor FROM cur_mastery WHERE project_id=? AND concept_id=?",
         (project_id, concept_id),
     ).fetchone()
-    return "not_started" if row is None else row["status"]
+    if row is None:
+        return "not_started", None
+    return row["status"], row["actor"]
 
 
 def _write_status(db, project_id, concept_id, status, actor, rationale, updated_at) -> None:

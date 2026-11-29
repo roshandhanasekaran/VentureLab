@@ -43,7 +43,7 @@ The filename is metadata. The store hashes the bytes and keeps earlier versions.
 
 `POST /api/projects/{project_id}/learning/{concept_id}/artifacts` records a report, deck, video, workbook, or script. `mastery_status` does not change. `mastered_by_artifact` is false.
 
-`POST /api/projects/{project_id}/learning/{concept_id}/assessment` is the only mastery write. The body is `actor`, `mastered`, and `rationale`.
+`POST /api/projects/{project_id}/learning/{concept_id}/assessment` is the only mastery write. The body is `mastered` and `rationale`. An `actor` field in the body is ignored. The assessor id comes from server-side `AssessmentConfig`. Who may assess is Roshan's decision and stays configurable. Ids containing "automated" or "report" are refused. Mastery also requires a recorded learner explanation; a report pipeline cannot set it.
 
 `POST /api/projects/{project_id}/experiments` opens an experiment. `fictional` is required. `POST /api/projects/{project_id}/experiments/{experiment_id}/outcomes` records `evidence_kind` of `interview`, `social`, `simulated`, or `paid_pilot`. An interview or paid pilot needs `reference_id`. Social and simulated outcomes are not primary. `refutes: true` is not counted as support. `GET /api/projects/{project_id}/experiments` returns the counts.
 
