@@ -12,8 +12,8 @@ export function london(value: string | null | undefined): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
     timeZone: "Europe/London",
-    timeZoneName: "short",
   }).format(date);
 }
 
