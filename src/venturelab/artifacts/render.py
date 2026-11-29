@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-from venturelab.finance.presentation import DEMO_LABEL
+from venturelab.finance.presentation import DEMO_LABEL, vendor_forecast_for
 
 
 def format_gbp(value: Decimal | str) -> str:
@@ -165,46 +165,45 @@ def write_workbook(path: Path, customer: dict, vendor: dict, fictional: bool) ->
         if fictional:
             sheet.write(1, 0, f"{DEMO_LABEL} fictional scenario")
 
-    sites = Decimal(int(vendor["new_sites_per_month"]))
-    prepaid = Decimal(str(vendor["prepaid_subscription_gbp"]))
-    monthly_earn = Decimal(str(vendor["monthly_earn_gbp"]))
-    fee = Decimal(str(vendor["installation_fee_gbp"]))
-    install_cost = Decimal(str(vendor["installation_direct_cost_gbp"]))
-    unit_cost = Decimal(str(vendor["recurring_direct_cost_gbp"]))
-    cac = Decimal(str(vendor["cac_per_new_site_gbp"]))
-    opex = Decimal(str(vendor["fixed_opex_per_month_gbp"]))
-    balance = Decimal(str(vendor["opening_cash_gbp"]))
-    deferred = Decimal(0)
-    active = Decimal(0)
-    for index in range(12):
+    forecast = vendor_forecast_for(vendor)
+    periods = forecast.months
+    new_sites = int(vendor["new_sites_per_month"])
+    last_excel = 4 + len(periods)
+    year_last = 4 + min(12, len(periods))
+    for index, period in enumerate(periods):
         row = 4 + index
         excel = row + 1
         previous = excel - 1
-        active += sites
-        receipts = sites * prepaid
-        earned = active * monthly_earn
-        installation_revenue = sites * fee
-        deferred = deferred + receipts - earned
-        recurring_cost = active * unit_cost
-        installation_paid = sites * install_cost
-        acquisition = sites * cac
-        inflow = receipts + installation_revenue
-        outflow = recurring_cost + installation_paid + acquisition + opex
-        closing_cash = balance + inflow - outflow
+        starts = period.flows.starts
+        expired = period.flows.expired_sites
+        active = period.closing.active_sites
+        renewals = period.flows.renewed_sites
+        receipts = period.flows.subscription_receipts
+        earned = period.flows.subscription_revenue
+        installation_revenue = period.flows.installation_revenue
+        deferred = period.closing.deferred_revenue
+        recurring_cost = period.flows.recurring_direct_cost
+        installation_paid = period.flows.installation_direct_cost
+        acquisition = period.flows.acquisition_expense
+        opex = period.flows.fixed_opex
+        inflow = period.flows.cash_receipts
+        outflow = period.flows.direct_cost_payments + acquisition + opex
+        closing_cash = period.closing.cash
+        starts_formula = "=Inputs!$B$11" if starts == new_sites else f"={starts}"
         if index == 0:
-            formula(sales, row, 0, "=1", index + 1)
-            formula(sales, row, 3, f"=B{excel}", active)
-            formula(cash, row, 1, "=Inputs!$B$19", balance, money)
+            formula(sales, row, 0, "=1", period.first_month)
+            formula(sales, row, 3, f"=B{excel}-C{excel}", active)
+            formula(cash, row, 1, "=Inputs!$B$19", period.opening.cash, money)
             formula(revenue, row, 4, f"=B{excel}-C{excel}", deferred, money)
         else:
-            formula(sales, row, 0, f"=A{previous}+1", index + 1)
+            formula(sales, row, 0, f"=A{previous}+1", period.first_month)
             formula(sales, row, 3, f"=D{previous}+B{excel}-C{excel}", active)
-            formula(cash, row, 1, f"=E{previous}", balance, money)
+            formula(cash, row, 1, f"=E{previous}", period.opening.cash, money)
             formula(revenue, row, 4, f"=E{previous}+B{excel}-C{excel}", deferred, money)
-        formula(sales, row, 1, "=Inputs!$B$11", sites)
-        formula(sales, row, 2, "=0", 0)
-        formula(sales, row, 4, f"=D{excel}", active)
-        formula(revenue, row, 1, f"=Sales!B{excel}*Inputs!$B$12", receipts, money)
+        formula(sales, row, 1, starts_formula, starts)
+        formula(sales, row, 2, f"={expired}", expired)
+        formula(sales, row, 4, f"=D{excel}", period.flows.service_site_months)
+        formula(revenue, row, 1, f"=(Sales!B{excel}+{renewals})*Inputs!$B$12", receipts, money)
         formula(revenue, row, 2, f"=Sales!E{excel}*Inputs!$B$13", earned, money)
         formula(revenue, row, 3, f"=Sales!B{excel}*Inputs!$B$14", installation_revenue, money)
         formula(cost_sheet, row, 1, f"=Sales!E{excel}*Inputs!$B$16", recurring_cost, money)
@@ -214,7 +213,6 @@ def write_workbook(path: Path, customer: dict, vendor: dict, fictional: bool) ->
         formula(cash, row, 2, f"=Revenue!B{excel}+Revenue!D{excel}", inflow, money)
         formula(cash, row, 3, f"=Costs!B{excel}+Costs!C{excel}+Costs!D{excel}+Costs!E{excel}", outflow, money)
         formula(cash, row, 4, f"=B{excel}+C{excel}-D{excel}", closing_cash, money)
-        balance = closing_cash
 
     scenario_rates = (Decimal("0.10"), Decimal("0.20"), Decimal("0.25"))
     for offset, rate in enumerate(scenario_rates):
@@ -234,9 +232,10 @@ def write_workbook(path: Path, customer: dict, vendor: dict, fictional: bool) ->
 
     formula(dashboard, 1, 1, "='Customer Value'!B3", gross, money)
     dashboard.write(1, 0, "Gross annual saving")
-    formula(dashboard, 2, 1, "=SUM(Revenue!C5:C16)", sum_placeholder(vendor), money)
+    earned_year = sum((item.flows.subscription_revenue for item in periods[:12]), Decimal(0))
+    formula(dashboard, 2, 1, f"=SUM(Revenue!C5:C{year_last})", earned_year, money)
     dashboard.write(2, 0, "Earned subscription, year one")
-    formula(dashboard, 3, 1, "='Cash Flow'!E16", balance, money)
+    formula(dashboard, 3, 1, f"='Cash Flow'!E{last_excel}", periods[-1].closing.cash, money)
     dashboard.write(3, 0, "Closing cash")
 
     check_value = "no_payback" if recurring <= 0 else "check"
@@ -244,12 +243,6 @@ def write_workbook(path: Path, customer: dict, vendor: dict, fictional: bool) ->
     formula(checks, 3, 1, "='Customer Value'!B4", recurring, money)
     book.close()
     return inspect_workbook_formulas(path)
-
-
-def sum_placeholder(vendor: dict) -> Decimal:
-    sites = Decimal(int(vendor["new_sites_per_month"]))
-    earn = Decimal(str(vendor["monthly_earn_gbp"]))
-    return sum((sites * month * earn for month in range(1, 13)), Decimal(0))
 
 
 def inspect_workbook_formulas(path: Path) -> str:

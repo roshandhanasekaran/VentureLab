@@ -96,7 +96,8 @@ def _text(value: Decimal | int) -> str | int:
     return format(value, "f")
 
 
-def _vendor(payload: dict, *, demo_label: str | None = None) -> dict:
+def vendor_forecast_for(payload: dict):
+    """Build Astra's monthly forecast from the dashboard vendor assumption."""
     inputs = VendorInputs(
         annual_subscription=Decimal(str(payload["prepaid_subscription_gbp"])),
         installation_fee=Decimal(str(payload["installation_fee_gbp"])),
@@ -121,7 +122,12 @@ def _vendor(payload: dict, *, demo_label: str | None = None) -> dict:
                 renewals=renewals,
             )
         )
-    forecast = vendor_forecast(inputs, months)
+    return vendor_forecast(inputs, months)
+
+
+def _vendor(payload: dict, *, demo_label: str | None = None) -> dict:
+    horizon = int(payload.get("horizon_months") or 12)
+    forecast = vendor_forecast_for(payload)
     period = forecast.years[0] if horizon >= 12 else forecast.months[-1]
     flows = period.flows
     closing = period.closing

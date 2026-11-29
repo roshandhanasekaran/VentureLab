@@ -49,6 +49,22 @@ def test_workbook_caches_formula_results_and_points_checks_at_customer_value(tmp
     assert cached["Sales"]["B5"].value not in (None, 0)
 
 
+def test_workbook_rows_follow_a_24_month_vendor_forecast(tmp_path: Path) -> None:
+    from venturelab.finance.presentation import vendor_forecast_for
+
+    path = tmp_path / "horizon.xlsx"
+    vendor = {**_vendor(), "horizon_months": 24, "renew_expiring": True}
+    assert write_workbook(path, _customer(), vendor, True) == "passed"
+    forecast = vendor_forecast_for(vendor)
+    assert len(forecast.months) == 24
+    formulas = load_workbook(path, data_only=False)
+    assert formulas["Sales"]["A17"].value == "=A16+1"
+    cached = load_workbook(path, data_only=True)
+    assert cached["Sales"]["A17"].value == 13
+    assert cached["Sales"]["D17"].value == forecast.months[12].closing.active_sites
+    assert cached["Dashboard"]["B4"].value == float(forecast.months[-1].closing.cash)
+
+
 def test_perturbing_an_input_leaves_the_dependent_formula(tmp_path: Path) -> None:
     path = tmp_path / "model.xlsx"
     write_workbook(path, _customer(), _vendor(), True)
