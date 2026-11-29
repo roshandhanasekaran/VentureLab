@@ -725,16 +725,14 @@ class JudgmentService:
     ) -> JudgmentResult:
         provider_id = _provider_id(raw.request_id)
         cost: str | None
-        if raw.input_tokens is None:
+        if raw.input_tokens is None or raw.model != PINNED_MODEL:
             ledger.reconcile(intent_id, actual_ticks=None, provider_request_id=provider_id)
             cost = None
-            tokens = None
         else:
             ticks = raw.input_tokens * TICKS_PER_INPUT_TOKEN
             ledger.reconcile(intent_id, actual_ticks=ticks, provider_request_id=provider_id)
             cost = _dollars(ticks)
-            tokens = raw.input_tokens
-        if not _kinds_match(compiled, raw.answers):
+        if raw.model != PINNED_MODEL or not _kinds_match(compiled, raw.answers):
             return self._finish(
                 compiled=compiled,
                 entity_ref=entity_ref,
@@ -742,11 +740,11 @@ class JudgmentService:
                 run_id=run_id,
                 digest=digest,
                 status="error",
-                reason="incomplete_response",
+                reason="model_mismatch" if raw.model != PINNED_MODEL else "incomplete_response",
                 model=raw.model,
                 request_id=raw.request_id,
                 latency_ms=raw.latency_ms,
-                input_tokens=tokens,
+                input_tokens=raw.input_tokens,
                 cost_usd=cost,
             )
         return self._finish(
@@ -760,7 +758,7 @@ class JudgmentService:
             model=raw.model,
             request_id=raw.request_id,
             latency_ms=raw.latency_ms,
-            input_tokens=tokens,
+            input_tokens=raw.input_tokens,
             cost_usd=cost,
             answers=raw.answers,
         )

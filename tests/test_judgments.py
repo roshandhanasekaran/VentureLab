@@ -304,8 +304,42 @@ def test_real_no_still_screens_a_passage_out(tmp_path: Path) -> None:
     assert decision.action == "screen_out"
 
 
+class MeteredTestTransport(FakeJevTransport):
+    """Supply a provider-style receipt without sending a network request."""
+
+    returned_model = PINNED_MODEL
+
+    def ask(self, **kwargs):
+        from dataclasses import replace
+
+        reply = super().ask(**kwargs)
+        return replace(reply, model=self.returned_model, request_id=f"receipt-{len(self.calls)}")
+
+
+def test_live_model_mismatch_discards_answers_and_records_usage(tmp_path):
+    transport = MeteredTestTransport()
+    transport.returned_model = "unexpected-model"
+    client = service(tmp_path, transport, mode="jev", key="test")
+    result = client.judge(
+        entity_ref="source-1",
+        project_id="p",
+        run_id="r",
+        task_id="t",
+        permissions=PERMISSIONS,
+        compiled=STATIC_SETS["research_triage"],
+        state={"test": "fixture"},
+    )
+    assert (result.status, result.reason, result.answers) == ("error", "model_mismatch", {})
+    assert result.input_tokens == 10 and result.cost_usd is None
+    with sqlite3.connect(tmp_path / "ledger.sqlite") as db:
+        assert db.execute("SELECT state,actual_ticks FROM provider_requests").fetchone() == (
+            "unknown_cost",
+            None,
+        )
+
+
 def test_budget_stops_a_second_call_and_reconciliation_uses_input_tokens(tmp_path: Path) -> None:
-    transport = FakeJevTransport(input_tokens=10)
+    transport = MeteredTestTransport(input_tokens=10)
     client = service(tmp_path, transport, mode="jev", key="ts_testkeyvalue", max_calls_per_task=1)
     common = {
         "entity_ref": "src-1",
@@ -521,7 +555,7 @@ def test_discovery_rejects_a_pitch_and_keeps_a_past_behaviour_question(tmp_path:
 
 
 def test_unsure_repost_counts_as_one_origin_and_unshortlisted_pairs_are_not_sent(tmp_path: Path) -> None:
-    transport = FakeJevTransport({"is_repost": NoulView(0.5)})
+    transport = MeteredTestTransport({"is_repost": NoulView(0.5)})
     client = service(tmp_path, transport, mode="jev", key="ts_testkeyvalue")
     unsure = client.signal_origin(
         entity_ref="pair-1",
@@ -763,6 +797,28 @@ def test_smoke_script_skips_without_a_key() -> None:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.main({}) == 0
+
+
+def test_smoke_requires_opt_in_and_keeps_the_existing_ledger(tmp_path, monkeypatch):
+    path = ROOT / "scripts" / "smoke_jev.py"
+    spec = importlib.util.spec_from_file_location("smoke_jev", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    transport = MeteredTestTransport()
+    monkeypatch.setattr("venturelab.judgments.client.SdkJevTransport", lambda: transport)
+    env = {
+        "TYPESAFE_API_KEY": "test",
+        "VENTURELAB_JUDGMENTS_LEDGER": str(tmp_path / "ledger.sqlite"),
+        "VENTURELAB_JUDGMENTS_LOG": str(tmp_path / "log.sqlite"),
+        "VENTURELAB_JEV_MAX_CALLS_PER_TASK": "1",
+    }
+    assert module.main(env) == 0 and not transport.calls
+    env["VENTURELAB_JUDGMENTS"] = "jev"
+    assert module.main(env) == 0
+    assert module.main(env) == 1
+    assert len(transport.calls) == 1
+    with sqlite3.connect(tmp_path / "ledger.sqlite") as db:
+        assert db.execute("SELECT SUM(actual_ticks) FROM provider_requests").fetchone() == (4200,)
 
 
 def _source(processing: list[str]) -> Source:
