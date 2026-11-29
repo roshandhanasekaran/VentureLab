@@ -28,7 +28,7 @@ import {
   Sun,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 
 const GLOBAL = [
@@ -94,6 +94,7 @@ export function Shell() {
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const projects = useQuery({
     queryKey: ["projects"],
@@ -106,7 +107,8 @@ export function Shell() {
   const list = useMemo(() => projects.data?.projects ?? [], [projects.data]);
   const project = list.find((item) => item.id === activeId);
   const fixture = Boolean(project?.data_class === "fixture" || project?.fictional || capabilities.data?.fixture_mode);
-  const page = location.pathname.split("/").filter(Boolean).slice(projectId ? 2 : 0)[0] || "Overview";
+  const onProjectRoute = location.pathname.startsWith("/p/");
+  const page = location.pathname.split("/").filter(Boolean).slice(onProjectRoute ? 2 : 0)[0] || "Overview";
 
   useEffect(() => {
     if (projectId) {
@@ -202,7 +204,7 @@ export function Shell() {
           </Sheet>
           <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-2 text-sm md:flex">
             <span className="text-muted-foreground">Projects</span>
-            {project && (
+            {onProjectRoute && project ? (
               <>
                 <span aria-hidden className="text-muted-foreground">/</span>
                 <DropdownMenu>
@@ -219,10 +221,15 @@ export function Shell() {
                 <span aria-hidden className="text-muted-foreground">/</span>
                 <span className="capitalize">{page}</span>
               </>
-            )}
+            ) : page !== "projects" ? (
+              <>
+                <span aria-hidden className="text-muted-foreground">/</span>
+                <span className="capitalize">{page.replace("-", " ")}</span>
+              </>
+            ) : null}
           </nav>
           <div className="ml-auto flex basis-full flex-wrap items-center justify-end gap-2 sm:basis-auto">
-            <Button variant="outline" aria-label="Search" onClick={() => setSearchOpen(true)}>
+            <Button ref={searchButton} variant="outline" aria-label="Search" onClick={() => setSearchOpen(true)}>
               <Search className="size-4" />
               <span className="hidden lg:inline">Search</span>
             </Button>
@@ -259,6 +266,7 @@ export function Shell() {
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   setSearchOpen(false);
+                  searchButton.current?.focus();
                 }
                 if (event.key === "Enter" && hits[0]) {
                   navigate(`/p/${hits[0].id}`);
