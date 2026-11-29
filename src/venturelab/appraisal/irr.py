@@ -13,14 +13,14 @@ from typing import Literal
 _CONTEXT = Context(prec=50)
 
 _TOLERANCE = Decimal("1e-12")
-_STEP = Decimal("0.05")
+_STEP = Decimal("0.005")
 _LOW = Decimal("-0.95")
 _HIGH = Decimal("10")
 
 
 @dataclass(frozen=True)
 class IrrResult:
-    status: Literal["unique", "ambiguous", "no_sign_change", "no_root_in_range"]
+    status: Literal["unique", "ambiguous", "no_sign_change", "no_root", "no_root_in_range"]
     rates: tuple[Decimal, ...]
     sign_changes: int
     candidates_may_be_incomplete: bool
@@ -61,13 +61,13 @@ def internal_rate_of_return(
         return IrrResult("no_sign_change", (), 0, False, low, high, assumptions)
     roots = _roots(series, low, high)
     incomplete = changes > 1 and len(roots) < changes
-    if changes > 1:
-        return IrrResult("ambiguous", roots, changes, incomplete, low, high, assumptions)
-    if len(roots) == 1:
-        return IrrResult("unique", roots, changes, False, low, high, assumptions)
-    if not roots:
+    if not roots and changes == 1:
         return IrrResult("no_root_in_range", (), changes, False, low, high, assumptions)
-    return IrrResult("ambiguous", roots, changes, True, low, high, assumptions)
+    if not roots:
+        return IrrResult("no_root", (), changes, False, low, high, assumptions)
+    if len(roots) == 1 and changes == 1:
+        return IrrResult("unique", roots, changes, False, low, high, assumptions)
+    return IrrResult("ambiguous", roots, changes, incomplete, low, high, assumptions)
 
 
 def net_present_value(rate: Decimal, series: tuple[Decimal, ...]) -> Decimal:

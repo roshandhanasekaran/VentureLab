@@ -174,13 +174,11 @@ def test_unique_irr_matches_the_quadratic_formula():
     assert abs(_npv(expected, investment, flows)) < Decimal("1e-18")
 
 
-def test_close_positive_roots_are_flagged_when_the_grid_misses_them():
-    # (1+r-1.11)(1+r-1.13)=0 gives rates 11% and 13%, both between 0.05 grid points.
+def test_close_positive_roots_are_reported_not_dropped():
     result = internal_rate_of_return(Decimal(100), (Decimal("224"), Decimal("-125.43")))
     assert result.status == "ambiguous"
-    assert result.rates == ()
-    assert result.sign_changes == 2
-    assert result.candidates_may_be_incomplete is True
+    assert [round(rate, 4) for rate in result.rates] == [Decimal("0.1100"), Decimal("0.1300")]
+    assert result.candidates_may_be_incomplete is False
 
 
 def test_two_sign_changes_are_ambiguous_even_though_both_roots_are_known():
