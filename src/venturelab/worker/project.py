@@ -140,11 +140,15 @@ def _fixture(session, settings, lease, prepared):
             result["claim_ids"] = [claim_id]
         if lease.stage == "publish":
             current = session.get(AssumptionRow, assumption["id"])
+            canonical = ops.public_assumption(current) if current else None
             if (
-                not current
+                not canonical
                 or current.project_id != lease.project_id
-                or current.customer_json != assumption["customer"]
-                or current.vendor_json != assumption["vendor"]
+                or any(
+                    canonical.get(field) != assumption.get(field)
+                    for field in ("customer", "vendor", "revision_ref")
+                    if field in assumption
+                )
             ):
                 raise ValueError("The pinned financial input has changed.")
             model = present_case(assumption["customer"], assumption["vendor"], plan["labels"])

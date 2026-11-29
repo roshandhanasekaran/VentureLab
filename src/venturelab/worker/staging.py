@@ -26,6 +26,13 @@ def _guard(settings, *, cleanup):
     root.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(root / ".publication-guard.sqlite", timeout=0 if cleanup else 10)) as db:
         try:
+            # WAL does not exclude existing readers during BEGIN EXCLUSIVE.
+            # Refuse an externally changed guard rather than reclaim active work.
+            if db.execute("PRAGMA journal_mode").fetchone()[0] == "wal":
+                if cleanup:
+                    yield False
+                    return
+                raise ValueError("The publication guard requires SQLite rollback-journal mode")
             db.execute("BEGIN EXCLUSIVE" if cleanup else "BEGIN")
             db.execute("SELECT count(*) FROM sqlite_master").fetchone()
         except sqlite3.OperationalError as exc:
@@ -75,7 +82,17 @@ def _finish(factory, settings, pack):
             else:
                 # We created this unique directory for this attempt, including its private marker.
                 # No already-committed artifact anywhere in the catalog refers to its prefix.
-                shutil.rmtree(path)
+                # Retain the ownership marker until the last byte has been removed:
+                # a killed sweeper can safely resume partially finished cleanup.
+                for entry in path.iterdir():
+                    if entry == marker:
+                        continue
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry)
+                    else:
+                        entry.unlink()
+                marker.unlink()
+                path.rmdir()
         elif path.is_dir() and not referenced and not any(path.iterdir()):
             # Death after mkdir but before writing the ownership marker.
             path.rmdir()

@@ -269,3 +269,21 @@ def test_project_finance_renews_the_entire_due_cohort_in_month_25():
         finance = execute_skill("venturelab-finance", data)
         flows = finance["vendor_months"][24]["flows"]
         assert flows["renewed_sites"] == expected_renewed and flows["expired_sites"] == expected_expired
+
+
+def test_borrowed_workflow_expires_and_rejects_a_different_database(tmp_path):
+    first, second = tmp_path / "first.sqlite", tmp_path / "second.sqlite"
+    Workflow(first)
+    Workflow(second)
+    with closing(sqlite3.connect(first)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        with pytest.raises(ValueError, match="different databases"):
+            with Workflow.in_transaction(second, db):
+                pytest.fail("wrong database received a bound workflow")
+        with Workflow.in_transaction(first, db) as scoped:
+            scoped.admit("p", "r", "a" * 64)
+        db.rollback()
+        with pytest.raises(RuntimeError, match="ended"):
+            scoped.snapshot("r")
+    with pytest.raises(KeyError):
+        Workflow(first).snapshot("r")

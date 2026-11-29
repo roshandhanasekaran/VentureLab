@@ -8,6 +8,7 @@ import re
 import threading
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -454,7 +455,6 @@ def create_assumption(session: Session, project_id: str, payload: dict) -> Assum
     db = revisions.connection(session, write=True)
     project = get_project(session, project_id)
     customer, vendor = validated_finance_assumptions(payload["customer"], payload["vendor"])
-    labels = project_labels(project.data_class, project.fictional or customer.fictional)
     previous = session.scalars(
         select(AssumptionRow)
         .where(AssumptionRow.project_id == project.id)
@@ -468,7 +468,10 @@ def create_assumption(session: Session, project_id: str, payload: dict) -> Assum
     evidence = payload.get("evidence")
     if evidence is None:
         evidence = RevisionStore.bound(db).inspect(project.id, prior)["payload"]["evidence"] if prior else []
-    pins = revisions.evidence_dependencies(session, project, evidence)
+    pins, fixture_evidence = revisions.evidence_dependencies(session, project, evidence)
+    labels = project_labels(
+        project.data_class, project.fictional or customer.fictional or vendor.fictional or fixture_evidence
+    )
     family_id = previous.family_id if previous else new_id("fam")
     version = expected + 1
     row = AssumptionRow(
@@ -512,30 +515,39 @@ def _mark_family_stale(session: Session, project_id: str, family_id: str, curren
 
 
 def public_assumption(row: AssumptionRow) -> dict:
-    data = _assumption_projection(row)
     session = object_session(row)
-    if session is not None:
-        db = revisions.connection(session)
-        ref = revisions.assumption_ref(db, row.project_id, row.id)
-        snapshot = RevisionStore.bound(db).inspect(row.project_id, ref)["payload"]
-        data.update(
-            customer=snapshot["customer"],
-            vendor=snapshot["vendor"],
-            evidence=snapshot["evidence"],
-            revision_ref={"record_id": ref.record_id, "version": ref.version},
-        )
+    if session is None:
+        return _assumption_projection(row)
+    ref, snapshot = revisions.assumption_snapshot(session, row.project_id, row.id)
+    data = _assumption_projection(row, customer=snapshot["customer"], vendor=snapshot["vendor"])
+    data.update(
+        evidence=snapshot["evidence"], revision_ref={"record_id": ref.record_id, "version": ref.version}
+    )
     return data
 
 
-def _assumption_projection(row: AssumptionRow) -> dict:
+def assumption_is_fictional(row, *, customer=None, vendor=None):
+    customer = row.customer_json if customer is None else customer
+    vendor = row.vendor_json if vendor is None else vendor
+    return bool(
+        row.fictional
+        or row.data_class == "fixture"
+        or customer.get("fictional") is True
+        or vendor.get("fictional") is True
+    )
+
+
+def _assumption_projection(row: AssumptionRow, *, customer=None, vendor=None) -> dict:
+    customer = row.customer_json if customer is None else customer
+    vendor = row.vendor_json if vendor is None else vendor
     try:
-        validated_finance_assumptions(row.customer_json, row.vendor_json)
+        validated_finance_assumptions(customer, vendor)
     except AppError as exc:
         validation = {"status": "correction_required", "reason": exc.message}
     else:
         validation = {"status": "ready", "reason": None}
     labels = presented_flag(
-        project_labels(row.data_class, row.fictional),
+        project_labels(row.data_class, assumption_is_fictional(row, customer=customer, vendor=vendor)),
         getattr(row, "presented_as_research", False),
     )
     return {
@@ -547,8 +559,8 @@ def _assumption_projection(row: AssumptionRow) -> dict:
         "unit": row.unit,
         "rationale": row.rationale,
         "owner": row.owner,
-        "customer": row.customer_json,
-        "vendor": row.vendor_json,
+        "customer": customer,
+        "vendor": vendor,
         "calculation_validation": validation,
         "created_at": row.created_at,
         **labels,
@@ -783,11 +795,24 @@ def write_model_artifacts(
     return commit_model_artifacts(session, project, assumption, prepared)
 
 
-def public_artifact(row: ArtifactRow) -> dict:
+def financial_record_labels(row: ArtifactRow | RunRow) -> dict:
+    """Surface an original file or run whose financial inputs were classified incorrectly."""
     labels = presented_flag(
-        project_labels(row.data_class, row.fictional),
-        getattr(row, "presented_as_research", False),
+        project_labels(row.data_class, row.fictional), getattr(row, "presented_as_research", False)
     )
+    session = object_session(row)
+    if not labels["fictional"] and session is not None and row.assumption_version_id:
+        assumption = session.get(AssumptionRow, row.assumption_version_id)
+        if assumption is not None and public_assumption(assumption)["fictional"]:
+            return {
+                **presented_flag(project_labels("fixture", True)),
+                "provenance_warning": "This historical output used fictional inputs. Its original contents may omit the fixture label. Recalculate to generate labelled files.",
+            }
+    return {**labels, "provenance_warning": None}
+
+
+def public_artifact(row: ArtifactRow) -> dict:
+    labels = financial_record_labels(row)
     rev = None
     session = object_session(row)
     if session is not None and row.assumption_version_id:
@@ -820,6 +845,17 @@ def public_artifact(row: ArtifactRow) -> dict:
     }
 
 
+def _frozen_finance_inputs(assumption: AssumptionRow):
+    values = public_assumption(assumption)
+    return SimpleNamespace(
+        id=assumption.id,
+        version=assumption.version,
+        fictional=values["fictional"],
+        customer_json=values["customer"],
+        vendor_json=values["vendor"],
+    )
+
+
 def calculate_for_assumption(
     session: Session, settings: Settings, project_id: str, assumption_id: str | None
 ) -> dict:
@@ -829,9 +865,10 @@ def calculate_for_assumption(
     )
     if assumption is None or assumption.project_id != project.id:
         raise NotFound("assumption")
-    labels = project_labels(project.data_class, project.fictional)
-    model = present_case(assumption.customer_json, assumption.vendor_json, labels)
-    prepared = prepare_model_artifacts(settings, project, None, assumption, model)
+    frozen = _frozen_finance_inputs(assumption)
+    labels = project_labels(project.data_class, project.fictional or frozen.fictional)
+    model = present_case(frozen.customer_json, frozen.vendor_json, labels)
+    prepared = prepare_model_artifacts(settings, project, None, frozen, model)
     try:
         run = _open_run(
             session,
@@ -926,10 +963,7 @@ def public_task(row: TaskRow) -> dict:
 def public_run(session: Session, row: RunRow) -> dict:
     if row.runtime == project_runtime.RUNTIME:
         return project_runtime.public_run(session, row)
-    labels = presented_flag(
-        project_labels(row.data_class, row.fictional),
-        getattr(row, "presented_as_research", False),
-    )
+    labels = financial_record_labels(row)
     tasks = session.scalars(select(TaskRow).where(TaskRow.run_id == row.id)).all()
     return {
         "runtime": row.runtime,
@@ -1050,14 +1084,22 @@ def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
             "assumed",
         )
     elif task.skill == "customer-and-venture-finance":
-        assumption = latest_assumption(session, project.id)
+        assumption = _frozen_finance_inputs(latest_assumption(session, project.id))
         model = present_case(
             assumption.customer_json,
             assumption.vendor_json,
-            project_labels(project.data_class, project.fictional),
+            project_labels(project.data_class, project.fictional or assumption.fictional),
         )
         write_model_artifacts(session, settings, project, run, assumption, model)
-        _claim(session, project, run, task, model["customer"]["statement"], "calculated")
+        _claim(
+            session,
+            project,
+            run,
+            task,
+            model["customer"]["statement"],
+            "calculated",
+            fictional=model["fictional"],
+        )
         if model["cash_increased_while_loss"]:
             _finding(
                 session,
@@ -1066,6 +1108,7 @@ def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
                 "major",
                 "Cash increased while the operating result is a loss. Do not call the venture profitable.",
                 "Compare operating_result_gbp with operating_cash_movement_gbp on the stored model.",
+                fictional=model["fictional"],
             )
     elif task.skill == "report-and-presentation":
         add_event(
@@ -1085,8 +1128,8 @@ def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
     refresh_run_status(session, run)
 
 
-def _claim(session, project, run, task, assertion: str, provenance: str) -> str:
-    labels = project_labels(project.data_class, project.fictional)
+def _claim(session, project, run, task, assertion: str, provenance: str, *, fictional=False) -> str:
+    labels = project_labels(project.data_class, project.fictional or run.fictional or fictional)
     row = ClaimRow(
         id=new_id("clm"),
         project_id=project.id,
@@ -1105,8 +1148,10 @@ def _claim(session, project, run, task, assertion: str, provenance: str) -> str:
     return row.id
 
 
-def _finding(session, project, run, severity: str, explanation: str, reproduction: str) -> str:
-    labels = project_labels(project.data_class, project.fictional)
+def _finding(
+    session, project, run, severity: str, explanation: str, reproduction: str, *, fictional=False
+) -> str:
+    labels = project_labels(project.data_class, project.fictional or run.fictional or fictional)
     row = FindingRow(
         id=new_id("fnd"),
         project_id=project.id,
@@ -1482,10 +1527,7 @@ def artifact_bytes(settings: Settings, row: ArtifactRow) -> bytes:
 
 
 def preview_artifact(settings: Settings, row: ArtifactRow) -> dict:
-    labels = presented_flag(
-        project_labels(row.data_class, row.fictional),
-        getattr(row, "presented_as_research", False),
-    )
+    labels = financial_record_labels(row)
     data = io.BytesIO(artifact_bytes(settings, row))
     sheets: list[str] = []
     if row.kind == "report":

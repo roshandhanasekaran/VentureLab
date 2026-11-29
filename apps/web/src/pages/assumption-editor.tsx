@@ -13,6 +13,7 @@ export type Assumption = {
   vendor: Amounts;
   created_at: string;
   demo_label: string | null;
+  revision_ref?: { record_id: string; version: number };
   calculation_validation?: {
     status: "ready" | "correction_required";
     reason: string | null;
@@ -56,6 +57,7 @@ export function AssumptionEditor({
   const client = useQueryClient();
   const save = useMutation({
     mutationFn: (data: FormData) => {
+      const fictional = fixture || data.has("fictional");
       const customer = Object.fromEntries(
         customerFields.map(([key]) => [key, String(data.get(key))]),
       );
@@ -76,18 +78,20 @@ export function AssumptionEditor({
           customer: {
             ...customer,
             currency: "GBP",
-            fictional: fixture || previous?.customer.fictional === true,
+            fictional: fictional || previous?.customer.fictional === true,
           },
           vendor: {
             ...vendor,
             currency: "GBP",
             term_months: 12,
             renew_expiring: data.has("renew"),
-            fictional: fixture || previous?.vendor.fictional === true,
+            fictional: fictional || previous?.vendor.fictional === true,
           },
           ...(data.has("clear-evidence")
             ? { evidence: [] }
-            : previous && previous.version !== latestVersion
+            : previous &&
+                (previous.revision_ref?.version ?? previous.version) !==
+                  latestVersion
               ? { evidence: previous.evidence || [] }
               : {}),
         }),
@@ -172,6 +176,12 @@ export function AssumptionEditor({
             defaultValue={previous?.definition || ""}
           />
         </label>
+        {!fixture && !previous && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="fictional" />
+            These inputs are fictional
+          </label>
+        )}
         <fieldset>
           <legend className="font-medium">Customer assumptions</legend>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">

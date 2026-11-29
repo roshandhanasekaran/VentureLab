@@ -10,7 +10,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { london, shortHash } from "@/lib/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -569,9 +568,42 @@ export function HandoffPage() {
 export function EvidencePage() {
   const { projectId = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const detail = useDetail(projectId);
-  const claims = detail.data?.claims ?? [];
-  const selected = claims.find((item) => item.id === params.get("claim")) ?? claims[0];
+  const claimId = params.get("claim");
+  const sourceId = params.get("source");
+  const store = params.get("store");
+  const version = params.has("version") ? Number(params.get("version")) : undefined;
+  const validVersion = version === undefined || (Number.isSafeInteger(version) && version > 0);
+  const base = "/api/projects/" + encodeURIComponent(projectId);
+  const claimRecords = useQuery({
+    queryKey: ["project", projectId, "claims", claimId, store, version],
+    enabled: !sourceId, gcTime: 0, refetchOnMount: "always",
+    queryFn: () => api<{claims: Claim[]}>(base + "/claims"),
+  });
+  const legacySources = useQuery({
+    queryKey: ["project", projectId, "legacy-sources", sourceId],
+    enabled: !!sourceId && store === "legacy", gcTime: 0, refetchOnMount: "always",
+    queryFn: () => api<{sources: Source[]}>(base + "/sources"),
+  });
+  const claims = !claimRecords.isFetching ? claimRecords.data?.claims ?? [] : [];
+  const selected = claimId ? claims.find((item) => item.id === claimId &&
+    (!store || (item.store ?? "workbench") === store) && (version === undefined || (item.version ?? 1) === version))
+    : claims[0];
+  const openSource = (id: string, revision: number) => setParams({
+    source: id, store: "canonical", version: String(revision),
+  });
+  if (sourceId) {
+    const legacy = !legacySources.isFetching && legacySources.data?.sources.find((item) => item.id === sourceId && item.canonical_store !== "project_evidence");
+    return <section>
+      <Link className="text-sm underline" to={`/p/${encodeURIComponent(projectId)}/evidence`}>Evidence library</Link>
+      <h1>Source inspector</h1>
+      {!validVersion ? <p role="status">The selected source revision is unavailable.</p>
+      : store === "legacy" ? <Region query={legacySources} label="source">{legacy && (version === undefined || version === 1)
+        ? <section className="mt-4 space-y-2"><h2>{legacy.title}</h2><p>Legacy source · v1</p><p>{legacy.excerpt || "No excerpt is available."}</p></section>
+        : <p role="status">The selected source is unavailable.</p>}</Region>
+      : <SourceReader key={params.toString()} projectId={projectId} initialSource={sourceId}
+          initialVersion={version} initialLocator={params.get("locator") ?? ""} onSelect={openSource} />}
+    </section>;
+  }
   const inspector = selected && (
     <div className="space-y-3 text-sm">
       <p className="text-[15px] leading-6 font-medium">{selected.assertion}</p>
@@ -584,12 +616,16 @@ export function EvidencePage() {
       {selected.fictional && <p>This cannot be marked as supported research.</p>}
       <p>Scope: {selected.scope || "Unknown"}. Units: {selected.units || "Unknown"}.</p>
       <p>{selected.caveats || "No caveats stored."}</p>
+      {selected.citations?.map((ref) => <Link key={JSON.stringify(ref)} className="block underline" to={{search: new URLSearchParams({
+        source: ref.source_id, version: String(ref.version), store: "canonical", locator: ref.locator,
+      }).toString()}}>{ref.source_id} · v{ref.version} · {ref.locator}</Link>)}
       <p className="text-muted-foreground">Published Unknown. Retrieved Unknown.</p>
     </div>
   );
   return (
-    <Region query={detail} label="evidence">
+    <Region query={claimRecords} label="evidence">
       <h1>Evidence</h1>
+      {claimId && !selected && !claimRecords.isFetching && <p role="status">The selected claim is unavailable.</p>}
       {claims.length === 0 ? (
         <div className="mt-4">
           <EmptyState title="No claims" body="They appear after a run or an imported result. Support stays unreviewed until a source is checked." />
@@ -608,9 +644,9 @@ export function EvidencePage() {
               </thead>
               <tbody>
                 {claims.map((claim) => (
-                  <tr key={claim.id} className={`h-11 border-t border-border ${claim.id === selected?.id ? "bg-accent" : ""}`}>
+                  <tr key={JSON.stringify([claim.store, claim.id, claim.version])} className={`h-11 border-t border-border ${claim === selected ? "bg-accent" : ""}`}>
                     <td data-label="Claim">
-                      <button className="text-left" onClick={() => setParams({ claim: claim.id })}>
+                      <button className="text-left" onClick={() => setParams({ claim: claim.id, store: claim.store ?? "workbench", version: String(claim.version ?? 1) })}>
                         {claim.assertion}
                       </button>
                     </td>
@@ -623,23 +659,10 @@ export function EvidencePage() {
               </tbody>
             </table>
           </div>
-          <aside className="hidden border-l border-border pl-6 xl:block">{inspector}</aside>
-          <div className="xl:hidden">
-            <Sheet>
-              <Button variant="outline" onClick={() => selected && setParams({ claim: selected.id })}>
-                Open inspector
-              </Button>
-              <SheetContent>
-                <SheetHeader>
-                  <SheetTitle>Inspector</SheetTitle>
-                </SheetHeader>
-                <div className="px-4">{inspector}</div>
-              </SheetContent>
-            </Sheet>
-          </div>
+          <aside aria-label="Claim inspector" className="order-first min-w-0 border-b border-border pb-4 xl:order-none xl:border-b-0 xl:border-l xl:pl-6">{inspector}</aside>
         </div>
       )}
-    <SourceReader key={projectId} projectId={projectId} claimId={selected?.id} />
+    <SourceReader key={projectId} projectId={projectId} claimId={selected?.store === "research" ? undefined : selected?.id} />
     <SkillAdvice projectId={projectId} />
     </Region>
   );
@@ -694,8 +717,9 @@ export function ScenariosPage() {
         </Button>
       </div>
       {versions.length > 0 && <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">Assumption version<select className="rounded border border-input bg-background p-1.5" value={selected?.id} onChange={event=>selectVersion(event.target.value)}>{versions.map(item=><option key={item.id} value={item.id}>Version {item.version} · {item.definition}</option>)}</select></label>}
+      {storedArtifact?.freshness === "stale" && <p className="mt-2 text-sm">Historical result. Its inputs have been superseded.</p>}
       {correction && <p role="alert" className="mt-2"><strong>Correction required for version {selected.version}. </strong>{selected.calculation_validation?.reason}</p>}
-      {detail.data && <AssumptionEditor key={selected?.id ?? projectId} previous={selected} latestVersion={latest?.version ?? 0} fixture={detail.data.project.fictional} projectId={projectId} onSaved={selectVersion}/>}
+      {detail.data && <AssumptionEditor key={selected?.id ?? projectId} previous={selected} latestVersion={latest?.revision_ref?.version ?? latest?.version ?? 0} fixture={detail.data.project.fictional} projectId={projectId} onSaved={selectVersion}/>}
       {(detail.data?.project.fictional || selected?.customer.fictional === true || selected?.vendor.fictional === true) && (
         <p className="mt-2 text-sm">Fictional calculation based on the selected assumptions. Savings are conditional estimates.</p>
       )}
@@ -712,11 +736,11 @@ export function ScenariosPage() {
           <dl className="grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2" data-testid="stored-finance">
             <div className="bg-card px-3 py-3">
               <dt className="micro">First-year ROI</dt>
-              <dd className="tabular">{model.customer.first_year_roi ?? "Unavailable"}</dd>
+              <dd className="tabular">{model.customer.first_year_roi == null ? "Unavailable" : new Intl.NumberFormat("en-GB", {style:"percent",maximumFractionDigits:2}).format(Number(model.customer.first_year_roi))}</dd>
             </div>
             <div className="bg-card px-3 py-3">
               <dt className="micro">Payback months</dt>
-              <dd className="tabular">{model.customer.simple_payback_months ?? model.customer.payback_status}</dd>
+              <dd className="tabular">{model.customer.simple_payback_months == null ? model.customer.payback_status : new Intl.NumberFormat("en-GB", {maximumFractionDigits:2}).format(Number(model.customer.simple_payback_months))}</dd>
             </div>
             <div className="bg-card px-3 py-3">
               <dt className="micro">Operating result</dt>

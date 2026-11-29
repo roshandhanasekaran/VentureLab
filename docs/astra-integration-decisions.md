@@ -23,6 +23,12 @@ Builder recorded the UI and execution decisions at `c9c551d` and the parser deci
 | Learning and assessment | Adopt PR #2’s nine-concept catalog, `cur_mastery` and versioned learner attempts. The project API owns authentication and presents the catalog. An authorised assessor evaluates an attempt. Reports, generated explanations and unverified provider claims cannot award mastery. Private cohort requirements need an authorised pack and a locator. |
 | Application-only helpers | Approve `venturelab.appkit` for application session handling, input formatting, path handling, redaction and adapters. Retain public domain contracts and financial calculations in the core. The adapter should call the relevant public writer rather than editing its SQLite tables directly. |
 
+## Finance history in the integrated workbench
+
+Migration 0007 preserves historical assumption IDs and numbers. It registers their original inputs and links pre-existing artifact hashes to the same project and assumption. New model revisions also retain the full calculated output. Existing model files remain available under their recorded hash. Historical source citations can only be recovered when the original application recorded them. New evidence-backed inputs save the precise source revision and passage. Replacing a cited document or web capture exposes the superseded input through the model, workbook, report and deck. Source text stays in the project evidence store under its processing policy.
+
+The revision graph and the application records share one database transaction. A failed assumption edit leaves both unchanged. Worker publication registers the manifest and frozen outputs inside its leased task transaction. Historical inputs remain readable after a newer edit, with their current freshness and original model content. The authenticated project revision route exposes these records. [Project API](api-contract.md) · [Integration tests](../tests/api/test_project_revisions.py)
+
 ## Delivery and review
 
 Astra will use feature branches and pull requests. Branch protection remains the repository owner’s setting. Builder owns the portal cutover, Curriculum owns document and assessment adapters, Research owns permitted capture, and Skills owns the gates at the normal executor entry point. HR and QA retain their independent security and integration reviews.

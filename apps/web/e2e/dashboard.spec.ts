@@ -94,8 +94,8 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
   expect(releaseBox && releaseBox.height < 48, "Compact project navigation should stay on one line").toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base}/scenarios`);
-  await expect(page.getByTestId("stored-finance")).toContainText(/0\.2/);
-  await expect(page.getByTestId("stored-finance")).toContainText("8.571428571");
+  await expect(page.getByTestId("stored-finance")).toContainText("20%");
+  await expect(page.getByTestId("stored-finance")).toContainText("8.57");
   await expect(page.getByText(/Cash increased while the operating result is a loss/)).toBeVisible();
   await page.goto(`${base}/runs`);
   const handoff = page.locator('a[href*="/handoff"]').first();

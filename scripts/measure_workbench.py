@@ -100,6 +100,9 @@ def server(root):
         VENTURELAB_RESEARCH_LIVE="false",
     )
     with socket.socket() as listener:
+        # uvicorn's --fd wrapper describes the pre-bound socket as AF_UNIX. Apply
+        # the same TCP_NODELAY setting asyncio normally installs for a TCP listener.
+        listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         fd = listener.fileno()

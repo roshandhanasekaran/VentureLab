@@ -36,10 +36,15 @@ test("a price change saves a distinct version and retains the previous financial
   });
   expect(initial.ok(), await initial.text()).toBe(true);
   await page.goto("/p/" + projectId + "/scenarios");
-  const picker = page.getByLabel("Assumption version", { exact: true });
+  const picker = page.getByRole("combobox", {
+    name: "Assumption version",
+    exact: true,
+  });
   const original = await picker.inputValue();
-  await expect(page.getByText(/Fictional calculation based on the selected assumptions/)).toBeVisible();
-  await expect(page.getByTestId("stored-finance")).toContainText("0.2");
+  await expect(
+    page.getByText(/Fictional calculation based on the selected assumptions/),
+  ).toBeVisible();
+  await expect(page.getByTestId("stored-finance")).toContainText("20%");
   await page
     .getByText("Create a new assumption version", { exact: true })
     .click();
@@ -65,9 +70,9 @@ test("a price change saves a distinct version and retains the previous financial
   await page.getByRole("button", { name: "Recalculate" }).click();
   const calculated = await recalculation;
   expect(calculated.ok(), await calculated.text()).toBe(true);
-  await expect(page.getByTestId("stored-finance")).toContainText("0.5");
+  await expect(page.getByTestId("stored-finance")).toContainText("50%");
   await picker.selectOption(original);
-  await expect(page.getByTestId("stored-finance")).toContainText("0.2");
+  await expect(page.getByTestId("stored-finance")).toContainText("20%");
   await page.reload();
-  await expect(page.getByTestId("stored-finance")).toContainText("0.2");
+  await expect(page.getByTestId("stored-finance")).toContainText("20%");
 });

@@ -69,7 +69,7 @@ What is still a second implementation, and why it was not switched in this chang
 
 - The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. Admitting a core run currently copies dashboard status into core task rows. Astra has said that copy cannot stand in for `Workflow.claim` and `Workflow.submit`. Those calls wait for the recovery changes on Astra's pull request.
 - Task ZIP export and result import are still the dashboard bundle. `export_native_task` and `import_native_result` need source grants, a workflow manifest hash, and a native `TaskResult`. Uploaded briefs are not those records yet.
-- Assumption versions are still `assumptions` rows. `RevisionStore` is not the list the finance page reads.
+- At the time of this proposal the finance page read the application assumption table. The integrated workbench now uses a project index and reads the frozen inputs from `RevisionStore`.
 
 Question: should brief upload create Astra `Source` records so native export replaces the dashboard ZIP, and should the finance page read only `RevisionStore`? Until that is decided, the dashboard job queue and the core workflow both exist. The cost ledger does not.
 

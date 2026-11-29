@@ -363,6 +363,10 @@ def _read_pdf_pypdf(data: bytes) -> Extraction:
 
     from pypdf import PdfReader
 
+    # Without an object terminator or a trailer there is no object for this reader
+    # to resolve. Let the bounded recovery reader handle the incomplete input.
+    if b"endobj" not in data and b"startxref" not in data and b"%%EOF" not in data:
+        return Extraction("application/pdf", "unsupported", "Incomplete PDF structure.", ())
     reader = PdfReader(BytesIO(data))
     if reader.is_encrypted:
         return Extraction("application/pdf", "unsupported", "pypdf found encryption.", ())

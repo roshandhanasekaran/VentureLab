@@ -42,7 +42,8 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | `GET /api/runs/{id}/events` | 1 | SSE transport over the dashboard event log. `Last-Event-ID` skips that cursor. It does not replace `Workflow.events`. |
 | `POST /api/runs/{id}/pause`, `resume`, `cancel` | 1 | Dashboard run row. Not yet `Workflow.control`. |
 | `GET /api/tasks/{id}/export`, `POST /api/tasks/{id}/results` | 1 | Dashboard ZIP and import. Not yet `export_native_task` / `import_native_result`. See `docs/DECISIONS_FOR_CODEX.md`. |
-| `POST /api/projects/{id}/assumptions`, `POST /api/projects/{id}/finance/calculate` | 1 | `customer_value`, `customer_scenarios`, `vendor_forecast`. Assumption rows are the app table, not `RevisionStore`. |
+| `POST /api/projects/{id}/assumptions`, `POST /api/projects/{id}/finance/calculate` | 1 | `customer_value`, `customer_scenarios`, `vendor_forecast`. The project service writes the indexed assumption projection and immutable `RevisionStore` snapshot together. Calculations use that snapshot. |
+| `GET /api/projects/{id}/revisions/{record_id}/{version}` | 1 | Authenticated project-scoped inspection of a finance or cited-source revision, exact dependencies, historical content and current stale causes. |
 | `GET /api/costs` | 1 | `CostLedger.summary` for the UTC month. Known, held, and uncertain ticks are separate. Native usage is not reported as zero. |
 | `GET /api/history`, findings, artifacts, search, preferences, claims | 1 | Application view models and files. |
 | `POST /api/demo/seed` | 1 | Fixture case. Creates a project and admits an example run. |
@@ -53,3 +54,6 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | `POST /api/worker/tick` | 1 | Dashboard job queue, including expired-lease recovery. |
 
 `venturelab demo`, `venturelab graph-demo` and `venturelab history` use Astra's CLI database, `data/venturelab.sqlite` by default. `venturelab serve` uses `data/venturelab-app.sqlite` unless `VENTURELAB_APP_DB` is set. The schemas can share one file: the dashboard usage table is `app_provider_requests`, and Astra's ledger keeps `provider_requests`.
+
+
+For assumption edits, send `expected_version` from the most recent `revision_ref.version` (zero for the first version). A concurrent change or superseded evidence pin returns 409. Each optional `evidence` entry includes `source_id`, `version` and `locator`. Omitting the field inherits the previous pins. An empty list clears them. The project must allow local processing of each passage. Fixture evidence makes the dependent calculation fictional.

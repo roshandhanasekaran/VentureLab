@@ -147,6 +147,9 @@ export function Shell() {
     ] : [
       { id: "benchmarks", label: "Go to product benchmarks", to: "/benchmarks" },
       { id: "projects", label: "Go to Projects", to: "/projects" },
+      { id: "create-project", label: "Create project", to: "/projects/new" },
+      { id: "skills", label: "Open skill library", to: "/skills" },
+      { id: "connections", label: "Manage connections", to: "/settings/connections" },
       { id: "history", label: "Go to History", to: "/history" },
       { id: "settings", label: "Go to Settings", to: "/settings" },
       { id: "learning", label: "Go to Learning", to: "/learning" },

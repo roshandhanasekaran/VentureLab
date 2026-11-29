@@ -1,5 +1,6 @@
 """Bridge project projections and immutable analytical history on one physical connection."""
 
+import json
 from dataclasses import asdict
 from pathlib import PurePosixPath
 
@@ -27,6 +28,20 @@ def assumption_ref(db, project_id, row_id):
     return RevisionRef(*row)
 
 
+def assumption_snapshot(session, project, row_id):
+    """Read the immutable input and its reference in one statement, including during unlocked rendering."""
+    db = session.connection().connection.driver_connection
+    row = db.execute(
+        """SELECT r.record_id, r.version, r.payload FROM app_assumption_revisions a
+           JOIN review_revisions r USING(project_id, record_id, version)
+           WHERE a.project_id=? AND a.assumption_id=?""",
+        (project, row_id),
+    ).fetchone()
+    if row is None:
+        raise KeyError(row_id)
+    return RevisionRef(row[0], row[1]), json.loads(row[2])
+
+
 def store_assumption(db, data, *, expected, pins=()):
     project = data["project_id"]
     record = "app:assumptions:" + data["family_id"]
@@ -41,9 +56,11 @@ def store_assumption(db, data, *, expected, pins=()):
 def evidence_dependencies(session, project, evidence):
     db = connection(session, write=True)
     indices = {}
+    uses_fixture = False
     for item in evidence:
         ref = SourceRef.model_validate(item)
         actual = project_sources.resolve(session, project, ref, "local").source
+        uses_fixture = uses_fixture or actual.data_label == "fixture"
         kind = "document" if actual.original_file_id == actual.source_id else "web"
         record_id = source_record_id(kind, actual.source_id)
         for source in sorted(
@@ -57,7 +74,7 @@ def evidence_dependencies(session, project, evidence):
         if record_id in indices and indices[record_id] != ref.version:
             raise AppError("conflicting_evidence_versions", "Select a single revision of each source.", 409)
         indices[record_id] = ref.version
-    return tuple(RevisionRef(k, v) for k, v in indices.items())
+    return tuple(RevisionRef(k, v) for k, v in indices.items()), uses_fixture
 
 
 def artifact_record(row):

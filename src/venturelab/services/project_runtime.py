@@ -109,15 +109,19 @@ def admit(session, settings, project_id, payload, key=None):
             raise AppError(
                 "missing_input", "Create the project's financial assumptions before this fixture run.", 422
             )
-        if assumption and name != "branch-test":
-            validated_finance_assumptions(assumption.customer_json, assumption.vendor_json)
+        pinned_assumption = ops.public_assumption(assumption) if assumption else None
+        if pinned_assumption and name != "branch-test":
+            validated_finance_assumptions(pinned_assumption["customer"], pinned_assumption["vendor"])
         labels = ops.project_labels(
-            "fixture" if mode == "fixture" else project.data_class, mode == "fixture" or project.fictional
+            project.data_class,
+            mode == "fixture"
+            or project.fictional
+            or (pinned_assumption is not None and pinned_assumption["fictional"]),
         )
         plan = {
             "profile": PROFILES[name],
             "project": ops.public_project(project),
-            "assumption": ops.public_assumption(assumption) if assumption else None,
+            "assumption": pinned_assumption,
             "skills": {p.skill_id: asdict(p) for p in registry.pins},
             "stage_skills": STAGE_SKILLS,
             "gate_version": GATE_VERSION,

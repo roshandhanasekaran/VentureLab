@@ -44,6 +44,7 @@ PROFILES = {
     ),
 }
 EXTERNAL = ("dispatch_unknown", "waiting_native", "waiting_provider", "waiting_commit")
+_ENDED_TRANSACTION = object()
 
 
 def _json(value):
@@ -107,6 +108,9 @@ class Workflow:
         """Participate in a caller-owned, initialized SQLite write transaction."""
         if not db.in_transaction:
             raise ValueError("an existing SQLite transaction is required")
+        main = next((row[2] for row in db.execute("PRAGMA database_list") if row[1] == "main"), "")
+        if not main or not Path(main).samefile(path):
+            raise ValueError("workflow and transaction use different databases")
         bound = cls.__new__(cls)
         bound.path, bound.clock, bound.operations, bound._bound = Path(path), time.time, None, db
         previous_factory = db.row_factory
@@ -114,13 +118,13 @@ class Workflow:
         try:
             yield bound
         finally:
-            bound._bound = None
+            bound._bound = _ENDED_TRANSACTION
             db.row_factory = previous_factory
 
     @contextmanager
     def _tx(self, *, write=True):
         if self._bound is not None:
-            if not self._bound.in_transaction:
+            if self._bound is _ENDED_TRANSACTION or not self._bound.in_transaction:
                 raise RuntimeError("outer transaction has ended")
             yield self._bound
             return

@@ -33,6 +33,9 @@ export type Project = {
 
 export type Claim = {
   id: string;
+  store?: "workbench" | "research";
+  version?: number;
+  citations?: {source_id: string; version: number; locator: string}[];
   assertion: string;
   provenance_kind: string;
   support_status: string;
@@ -48,6 +51,7 @@ export type Claim = {
 
 export type Source = {
   id: string;
+  canonical_store?: string;
   title: string;
   excerpt: string;
   access_status: string;

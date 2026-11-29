@@ -637,13 +637,16 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
             raise Unauthorized()
         row = ops.get_artifact(session, artifact_id)
         data = ops.artifact_bytes(settings, row)
+        labels = ops.financial_record_labels(row)
         headers = {
             "Content-Disposition": f'attachment; filename="{row.filename}"',
             "X-Content-SHA256": row.content_hash,
-            "X-VentureLab-Data-Class": row.data_class,
+            "X-VentureLab-Data-Class": labels["data_class"],
         }
-        if row.demo_label:
-            headers["X-VentureLab-Demo-Label"] = row.demo_label
+        if labels["demo_label"]:
+            headers["X-VentureLab-Demo-Label"] = labels["demo_label"]
+        if labels["provenance_warning"]:
+            headers["X-VentureLab-Provenance-Warning"] = labels["provenance_warning"]
         return Response(content=data, media_type=row.mime, headers=headers)
 
     @app.get("/api/artifacts/{artifact_id}/preview")

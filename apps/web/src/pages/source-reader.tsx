@@ -76,39 +76,47 @@ function SourcePermissions({ base, source }: { base: string; source: Source }) {
 }
 export function SourceReader({
   projectId,
-  claimId,
+  claimId, initialSource = "", initialVersion = 0, initialLocator = "", onSelect,
 }: {
   projectId: string;
   claimId?: string;
+  initialSource?: string;
+  initialVersion?: number;
+  initialLocator?: string;
+  onSelect?: (id: string, version: number) => void;
 }) {
   const base = "/api/projects/" + projectId + "/research",
     cache = useQueryClient();
-  const [id, setId] = useState(""),
-    [revision, setRevision] = useState(0),
-    [locator, setLocator] = useState("");
+  const [id, setId] = useState(initialSource),
+    [revision, setRevision] = useState(initialVersion),
+    [locator, setLocator] = useState(initialLocator);
   const catalog = useQuery({
     queryKey: [base, "sources"],
     queryFn: () => api<{ items: Source[] }>(base + "/sources"),
   });
-  const src =
-    catalog.data?.items.find((s) => s.source_id === id) ??
-    catalog.data?.items[0];
+  const available = (catalog.data?.items ?? []).filter((s) => s.permitted_processing.includes("local"));
+  const src = id ? available.find((s) => s.source_id === id) : available[0];
+  const resolvedId = id || src?.source_id;
   const version = revision || src?.version || 1;
   const read = useQuery({
-    queryKey: [base, src?.source_id, version],
-    enabled: !!src,
+    queryKey: [base, resolvedId, version],
+    enabled: !!resolvedId, retry: false, gcTime: 0, refetchOnMount: "always",
     queryFn: () =>
       api<{ source: Source; passages: Passage[] }>(
         base +
           "/sources/" +
-          encodeURIComponent(src!.source_id) +
+          encodeURIComponent(resolvedId!) +
           "/versions/" +
           version,
       ),
   });
-  const passage =
-    read.data?.passages.find((p) => p.source.locator === locator) ??
-    read.data?.passages[0];
+  // Recheck permission on navigation; cached passage text must not outlive a revoked grant.
+  const readable = !read.isError && !read.isFetching ? read.data : undefined;
+  const selectedSource = src ?? readable?.source;
+  const options = !src && readable ? [readable.source, ...available] : available;
+  const passage = locator
+    ? readable?.passages.find((p) => p.source.locator === locator)
+    : readable?.passages[0];
   const capture = useMutation({
     mutationFn: (body: unknown) =>
       api<{ source: Source }>(base + "/sources", {
@@ -116,6 +124,7 @@ export function SourceReader({
         body: JSON.stringify(body),
       }),
     onSuccess: (r) => {
+      onSelect?.(r.source.source_id, r.source.version);
       setId(r.source.source_id);
       setRevision(r.source.version);
       setLocator("");
@@ -156,20 +165,22 @@ export function SourceReader({
       </details>
       {capture.error && <ErrorAlert error={capture.error} />}{" "}
       {catalog.error && <ErrorAlert error={catalog.error} />}
-      {src && (
+      {selectedSource && (!initialSource || readable) && (
         <div className="grid gap-2 md:grid-cols-2">
           <label>
             Source
             <select
               className={field}
-              value={src.source_id}
+              value={selectedSource.source_id}
               onChange={(e) => {
+                const next = options.find((s) => s.source_id === e.target.value);
+                if (next) onSelect?.(next.source_id, next.version);
                 setId(e.target.value);
                 setRevision(0);
                 setLocator("");
               }}
             >
-              {catalog.data?.items.map((s) => (
+              {options.map((s) => (
                 <option value={s.source_id} key={s.source_id}>
                   {s.title}
                 </option>
@@ -182,28 +193,38 @@ export function SourceReader({
               className={field}
               type="number"
               min="1"
-              max={src.version}
+              max={selectedSource.version}
               value={version}
-              onChange={(e) => setRevision(Number(e.target.value))}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                if (Number.isSafeInteger(next) && next > 0 && next <= selectedSource.version) {
+                  onSelect?.(selectedSource.source_id, next);
+                  setRevision(next);
+                  setLocator("");
+                }
+              }}
             />
           </label>
         </div>
       )}
-      {read.data && (
+      {readable && (
         <SourcePermissions
           key={
-            read.data.source.source_id +
+            readable.source.source_id +
             ":" +
-            read.data.source.version +
+            readable.source.version +
             ":" +
-            read.data.source.permitted_processing.join(",")
+            readable.source.permitted_processing.join(",")
           }
           base={base}
-          source={read.data.source}
+          source={readable.source}
         />
       )}
+      {readable && <p className="font-medium">{readable.source.title} · v{version}</p>}
+      {read.isFetching && <p role="status">Loading source revision…</p>}
+      {readable && locator && !passage && <p role="status">The selected passage is unavailable in this revision.</p>}
       {read.error && <ErrorAlert error={read.error} />}{" "}
-      {read.data && !read.data.passages.length && (
+      {readable && !readable.passages.length && (
         <p>No readable passages in this version.</p>
       )}
       {passage && (
@@ -215,7 +236,7 @@ export function SourceReader({
               value={passage.source.locator}
               onChange={(e) => setLocator(e.target.value)}
             >
-              {read.data?.passages.map((p) => (
+              {readable?.passages.map((p) => (
                 <option key={p.source.locator} value={p.source.locator}>
                   {p.source.locator}
                 </option>
