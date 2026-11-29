@@ -55,3 +55,24 @@ The suite uses fictional records, independent numeric expectations, real SQLite 
 | 5 | Build Lead and QA finish learning, presentation, UI, backup/restore for files, accessibility and delivery | Run the full application acceptance journey from a fresh install, supply checked artifacts and capture browser evidence. |
 
 For an escalation include the commit, run/task IDs, mode, exact input versions, redacted event sequence, expected invariant and smallest reproducing test. The [capability report](capability_report.json) records what was observed in the Codex environment. Account-side settings and future Grok integration work have separate verification gates.
+
+## Research milestone 3 · 29 November 2026
+
+`src/venturelab/research/` adds permitted fetch, extraction, citations, social adapters and consortium records. It calls Astra's public `adjudicate` and uses `rs_` tables. It does not edit the dashboard, FastAPI routes, or Astra's workflow, review, finance, or provider modules. Details and open interface questions are in [research adapters](docs/research-m3.md).
+
+| Check | Status | Evidence |
+| --- | --- | --- |
+| Public-destination and redirect rejection, page and size limits | verified | `tests/research/test_safety.py`, `tests/research/test_fetch.py` |
+| HTML, plain text, and simple PDF literal extraction with locators | verified on fixtures | `tests/research/test_extract.py` |
+| Docling and pypdf | unverified | Neither was installed or run. |
+| Original-byte capture and opening a claim at its passage | verified | `tests/research/test_capture.py`, `tests/research/test_m3_gates.py` |
+| Stored claims remain unreviewed; an unsupported conclusion stays insufficient | verified | `tests/research/test_m3_gates.py` |
+| Social fixtures for X, Reddit, LinkedIn, YouTube, Hacker News and GitHub | verified offline | `tests/fixtures/research/`, `tests/research/test_social.py` |
+| Blocked LinkedIn fetch and curated import | verified | `tests/research/test_m3_gates.py`. A LinkedIn token is not sent. |
+| Reposts and copied releases count as one origin | verified | `tests/research/test_social.py`, `tests/research/test_m3_gates.py` |
+| UKRI, CORDIS, Crossref and OpenAlex parsers, with grant and total cost kept apart | verified on fixtures | `tests/research/test_public_data.py` |
+| Live calls to those services, and a real xAI X-search dispatch | unverified | X search is not dispatched. `tests/research/test_live_opt_in.py` is skipped unless `VENTURELAB_RESEARCH_LIVE_TESTS=true`. |
+| Stdlib TLS against the public internet | unverified | The transport was exercised with a fake opener and a fake socket. |
+| Signals and Organisations screens | not in this change | Those screens belong to the dashboard work. |
+
+`uv run ruff check src tests` passed. `uv run pytest -q` reported **215 passed, 1 skipped**. The skip is the live opt-in test. It was not run, and it is not counted as a live-service pass. A manual look at UKRI on 29 November 2026 found `/api/content/search/project` returning HTTP 404 and `/api/search/project` returning the project document. That look is not part of the test suite. The inspected UKRI page had no organisation roles, so live partner extraction is unverified.
