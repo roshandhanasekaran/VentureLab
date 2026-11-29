@@ -122,6 +122,13 @@ def main():
     graph.add_argument(
         "--answer-stdin", action="store_true", help="Resume the pending question using one line from stdin"
     )
+    research = commands.add_parser("research", help="Inspect research providers or purge expired social text")
+    research_actions = research.add_subparsers(dest="research_action", required=True)
+    research_actions.add_parser("doctor", help="List which research providers are configured")
+    purge = research_actions.add_parser(
+        "purge-social", help="Expire social handles and excerpts past retention"
+    )
+    purge.add_argument("--db", type=Path, required=True)
     for name in ("demo", "history"):
         command = commands.add_parser(
             name, help="Run the offline fixture" if name == "demo" else "Read a persisted run"
@@ -163,6 +170,32 @@ def main():
         ensure_initial_run(args.db)
         uvicorn.run(create_app(args.db, frontend=args.frontend), host="127.0.0.1", port=args.port)
         return 0
+    elif args.command == "research":
+        from datetime import UTC, datetime
+
+        from .research.config import ResearchConfig
+        from .research.retention import purge_expired_social
+        from .research.scoring import jev_enabled
+        from .research.searching import provider_status
+        from .research.store import ResearchStore
+
+        if args.research_action == "doctor":
+            config = ResearchConfig.from_env()
+            result = {
+                "library_only": True,
+                "live": config.live,
+                "social_retention_days": config.social_retention_days,
+                "decision_scorer": config.decision_scorer or "offline",
+                "jev_configured": jev_enabled(config, ("typesafe_api",)),
+                "search_run_budget_usd": config.search_run_budget_usd,
+                "providers": [item.__dict__ for item in provider_status(config)],
+            }
+        else:
+            store = ResearchStore(args.db)
+            try:
+                result = {"purged": purge_expired_social(store, now=datetime.now(UTC))}
+            finally:
+                store.close()
     elif args.command == "schemas":
         result = schema_catalog()
     elif args.command == "skills":

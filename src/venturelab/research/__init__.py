@@ -1,8 +1,8 @@
 """Permitted research collection for VentureLab.
 
-Live network calls stay off unless ``VENTURELAB_RESEARCH_LIVE`` is true.
-This package does not modify workflow, review or finance modules. It calls
-their public functions and stores its own ``rs_`` records.
+This package is a library until a service route calls it. Live HTTP stays off
+unless ``VENTURELAB_RESEARCH_LIVE`` is true. X-search results are not written
+into task JSON. Claims are not marked supported here.
 """
 
 from venturelab.research.capture import CaptureResult, capture_fetched
