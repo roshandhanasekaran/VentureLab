@@ -67,6 +67,7 @@ def test_downloaded_case_files_are_rendered_and_recalculated(client, monkeypatch
         assert metadata["pdf_rendered"] and metadata["pdf_path"] == a["pdf_path"]
         response = client.get(a["pdf_path"])
         assert response.status_code == 200 and response.headers["content-type"].startswith("application/pdf")
+        assert response.headers["X-VentureLab-Demo-Label"] == "DEMO / FIXTURE"
         pdf = PdfReader(io.BytesIO(response.content))
         assert len(pdf.pages) == pages
         text = " ".join(" ".join((p.extract_text() or "").split()) for p in pdf.pages)

@@ -16,6 +16,16 @@ The release branch brings PRs #1–#7 together. Open the project and benchmark w
 
 The public-data pilot imported a freshly downloaded DOE/EPA source through the project API and reproduced the Prius rating from its city and highway values. Direct guarded requests to the Hacker News endpoint and IANA could not connect from this host. Account-bound provider checks used controlled transports. [Public-data results](docs/product-benchmarks.md#integrated-workbench-acceptance-29-november-2026) · [Native routine guide](docs/native-routine.md)
 
+**Release verification.** The production frontend builds with TypeScript and Vite. All 24 frontend unit tests passed. The generated OpenAPI contract covers 78 paths and 40 schema definitions and reproduces byte-for-byte. The fictional workbook passed 85 baseline and 85 changed-input comparisons in LibreOffice, and both rendered previews passed inspection. The [GitHub checks](https://github.com/roshandhanasekaran/VentureLab/pull/8/checks) contain the Python, browser and accessibility runs for the PR head.
+
+### Operating limits and reproducible checks
+
+The [workbench guide](docs/workbench-guide.md) covers the real user journey. A [single-host performance run](docs/workbench-performance.md) used 1,000 projects, 12,000 claims and 60 runs in the focus project. The [recovery test](tests/test_data_backup.py) backed up the fictional case, moved the original directory aside, started a restored installation, verified every artifact hash and reproduced the model through its authenticated finance endpoint.
+
+`python scripts/verify_core.py --python 3.12` checks a clean locked environment, installs the built wheel separately and executes all twelve examples, all product comparisons and the checkpointed LangGraph workflow. The default suite excludes its explicitly opt-in live Hacker News check. Ordinary tests make no paid model calls. Live xAI requires verified model limits, costs, credentials and project grants. The native routine also needs an operator-verified URL and return path. The current Jev SDK cannot establish a hard billable ceiling, so the spending guard blocks paid Jev dispatch.
+
+The Python dependency audit reported no known advisories for the packages it could check. It excluded the local VentureLab project. The pnpm registry audit reported no advisories among the 610 resolved dependencies on the release branch. GitHub separately reported six Dependabot alerts on the old default branch; this checkout's GitHub integration cannot read the alert details.
+
 ## Earlier branch acceptance · PR #5
 
 Builder owns the single product shell in `apps/web/`. The 15-product lab moves into its global Benchmarks section. Astra supplies a mountable benchmark API that preserves existing snapshot IDs. At cutover the project planner will submit a frozen plan to the core workflow, which owns execution and run status. The portal migration and skills corrections are still open on their respective PRs. [Integration decisions](docs/astra-integration-decisions.md) · [Dashboard cutover](docs/dashboard-convergence.md) · [Skills review at c4fd41b](https://github.com/roshandhanasekaran/VentureLab/pull/3#pullrequestreview-6102237085)

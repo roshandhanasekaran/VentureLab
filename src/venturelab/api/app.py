@@ -149,7 +149,7 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
     async def lifespan(app: FastAPI):
         upgrade_database(settings)
         app.state.curriculum = CurriculumStore(settings.app_db)
-        CostLedger(settings.app_db)
+        app.state.cost_ledger = CostLedger(settings.app_db)
         from venturelab.workflow.engine import Workflow
 
         Workflow(settings.app_db)
@@ -440,7 +440,7 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
 
     @app.get("/api/runs/{run_id}")
     def run_detail(run_id: str, session: Session = Depends(db)):
-        return ops.public_run(session, ops.get_run(session, run_id))
+        return ops.public_run(session, ops.get_run(session, run_id), cost_ledger=app.state.cost_ledger)
 
     @app.get("/api/runs/{run_id}/inputs")
     def run_inputs(run_id: str, request: Request, session: Session = Depends(db)):
@@ -631,23 +631,26 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
     def artifact(artifact_id: str, session: Session = Depends(db)):
         return ops.public_artifact(ops.get_artifact(session, artifact_id))
 
-    @app.get("/api/artifacts/{artifact_id}/download")
-    def download(artifact_id: str, request: Request, session: Session = Depends(db)):
-        if not token_ok(settings, request.cookies.get(COOKIE)):
-            raise Unauthorized()
-        row = ops.get_artifact(session, artifact_id)
-        data = ops.artifact_bytes(settings, row)
+    def artifact_response(row, *, inline=False):
         labels = ops.financial_record_labels(row)
+        disposition = "inline" if inline else "attachment"
         headers = {
-            "Content-Disposition": f'attachment; filename="{row.filename}"',
+            "Content-Disposition": f'{disposition}; filename="{row.filename}"',
             "X-Content-SHA256": row.content_hash,
+            "X-Content-Type-Options": "nosniff",
             "X-VentureLab-Data-Class": labels["data_class"],
         }
         if labels["demo_label"]:
             headers["X-VentureLab-Demo-Label"] = labels["demo_label"]
         if labels["provenance_warning"]:
             headers["X-VentureLab-Provenance-Warning"] = labels["provenance_warning"]
-        return Response(content=data, media_type=row.mime, headers=headers)
+        return Response(content=ops.artifact_bytes(settings, row), media_type=row.mime, headers=headers)
+
+    @app.get("/api/artifacts/{artifact_id}/download")
+    def download(artifact_id: str, request: Request, session: Session = Depends(db)):
+        if not token_ok(settings, request.cookies.get(COOKIE)):
+            raise Unauthorized()
+        return artifact_response(ops.get_artifact(session, artifact_id))
 
     @app.get("/api/artifacts/{artifact_id}/preview")
     def preview(artifact_id: str, session: Session = Depends(db)):
@@ -658,15 +661,7 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
         if not token_ok(settings, request.cookies.get(COOKIE)):
             raise Unauthorized()
         row = ops.get_preview_pdf(session, ops.get_artifact(session, artifact_id))
-        return Response(
-            content=ops.artifact_bytes(settings, row),
-            media_type="application/pdf",
-            headers={
-                "Content-Disposition": f'inline; filename="{row.filename}"',
-                "X-Content-SHA256": row.content_hash,
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
+        return artifact_response(row, inline=True)
 
     @app.post("/api/findings/{finding_id}/resolve")
     def resolve(finding_id: str, payload: ResolveIn, session: Session = Depends(db)):
@@ -683,7 +678,7 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
     @app.get("/api/costs")
     def costs():
         month = datetime.now(UTC).strftime("%Y-%m")
-        summary = CostLedger(settings.app_db).summary(month=month)
+        summary = app.state.cost_ledger.summary(month=month)
         return {
             "month": month,
             "known_ticks": summary["known_ticks"],

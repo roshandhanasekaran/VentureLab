@@ -14,6 +14,7 @@
 | Connect an application or worker | [API and data contracts](api-contract.md) and [architecture decisions](architecture.md) |
 | Review an analytical conclusion | [Evidence, market sizing and versioning](research-decisions.md) |
 | Ask Jev for a probability and decide in code | [Jev judgments](JEV.md) |
+| Reproduce local API performance measurements | [Workload and results](workbench-performance.md) |
 | Verify the package or pick up the next product milestone | [Build status, evidence and handoff](../BUILD_STATUS.md) |
 | Find the original requirements | [Full implementation specification](VENTURELAB_IMPLEMENTATION_PLAN.md) |
 

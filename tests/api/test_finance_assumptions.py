@@ -1,6 +1,9 @@
 """New and historical inputs must match the financial projection users actually receive."""
 
 import hashlib
+import io
+import json
+import zipfile
 from decimal import Decimal
 from pathlib import Path
 
@@ -169,3 +172,9 @@ def test_conditional_inputs_propagate_to_files_and_history(client, customer_fixt
     assisted = client.post(prefix + "/runs", json={"mode": "assisted"}).raise_for_status().json()
     assert assisted["fictional"] is expected
     assert all(t["fictional"] is expected for t in assisted["tasks"])
+    first = next(t for t in assisted["tasks"] if t["stage"] == "intake")
+    handoff = client.get("/api/tasks/" + first["id"] + "/export").raise_for_status()
+    with zipfile.ZipFile(io.BytesIO(handoff.content)) as archive:
+        labels = json.loads(archive.read("classification.json"))
+    assert labels["fictional"] is expected
+    assert labels["presented_as_research"] is False

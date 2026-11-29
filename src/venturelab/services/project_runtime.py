@@ -12,6 +12,7 @@ from venturelab.appkit.inputs import validated_finance_assumptions
 from venturelab.contracts import Limits, TaskEnvelope
 from venturelab.errors import AppError, ConflictError, NotFound, PaidApiDisabled
 from venturelab.handoff import canonical_json, native_manifest
+from venturelab.providers.ledger import ticks_to_usd
 from venturelab.skill_tools import STAGE_SKILLS, fixture_skill_inputs, local_limits, skill_grants
 from venturelab.skill_tools.gates import GATE_VERSION, gate_implementation_pin
 from venturelab.skills import SkillRegistry
@@ -55,6 +56,21 @@ def load_plan(db, run_id):
     if not row:
         raise NotFound("project workflow plan")
     return json.loads(row[0])
+
+
+def run_labels(plan):
+    """Read immutable plans predating financial input labels without changing their digest."""
+    from .operations import project_labels
+
+    labels = plan["labels"]
+    assumption = plan.get("assumption") or {}
+    return project_labels(
+        labels["data_class"],
+        labels["fictional"]
+        or assumption.get("fictional", False)
+        or assumption.get("customer", {}).get("fictional", False)
+        or assumption.get("vendor", {}).get("fictional", False),
+    )
 
 
 def admit(session, settings, project_id, payload, key=None):
@@ -226,7 +242,7 @@ def task_view(plan, run_id, task, deps):
         else "none",
         "schema_version": 1,
         "presented_as_research": False,
-        **plan["labels"],
+        **run_labels(plan),
     }
 
 
@@ -250,7 +266,7 @@ def envelope(view):
     )
 
 
-def public_run(session, row):
+def public_run(session, row, *, cost_ledger=None):
     with transaction(session) as (db, engine):
         plan = load_plan(db, row.id)
         snapshot = engine.snapshot(row.id)
@@ -284,7 +300,17 @@ def public_run(session, row):
             if snapshot["status"] in ("succeeded", "cancelled")
             else {"active": ["pause", "cancel"], "paused": ["resume", "cancel"]}.get(control, [])
         )
+        billing = {}
+        if cost_ledger is not None and row.mode == "api":
+            with cost_ledger.in_transaction(db) as ledger:
+                amounts = ledger.summary(run_id=row.id)
+            billing["api_cost"] = {
+                "known_usd": ticks_to_usd(amounts["known_ticks"]),
+                "reserved_usd": ticks_to_usd(amounts["held_ticks"]),
+                "uncertain_requests": amounts["uncertain_requests"],
+            }
         return {
+            **billing,
             "id": row.id,
             "project_id": row.project_id,
             "parent_run_id": row.parent_run_id,
@@ -305,7 +331,7 @@ def public_run(session, row):
             "tasks": tasks,
             "core_snapshot": snapshot,
             "presented_as_research": False,
-            **plan["labels"],
+            **run_labels(plan),
         }
 
 

@@ -32,7 +32,7 @@ import {
   Sun,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 
 const benchmarkDistribution = import.meta.env.VITE_BENCHMARK_HOME === "true" || import.meta.env.VITE_BENCHMARK_SNAPSHOT_ONLY === "true";
@@ -129,7 +129,7 @@ export function Shell() {
     }
   }, [projectId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function onKey(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -271,7 +271,7 @@ export function Shell() {
             ) : null}
           </nav>
           <div className={`ml-auto flex flex-wrap items-center justify-end gap-2 ${benchmark ? "" : "basis-full sm:basis-auto"}`}>
-            <Button ref={searchButton} variant="outline" aria-label="Search" onClick={() => setSearchOpen(true)}>
+            <Button ref={searchButton} variant="outline" aria-label="Search" aria-haspopup="dialog" aria-expanded={searchOpen} aria-keyshortcuts="Control+K Meta+K" onClick={() => setSearchOpen(true)}>
               <Search className="size-4" />
               <span className="hidden lg:inline">Search</span>
             </Button>

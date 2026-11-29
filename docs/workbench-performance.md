@@ -6,15 +6,15 @@ The following measurements include the round trip and complete response body ove
 
 | Request | Median | p95 | Response bytes |
 | --- | ---: | ---: | ---: |
-| Projects, first 50 | 9.19 ms | 39.81 ms | 21,766 |
-| Projects, next 50 using the returned cursor | 10.06 ms | 38.43 ms | 21,766 |
-| Search, selective match | 33.02 ms | 132.04 ms | 3,439 |
-| Search, no match | 23.90 ms | 85.85 ms | 74 |
-| Project history, 50 runs | 94.25 ms | 395.14 ms | 557,156 |
-| Finance workspace, project and artifact metadata | 31.02 ms | 137.86 ms | 17,098 |
-| Saved 12-month model, authenticated JSON download | 6.44 ms | 26.03 ms | 10,451 |
+| Projects, first 50 | 13.65 ms | 44.14 ms | 21,766 |
+| Projects, next 50 using the returned cursor | 13.74 ms | 46.40 ms | 21,766 |
+| Search, selective match | 54.37 ms | 118.08 ms | 3,439 |
+| Search, no match | 36.25 ms | 96.43 ms | 74 |
+| Project history, 50 runs | 186.49 ms | 445.82 ms | 557,156 |
+| Finance workspace, project and artifact metadata | 58.93 ms | 130.40 ms | 17,332 |
+| Saved 12-month model, authenticated JSON download | 10.70 ms | 37.17 ms | 10,451 |
 
-The shared Linux 6.18.57 x86-64 test host used Python 3.12.14, SQLite 3.53.1 and an Intel Xeon Platinum 8573C with a four-core cgroup quota and 16 GiB memory limit. Other build and test processes were active. The server process finished at 182.7 MiB RSS, also its observed process high-water mark. SQLite pages occupied 8.36 MiB. The entire temporary data directory, including the WAL and artifacts, occupied 12.70 MiB. Server memory excludes the client and temporary Office converter processes.
+The shared Linux 6.18.57 x86-64 test host used Python 3.12.14, SQLite 3.53.1 and an Intel Xeon Platinum 8573C with a four-core cgroup quota and 16 GiB memory limit. Other build and test processes were active. The server process finished at 184.0 MiB RSS, also its observed process high-water mark. SQLite pages occupied 8.35 MiB. The entire temporary data directory, including the WAL and artifacts, occupied 12.70 MiB. Server memory excludes the client and temporary Office converter processes.
 
 History returned the largest payload and had the slowest p95. It included task lists and canonical snapshots for 50 runs. These single-client warm-read figures characterize a local installation. They do not measure cold startup, concurrent writers, remote network delay or browser rendering.
 

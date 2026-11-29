@@ -63,13 +63,13 @@ def export(session, settings, run_id, task_id, *, for_dispatch=False):
         with zipfile.ZipFile(buf, mode="a") as archive:
             archive.writestr(
                 zipfile.ZipInfo("classification.json"),
-                canonical_json({**plan["labels"], "presented_as_research": False}),
+                canonical_json({**rt.run_labels(plan), "presented_as_research": False}),
             )
             for f in archive.namelist():
                 text = archive.read(f)
                 if any(secret.encode() in text for secret in settings.secret_values() if secret):
                     raise ConflictError("The handoff contains a configured credential.")
-        return buf.getvalue(), plan["labels"]
+        return buf.getvalue(), rt.run_labels(plan)
 
 
 def receive(session, settings, run_id, task_id, payload, decision=None):
@@ -97,7 +97,7 @@ def receive(session, settings, run_id, task_id, payload, decision=None):
             ).fetchone()
         )
         plan = rt.load_plan(db, run_id)
-        labels = plan["labels"]
+        labels = rt.run_labels(plan)
         pinned = {tuple(pin) for pin in plan["source_pins"]}
     # Release the inspector's read snapshot before the native service opens its own transaction.
     session.commit()

@@ -78,6 +78,7 @@ export type Artifact = {
   demo_label: string | null;
   download_path: string;
   pdf_path?: string | null;
+  provenance_warning?: string | null;
 };
 
 export type Task = {
@@ -110,6 +111,7 @@ export type Run = {
   presented_as_research: boolean;
   created_at: string;
   event_seq: number;
+  api_cost?: { known_usd: string; reserved_usd: string; uncertain_requests: number };
   available_actions?: ("pause" | "resume" | "cancel")[];
   project_id?: string;
   runtime?: string;

@@ -960,9 +960,9 @@ def public_task(row: TaskRow) -> dict:
     }
 
 
-def public_run(session: Session, row: RunRow) -> dict:
+def public_run(session: Session, row: RunRow, *, cost_ledger=None) -> dict:
     if row.runtime == project_runtime.RUNTIME:
-        return project_runtime.public_run(session, row)
+        return project_runtime.public_run(session, row, cost_ledger=cost_ledger)
     labels = financial_record_labels(row)
     tasks = session.scalars(select(TaskRow).where(TaskRow.run_id == row.id)).all()
     return {
@@ -1084,7 +1084,16 @@ def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
             "assumed",
         )
     elif task.skill == "customer-and-venture-finance":
-        assumption = _frozen_finance_inputs(latest_assumption(session, project.id))
+        admitted = (
+            session.get(AssumptionRow, run.assumption_version_id) if run.assumption_version_id else None
+        )
+        if run.project_id != project.id or admitted is None or admitted.project_id != project.id:
+            raise AppError(
+                "assumption_pin_unavailable",
+                "The historical run has no resolvable project assumption version.",
+                409,
+            )
+        assumption = _frozen_finance_inputs(admitted)
         model = present_case(
             assumption.customer_json,
             assumption.vendor_json,

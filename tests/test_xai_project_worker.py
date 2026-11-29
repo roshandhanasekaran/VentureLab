@@ -269,3 +269,37 @@ def test_remote_acknowledgement_is_polled_with_get_only(admitted, monkeypatch):
         "held_ticks": 0,
         "uncertain_requests": 0,
     }
+
+
+def test_authenticated_run_cost_separates_receipts_holds_and_other_runs(admitted):
+    from venturelab.providers import BudgetPolicy, RequestBound, RequestIntent
+
+    settings, project, run, _ = admitted
+    ledger = CostLedger(settings.app_db)
+    ledger.configure(BudgetPolicy(enabled=True, run_limit_ticks=1000, month_limit_ticks=2000))
+    bound = RequestBound(10, 5, 2, 1)
+    for task, scope in (("settled", run), ("unknown", run), ("elsewhere", "other-run")):
+        intent = RequestIntent(task, project, scope, task, "test", "local-model", "a" * 64, bound)
+        ledger.reserve(intent)
+        ledger.begin_dispatch(task)
+        if task == "unknown":
+            ledger.mark_unknown(task)
+        else:
+            ledger.reconcile(task, actual_ticks=12 if task == "settled" else 25)
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
+        endpoint = f"/api/runs/{run}"
+        assert client.get(endpoint).status_code == 401
+        assert client.get("/api/session", headers=ORIGIN).status_code == 200
+        response = client.get(endpoint)
+        assert response.status_code == 200, response.text
+        assert response.json()["api_cost"] == {
+            "known_usd": "0.0000000012",
+            "reserved_usd": "0.0000000025",
+            "uncertain_requests": 1,
+        }
+        ledger.reconcile("unknown", actual_ticks=8)
+        assert client.get(endpoint).json()["api_cost"] == {
+            "known_usd": "0.0000000020",
+            "reserved_usd": "0.0000000000",
+            "uncertain_requests": 0,
+        }

@@ -23,6 +23,12 @@ TICKS_PER_USD = 10_000_000_000
 _MAX_INT = 2**63 - 1
 
 
+def ticks_to_usd(ticks: int) -> str:
+    """Serialize exact USD independently of the caller's decimal context."""
+    units, remainder = divmod(ticks, TICKS_PER_USD)
+    return f"{units}.{remainder:010d}"
+
+
 class BudgetDenied(RuntimeError):
     """The durable policy has denied admission or dispatch."""
 
@@ -478,11 +484,6 @@ class CostLedger:
         row = self.get(intent_id)
         spec = row["spec"]
 
-        def dollars(ticks: int) -> str:
-            # String arithmetic is independent of caller Decimal context.
-            units, remainder = divmod(ticks, TICKS_PER_USD)
-            return f"{units}.{remainder:010d}"
-
         return ProviderRequest(
             schema_version=1,
             project_id=row["project_id"],
@@ -494,8 +495,8 @@ class CostLedger:
             input_hash=spec["input_hash"],
             dispatch_state=row["state"],
             provider_id=row["provider_request_id"],
-            reserved_cost_usd=dollars(row["reserved_ticks"]),
-            actual_cost_usd=None if row["actual_ticks"] is None else dollars(row["actual_ticks"]),
+            reserved_cost_usd=ticks_to_usd(row["reserved_ticks"]),
+            actual_cost_usd=None if row["actual_ticks"] is None else ticks_to_usd(row["actual_ticks"]),
         )
 
     def summary(self, *, run_id: str | None = None, month: str | None = None) -> dict[str, int]:

@@ -242,3 +242,63 @@ def test_fictional_source_marks_otherwise_unlabelled_inputs_and_exports(client, 
     calc = client.post(base + "/finance/calculate", json={})
     assert calc.status_code == 200, calc.text
     assert calc.json()["model"]["fictional"] and all(a["fictional"] for a in calc.json()["artifacts"])
+
+
+def test_draining_older_queued_finance_run_keeps_the_admitted_price(client, settings):
+    from venturelab.services import operations as ops
+    from venturelab.storage.orm import JobRow, TaskRow
+    from venturelab.util import utcnow
+
+    pid = project(client, "Migrated worker")
+    base = f"/api/projects/{pid}"
+    original = client.post(base + "/assumptions", json={"customer": _customer(), "vendor": _vendor()}).json()
+    with client.app.state.session_factory() as session:
+        parent = ops.get_project(session, pid)
+        run = ops._open_run(
+            session,
+            settings,
+            parent,
+            mode="fixture",
+            workflow="example",
+            title="Historical",
+            assumption_id=original["id"],
+        )
+        session.flush()
+        now = utcnow()
+        task = TaskRow(
+            id="old-finance",
+            project_id=pid,
+            run_id=run.id,
+            role="Financial Analyst",
+            skill="customer-and-venture-finance",
+            objective="Calculate the frozen model.",
+            status="queued",
+            input_manifest_hash="f" * 64,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(task)
+        session.flush()
+        session.add(
+            JobRow(
+                id="legacy-finance-job",
+                kind="execute_task",
+                payload_json={"task_id": task.id},
+                status="queued",
+                run_id=run.id,
+                task_id=task.id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        session.commit()
+    edit = client.post(
+        base + "/assumptions", json={"customer": _customer(total_energy_bill_gbp="1000"), "vendor": _vendor()}
+    )
+    assert edit.status_code == 201, edit.text
+    tick = client.post("/api/worker/tick")
+    assert tick.status_code == 200, tick.text
+    records = client.get(base).json()["artifacts"]
+    model = next(a for a in records if a["kind"] == "model_results")
+    assert model["assumption_version_id"] == original["id"] and model["freshness"] == "stale"
+    assert float(client.get(model["download_path"]).json()["customer"]["gross_annual_saving_gbp"]) == 14400

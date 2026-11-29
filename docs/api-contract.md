@@ -57,3 +57,9 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 
 
 For assumption edits, send `expected_version` from the most recent `revision_ref.version` (zero for the first version). A concurrent change or superseded evidence pin returns 409. Each optional `evidence` entry includes `source_id`, `version` and `locator`. Omitting the field inherits the previous pins. An empty list clears them. The project must allow local processing of each passage. Fixture evidence makes the dependent calculation fictional.
+
+## Workbench search
+
+Open search with Ctrl+K or Cmd+K. Arrow keys move through results, Enter opens the selection, and Escape closes the palette. Workbench actions are available immediately. Record results span all projects in the current local session. A selected run opens its workspace. Claim and source links preserve the project, record ID, store and version, including after a reload. A missing or revoked selection displays its unavailable state. The standalone benchmark distribution searches its own pages without making project API requests.
+
+`GET /api/search?q=term` accepts up to 200 characters, trims surrounding whitespace and returns `query`, `projects`, `runs`, `claims` and `sources`. Each record group contains at most 20 matches. An empty term returns four empty groups. Search uses literal substrings in project names, run titles, claim assertions and source titles, and accepts record IDs. Source results carry metadata only. Their locations point to the exact matching revision. Search and claim inspection check current local processing grants, including grants on cited evidence and retained social-source expiry.

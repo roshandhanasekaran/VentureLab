@@ -1,4 +1,5 @@
 import { AssumptionEditor, type Assumption } from "./assumption-editor";
+import { RunCost } from "./run-cost";
 import { RunStart } from "./run-start";
 import { SourceReader } from "@/pages/source-reader";
 import { SkillAdvice } from "@/features/skill-advice/SkillAdvice";
@@ -440,7 +441,7 @@ export function RunsPage() {
               </div>
               <div>
                 <dt className="micro">Cost</dt>
-                <dd>{selected.mode === "fixture" ? "No provider charges for this fixture." : "Usage amount unknown."}</dd>
+                <dd><RunCost run={selected}/></dd>
               </div>
             </dl>
           )}
@@ -571,38 +572,85 @@ export function EvidencePage() {
   const claimId = params.get("claim");
   const sourceId = params.get("source");
   const store = params.get("store");
-  const version = params.has("version") ? Number(params.get("version")) : undefined;
-  const validVersion = version === undefined || (Number.isSafeInteger(version) && version > 0);
+  const version = params.has("version")
+    ? Number(params.get("version"))
+    : undefined;
+  const validVersion =
+    version === undefined || (Number.isSafeInteger(version) && version > 0);
   const base = "/api/projects/" + encodeURIComponent(projectId);
   const claimRecords = useQuery({
     queryKey: ["project", projectId, "claims", claimId, store, version],
-    enabled: !sourceId, gcTime: 0, refetchOnMount: "always",
-    queryFn: () => api<{claims: Claim[]}>(base + "/claims"),
+    enabled: !sourceId,
+    gcTime: 0,
+    refetchOnMount: "always",
+    queryFn: () => api<{ claims: Claim[] }>(base + "/claims"),
   });
   const legacySources = useQuery({
     queryKey: ["project", projectId, "legacy-sources", sourceId],
-    enabled: !!sourceId && store === "legacy", gcTime: 0, refetchOnMount: "always",
-    queryFn: () => api<{sources: Source[]}>(base + "/sources"),
+    enabled: !!sourceId && store === "legacy",
+    gcTime: 0,
+    refetchOnMount: "always",
+    queryFn: () => api<{ sources: Source[] }>(base + "/sources"),
   });
-  const claims = !claimRecords.isFetching ? claimRecords.data?.claims ?? [] : [];
-  const selected = claimId ? claims.find((item) => item.id === claimId &&
-    (!store || (item.store ?? "workbench") === store) && (version === undefined || (item.version ?? 1) === version))
+  const claims = !claimRecords.isFetching
+    ? (claimRecords.data?.claims ?? [])
+    : [];
+  const selected = claimId
+    ? claims.find(
+        (item) =>
+          item.id === claimId &&
+          (!store || (item.store ?? "workbench") === store) &&
+          (version === undefined || (item.version ?? 1) === version),
+      )
     : claims[0];
-  const openSource = (id: string, revision: number) => setParams({
-    source: id, store: "canonical", version: String(revision),
-  });
+  const openSource = (id: string, revision: number) =>
+    setParams({
+      source: id,
+      store: "canonical",
+      version: String(revision),
+    });
   if (sourceId) {
-    const legacy = !legacySources.isFetching && legacySources.data?.sources.find((item) => item.id === sourceId && item.canonical_store !== "project_evidence");
-    return <section>
-      <Link className="text-sm underline" to={`/p/${encodeURIComponent(projectId)}/evidence`}>Evidence library</Link>
-      <h1>Source inspector</h1>
-      {!validVersion ? <p role="status">The selected source revision is unavailable.</p>
-      : store === "legacy" ? <Region query={legacySources} label="source">{legacy && (version === undefined || version === 1)
-        ? <section className="mt-4 space-y-2"><h2>{legacy.title}</h2><p>Legacy source · v1</p><p>{legacy.excerpt || "No excerpt is available."}</p></section>
-        : <p role="status">The selected source is unavailable.</p>}</Region>
-      : <SourceReader key={params.toString()} projectId={projectId} initialSource={sourceId}
-          initialVersion={version} initialLocator={params.get("locator") ?? ""} onSelect={openSource} />}
-    </section>;
+    const legacy =
+      !legacySources.isFetching &&
+      legacySources.data?.sources.find(
+        (item) =>
+          item.id === sourceId && item.canonical_store !== "project_evidence",
+      );
+    return (
+      <section>
+        <Link
+          className="text-sm underline"
+          to={`/p/${encodeURIComponent(projectId)}/evidence`}
+        >
+          Evidence library
+        </Link>
+        <h1>Source inspector</h1>
+        {!validVersion ? (
+          <p role="status">The selected source revision is unavailable.</p>
+        ) : store === "legacy" ? (
+          <Region query={legacySources} label="source">
+            {legacy && (version === undefined || version === 1) ? (
+              <section className="mt-4 space-y-2">
+                <h2>{legacy.title}</h2>
+                <p>Legacy source · v1</p>
+                <p>{legacy.excerpt || "No excerpt is available."}</p>
+              </section>
+            ) : (
+              <p role="status">The selected source is unavailable.</p>
+            )}
+          </Region>
+        ) : (
+          <SourceReader
+            key={params.toString()}
+            projectId={projectId}
+            initialSource={sourceId}
+            initialVersion={version}
+            initialLocator={params.get("locator") ?? ""}
+            onSelect={openSource}
+          />
+        )}
+      </section>
+    );
   }
   const inspector = selected && (
     <div className="space-y-3 text-sm">
@@ -613,22 +661,47 @@ export function EvidencePage() {
       <p>
         <StatusText value={selected.support_status} />
       </p>
-      {selected.fictional && <p>This cannot be marked as supported research.</p>}
-      <p>Scope: {selected.scope || "Unknown"}. Units: {selected.units || "Unknown"}.</p>
+      {selected.fictional && (
+        <p>This cannot be marked as supported research.</p>
+      )}
+      <p>
+        Scope: {selected.scope || "Unknown"}. Units:{" "}
+        {selected.units || "Unknown"}.
+      </p>
       <p>{selected.caveats || "No caveats stored."}</p>
-      {selected.citations?.map((ref) => <Link key={JSON.stringify(ref)} className="block underline" to={{search: new URLSearchParams({
-        source: ref.source_id, version: String(ref.version), store: "canonical", locator: ref.locator,
-      }).toString()}}>{ref.source_id} · v{ref.version} · {ref.locator}</Link>)}
-      <p className="text-muted-foreground">Published Unknown. Retrieved Unknown.</p>
+      {selected.citations?.map((ref) => (
+        <Link
+          key={JSON.stringify(ref)}
+          className="block underline"
+          to={{
+            search: new URLSearchParams({
+              source: ref.source_id,
+              version: String(ref.version),
+              store: "canonical",
+              locator: ref.locator,
+            }).toString(),
+          }}
+        >
+          {ref.source_id} · v{ref.version} · {ref.locator}
+        </Link>
+      ))}
+      <p className="text-muted-foreground">
+        Published Unknown. Retrieved Unknown.
+      </p>
     </div>
   );
   return (
     <Region query={claimRecords} label="evidence">
       <h1>Evidence</h1>
-      {claimId && !selected && !claimRecords.isFetching && <p role="status">The selected claim is unavailable.</p>}
+      {claimId && !selected && !claimRecords.isFetching && (
+        <p role="status">The selected claim is unavailable.</p>
+      )}
       {claims.length === 0 ? (
         <div className="mt-4">
-          <EmptyState title="No claims" body="They appear after a run or an imported result. Support stays unreviewed until a source is checked." />
+          <EmptyState
+            title="No claims"
+            body="They appear after a run or an imported result. Support stays unreviewed until a source is checked."
+          />
         </div>
       ) : (
         <div className="mt-4 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -644,9 +717,21 @@ export function EvidencePage() {
               </thead>
               <tbody>
                 {claims.map((claim) => (
-                  <tr key={JSON.stringify([claim.store, claim.id, claim.version])} className={`h-11 border-t border-border ${claim === selected ? "bg-accent" : ""}`}>
+                  <tr
+                    key={JSON.stringify([claim.store, claim.id, claim.version])}
+                    className={`h-11 border-t border-border ${claim === selected ? "bg-accent" : ""}`}
+                  >
                     <td data-label="Claim">
-                      <button className="text-left" onClick={() => setParams({ claim: claim.id, store: claim.store ?? "workbench", version: String(claim.version ?? 1) })}>
+                      <button
+                        className="text-left"
+                        onClick={() =>
+                          setParams({
+                            claim: claim.id,
+                            store: claim.store ?? "workbench",
+                            version: String(claim.version ?? 1),
+                          })
+                        }
+                      >
                         {claim.assertion}
                       </button>
                     </td>
@@ -659,11 +744,20 @@ export function EvidencePage() {
               </tbody>
             </table>
           </div>
-          <aside aria-label="Claim inspector" className="order-first min-w-0 border-b border-border pb-4 xl:order-none xl:border-b-0 xl:border-l xl:pl-6">{inspector}</aside>
+          <aside
+            aria-label="Claim inspector"
+            className="order-first min-w-0 border-b border-border pb-4 xl:order-none xl:border-b-0 xl:border-l xl:pl-6"
+          >
+            {inspector}
+          </aside>
         </div>
       )}
-    <SourceReader key={projectId} projectId={projectId} claimId={selected?.store === "research" ? undefined : selected?.id} />
-    <SkillAdvice projectId={projectId} />
+      <SourceReader
+        key={projectId}
+        projectId={projectId}
+        claimId={selected?.store === "research" ? undefined : selected?.id}
+      />
+      <SkillAdvice projectId={projectId} />
     </Region>
   );
 }
@@ -859,6 +953,7 @@ export function DownloadsPage() {
               <tr key={artifact.id} className="h-11 border-t border-border">
                 <td data-label="File">
                   <a href={artifact.download_path}>{artifact.filename}</a>
+                  {artifact.provenance_warning && <p className="my-1 text-sm"><strong>Historical file. </strong>{artifact.provenance_warning}</p>}
                   {artifact.pdf_path && <a className="block text-xs underline" href={artifact.pdf_path} target="_blank" rel="noreferrer" aria-label={"Open PDF preview of " + artifact.filename}>Open PDF preview</a>}
                 </td>
                 <td data-label="Freshness">
