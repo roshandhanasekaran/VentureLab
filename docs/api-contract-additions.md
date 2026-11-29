@@ -47,7 +47,7 @@ The filename is metadata. The store hashes the bytes and keeps earlier versions.
 
 `POST /api/projects/{project_id}/experiments` opens an experiment. `fictional` is required. `POST /api/projects/{project_id}/experiments/{experiment_id}/outcomes` records `evidence_kind` of `interview`, `social`, `simulated`, or `paid_pilot`. An interview or paid pilot needs `reference_id`. Social and simulated outcomes are not primary. `refutes: true` is not counted as support. `GET /api/projects/{project_id}/experiments` returns the counts.
 
-`POST /api/projects/{project_id}/funding/scenarios` calls the installed `venturelab-funding` procedure. `candidates` are returned with `cash_effect: excluded`. A programme amount does not enter cash unless the caller also puts that amount on a milestone receipt. Set `fictional: true` for the acceptance examples. The response says `presented_as_research: false`.
+`POST /api/projects/{project_id}/funding/scenarios` calls the installed `venturelab-funding` procedure twice and does not change that skill. The skill adds scenario receipts into one cash line, so the default call zeroes those receipts. `peak_unfunded_need`, `capital_to_maintain_buffer`, and `schedule` are that committed-only path. `scenario_path` repeats the calculation with scenario receipts included. `candidates` stay `cash_effect: excluded` on both paths. A late committed receipt does not erase an earlier cash gap. Set `fictional: true` for the acceptance examples. The response says `presented_as_research: false`.
 
 ## Appraisal
 

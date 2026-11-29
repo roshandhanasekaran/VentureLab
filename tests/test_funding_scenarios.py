@@ -77,6 +77,84 @@ def test_candidate_award_is_excluded_and_cash_matches_the_hand_total(tmp_path):
     )
     assert Decimal(short["peak_unfunded_need"]) == Decimal(3000)
     assert Decimal(short["capital_to_maintain_buffer"]) == Decimal(3000)
+    assert short["default_basis"] == "committed"
+    assert Decimal(short["scenario_path"]["peak_unfunded_need"]) == Decimal(3000)
+
+
+def test_late_award_and_delayed_scenario_receipt_do_not_fund_the_default_gap(tmp_path):
+    store = CurriculumStore(tmp_path / "funding.sqlite")
+    late = _run(
+        store,
+        "late-award",
+        "5000",
+        "0",
+        [
+            {
+                "month": 1,
+                "objective": "FICTIONAL month-one cost",
+                "cost": "8000",
+                "committed_receipts": "0",
+                "scenario_receipts": "0",
+            },
+            {
+                "month": 6,
+                "objective": "FICTIONAL late committed award",
+                "cost": "0",
+                "committed_receipts": "10000",
+                "scenario_receipts": "0",
+            },
+        ],
+        [],
+    )
+    assert Decimal(late["peak_unfunded_need"]) == Decimal(3000)
+    assert Decimal(late["scenario_path"]["peak_unfunded_need"]) == Decimal(3000)
+    assert late["schedule"][0]["closing_cash"] == "-3000"
+    assert late["schedule"][1]["closing_cash"] == "7000"
+    delayed = _run(
+        store,
+        "delayed-scenario",
+        "5000",
+        "0",
+        [
+            {
+                "month": 1,
+                "objective": "FICTIONAL month-one cost",
+                "cost": "8000",
+                "committed_receipts": "0",
+                "scenario_receipts": "10000",
+            }
+        ],
+        [],
+    )
+    assert delayed["cash_includes_scenario_receipts"] is False
+    assert Decimal(delayed["peak_unfunded_need"]) == Decimal(3000)
+    assert Decimal(delayed["scenario_path"]["peak_unfunded_need"]) == Decimal(0)
+    assert delayed["scenario_path"]["cash_includes_scenario_receipts"] is True
+    postponed = _run(
+        store,
+        "postponed-scenario",
+        "5000",
+        "0",
+        [
+            {
+                "month": 1,
+                "objective": "FICTIONAL month-one cost",
+                "cost": "8000",
+                "committed_receipts": "0",
+                "scenario_receipts": "0",
+            },
+            {
+                "month": 5,
+                "objective": "FICTIONAL delayed scenario receipt",
+                "cost": "0",
+                "committed_receipts": "0",
+                "scenario_receipts": "10000",
+            },
+        ],
+        [],
+    )
+    assert Decimal(postponed["peak_unfunded_need"]) == Decimal(3000)
+    assert Decimal(postponed["scenario_path"]["peak_unfunded_need"]) == Decimal(3000)
     with pytest.raises(ValueError, match="source"):
         _run(
             store,

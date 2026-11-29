@@ -1,7 +1,9 @@
-"""Funding scenarios. Candidate awards stay out of the cash calculation.
+"""Funding scenarios. The default cash path uses committed receipts only.
 
-Cash uses the installed venturelab-funding procedure. A programme amount changes
-the result only when the caller also puts that amount on a milestone receipt.
+The installed venturelab-funding procedure adds scenario receipts into the same
+cash line. This module does not change that skill. It calls the procedure twice:
+once with scenario receipts removed, and once with them kept. The first result
+is the default path. A programme record still does not enter either path.
 """
 
 import json
@@ -44,31 +46,41 @@ def run_funding_scenario(
         raise ValueError("scenario_id is required")
     listed = [] if candidates is None else [dict(item) for item in candidates]
     excluded = [_candidate(item) for item in listed]
-    payload = {
+    supplied = [_milestone(item) for item in milestones]
+    committed_milestones = [{**item, "scenario_receipts": "0"} for item in supplied]
+    base = {
         "fixture": fictional,
         "currency": currency,
         "opening_cash": opening_cash,
         "minimum_buffer": minimum_buffer,
-        "milestones": [_milestone(item) for item in milestones],
     }
-    output = execute_skill("venturelab-funding", payload)
-    hand = _hand_cash(opening_cash, minimum_buffer, payload["milestones"])
-    if Decimal(output["peak_unfunded_need"]) != hand["peak_unfunded_need"]:
-        raise RuntimeError("funding procedure disagreed with the milestone cash identity")
-    if Decimal(output["capital_to_maintain_buffer"]) != hand["capital_to_maintain_buffer"]:
-        raise RuntimeError("funding procedure disagreed with the buffer identity")
+    committed = execute_skill("venturelab-funding", {**base, "milestones": committed_milestones})
+    scenario = execute_skill("venturelab-funding", {**base, "milestones": supplied})
+    _check_identity(opening_cash, minimum_buffer, committed_milestones, committed)
+    _check_identity(opening_cash, minimum_buffer, supplied, scenario)
+    payload = {**base, "milestones": supplied}
     result = {
         "scenario_id": scenario_id.strip(),
         "fictional": fictional,
         "presented_as_research": False,
         "figures": "fictional_fixture" if fictional else "supplied_assumptions",
+        "default_basis": "committed",
+        "cash_includes_scenario_receipts": False,
         "cash_includes_candidates": False,
-        "peak_unfunded_need": output["peak_unfunded_need"],
-        "capital_to_maintain_buffer": output["capital_to_maintain_buffer"],
-        "minimum_buffer": output["minimum_buffer"],
-        "receipt_basis": output["receipt_basis"],
-        "timing": output["timing"],
-        "schedule": output["schedule"],
+        "peak_unfunded_need": committed["peak_unfunded_need"],
+        "capital_to_maintain_buffer": committed["capital_to_maintain_buffer"],
+        "minimum_buffer": committed["minimum_buffer"],
+        "receipt_basis": committed["receipt_basis"],
+        "timing": committed["timing"],
+        "schedule": committed["schedule"],
+        "scenario_path": {
+            "cash_includes_scenario_receipts": True,
+            "peak_unfunded_need": scenario["peak_unfunded_need"],
+            "capital_to_maintain_buffer": scenario["capital_to_maintain_buffer"],
+            "receipt_basis": scenario["receipt_basis"],
+            "schedule": scenario["schedule"],
+            "note": "Scenario receipts are not the default cash path.",
+        },
         "excluded_candidates": excluded,
         "skill_version": "venturelab-funding",
     }
@@ -126,6 +138,14 @@ def _milestone(item: dict) -> dict:
         "committed_receipts": str(item["committed_receipts"]),
         "scenario_receipts": str(item["scenario_receipts"]),
     }
+
+
+def _check_identity(opening_cash: str, minimum_buffer: str, milestones: list[dict], output: dict) -> None:
+    hand = _hand_cash(opening_cash, minimum_buffer, milestones)
+    if Decimal(output["peak_unfunded_need"]) != hand["peak_unfunded_need"]:
+        raise RuntimeError("funding procedure disagreed with the milestone cash identity")
+    if Decimal(output["capital_to_maintain_buffer"]) != hand["capital_to_maintain_buffer"]:
+        raise RuntimeError("funding procedure disagreed with the buffer identity")
 
 
 def _hand_cash(opening_cash: str, minimum_buffer: str, milestones: list[dict]) -> dict:
