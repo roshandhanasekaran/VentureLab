@@ -1,0 +1,15 @@
+{
+  "message": {
+    "items": [
+      {
+        "DOI": "10.1000/example.heating",
+        "title": ["A simulated heating-control study"],
+        "URL": "https://doi.org/10.1000/example.heating",
+        "publisher": "Example Press",
+        "issued": {"date-parts": [[2025, 6, 1]]},
+        "author": [{"given": "Ada", "family": "Example"}],
+        "abstract": "<jats:p>The reported saving comes from a simulation, not a deployed estate.</jats:p>"
+      }
+    ]
+  }
+}
