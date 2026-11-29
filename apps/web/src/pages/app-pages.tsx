@@ -552,8 +552,11 @@ export function EvidencePage() {
   const inspector = selected && (
     <div className="space-y-3 text-sm">
       <p className="text-[15px] leading-6 font-medium">{selected.assertion}</p>
+      <p className="micro">PROVENANCE</p>
+      <p>{selected.provenance_kind}</p>
+      <p className="micro">SUPPORT</p>
       <p>
-        Provenance {selected.provenance_kind}. Support <StatusText value={selected.support_status} />
+        <StatusText value={selected.support_status} />
       </p>
       {selected.fictional && <p>This cannot be marked as supported research.</p>}
       <p>Scope: {selected.scope || "Unknown"}. Units: {selected.units || "Unknown"}.</p>
@@ -574,10 +577,10 @@ export function EvidencePage() {
             <table className="w-full text-sm">
               <caption className="sr-only">Claims</caption>
               <thead>
-                <tr className="micro text-left">
+                <tr className="text-left">
                   <th>Claim</th>
-                  <th>Provenance</th>
-                  <th>Support</th>
+                  <th className="micro">PROVENANCE</th>
+                  <th className="micro">SUPPORT</th>
                 </tr>
               </thead>
               <tbody>
