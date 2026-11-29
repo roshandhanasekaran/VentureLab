@@ -174,7 +174,11 @@ def _terminal_amount(terminal: Terminal, rate: Decimal) -> Decimal:
             or terminal.growth_rate_per_period is None
         ):
             raise ValueError("a Gordon terminal requires next_cash_flow and growth_rate_per_period")
+        if rate <= 0:
+            raise ValueError("a Gordon terminal requires a positive discount rate")
         growth = _decimal(terminal.growth_rate_per_period, "growth_rate_per_period")
+        if growth <= -1:
+            raise ValueError("Gordon growth_rate_per_period must be greater than -1")
         nxt = _decimal(terminal.next_cash_flow, "next_cash_flow")
         if nxt < 0:
             raise ValueError(
