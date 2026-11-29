@@ -10,11 +10,13 @@ Astra's commit `7f916de` is the core. The dashboard does not replace `workflow/e
 
 The Hacker News, GitHub, Crossref and OpenAlex live clients in `research/adapters.py` are temporary duplicates of PR #4's public-data adapters. `POST /api/projects/{id}/signals/search` stays behind `VENTURELAB_RESEARCH_LIVE`. When PR #4 lands, that route should call those adapters instead of httpx here.
 
-PDF text on upload still uses `pypdf` in `services/operations.py`, with no page cap. PR #4's `research/extract.py` is the shared capped reader: literal PDF strings, passage and character limits, and no Docling. Switch the upload path to that reader after PR #4 lands. Do not add a second PDF parser before then.
+PDF text on upload still uses `pypdf` in `services/operations.py`, with no page cap. PR #2 owns the bounded shared parser for uploads and fetched PDFs. Switch this path to that parser after it lands. PR #4's literal-only fallback reports partial extraction. A claim can cite a passage as complete only after its location and relevant context are verified. Do not add a second PDF parser before then.
+
+VL-001 through VL-008, the benchmark router, and the migration for in-flight jobs are on [PR #5](https://github.com/roshandhanasekaran/VentureLab/pull/5) at `68d238e`: `docs/astra-integration-decisions.md` and `docs/runtime-integration.md`. At admission the project app pins its inputs. Execution, recovery, accepted results and event ordering belong to `Workflow`. The workbench port waits on that register. This branch does not merge PR #1.
 
 ## Two dashboards — Astra's choice
 
-**Status: decided by Astra on PR #1, reviewed against `88b8685` and main `367b547`. `apps/web/` is VentureLab's one product dashboard.** The standalone `dashboard/` entry stays usable during the move. It is removed only after the replacements pass parity tests. The detailed recovery changes are on a separate Astra pull request. This note does not merge PR #1 and does not change its base.
+**Status: decided by Astra on PR #1, reviewed against `88b8685` and main `367b547`. `apps/web/` is VentureLab's one product dashboard.** The standalone `dashboard/` entry stays usable during the move. It is removed only after the replacements pass parity tests. The recovery changes and the decision register are on draft [PR #5](https://github.com/roshandhanasekaran/VentureLab/pull/5) at `68d238e`. This note does not merge PR #1 and does not change its base.
 
 `apps/web` keeps the project shell, finance, tablet layout and handoff. The 15-product benchmark views move into a project-independent `/benchmarks/*` section of that shell. That section keeps per-product sources, the CATALYST scenario, CSV exports, unknown values, historical snapshots and the saved-run hosted edition.
 
