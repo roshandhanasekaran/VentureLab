@@ -26,10 +26,11 @@ def test_fixture_buffer_gap_excludes_the_unawarded_call():
     output = execute_skill("venturelab-funding", skill_input_example("venturelab-funding"))
     assert output["fixture"] is True
     assert Decimal(output["peak_unfunded_need"]) == 0
-    assert Decimal(output["capital_to_maintain_buffer"]) == Decimal("8000")
-    assert output["receipt_basis"] == "committed"
-    assert Decimal(output["schedule"][0]["closing_cash"]) == Decimal("29000")
-    assert Decimal(output["schedule"][-1]["closing_cash"]) == Decimal("22000")
+    assert Decimal(output["capital_to_maintain_buffer"]) == Decimal("9000")
+    assert Decimal(output["unverified_committed"]) == Decimal("1000")
+    assert output["receipt_basis"] == "unverified"
+    assert Decimal(output["schedule"][0]["closing_cash"]) == Decimal("28000")
+    assert Decimal(output["schedule"][-1]["closing_cash"]) == Decimal("21000")
     candidate = {
         "name": "Example competition",
         "source_url": "https://example.org/call",
@@ -49,7 +50,7 @@ def test_scenario_receipts_change_cash_and_must_stay_labelled_scenario():
     data["milestones"][1]["scenario_receipts"] = "10000"
     output = execute_skill("venturelab-funding", data)
     assert output["receipt_basis"] == "scenario"
-    assert Decimal(output["schedule"][-1]["closing_cash"]) == Decimal("32000")
+    assert Decimal(output["schedule"][-1]["closing_cash"]) == Decimal("31000")
     short = skill_input_example("venturelab-funding")
     short["opening_cash"] = "0"
     short["minimum_buffer"] = "0"
@@ -81,6 +82,7 @@ def test_programmes_and_valuations_do_not_invent_amounts():
         }
     )
     assert unpaid["outcome"] == "not_cash" and unpaid["committed_amount"] is None
+    assert unpaid["classification"] == "commitment"
     blocked = {
         "name": "Innovate UK",
         "status": "received",
@@ -92,7 +94,12 @@ def test_programmes_and_valuations_do_not_invent_amounts():
         "received_on": "2026-11-29",
     }
     assert screen.programme_status(blocked)["committed_amount"] is None
+    assert screen.programme_status(blocked)["classification"] == "unverified"
     assert screen.receipt_slot(blocked) is None
+    unversioned = {**blocked, "access_status": "accessible"}
+    del unversioned["version"]
+    assert screen.programme_status(unversioned)["classification"] == "unverified"
+    assert screen.receipt_slot(unversioned) is None
     paid = {
         "name": "Innovate UK",
         "status": "received",
@@ -106,6 +113,16 @@ def test_programmes_and_valuations_do_not_invent_amounts():
     assert screen.programme_status(paid)["eligible"] is None
     assert screen.receipt_slot(paid) == "committed_receipts"
     assert screen.programme_status(paid)["committed_amount"] == "10000"
+    assert screen.programme_status(paid)["classification"] == "receipt"
+    covered = skill_input_example("venturelab-funding")
+    covered["opening_cash"] = "0"
+    covered["minimum_buffer"] = "0"
+    covered["milestones"] = [{"month": 1, "objective": "Pilot", "cost": "5000", "committed_receipts": "5000"}]
+    covered["programmes"] = [paid]
+    funded = execute_skill("venturelab-funding", covered)
+    assert funded["evidence_outcome"] == "calculated"
+    assert Decimal(funded["schedule"][0]["closing_cash"]) == 0
+    assert Decimal(funded["unverified_committed"]) == 0
     assert screen.valuation(None)["value"] is None
     assert (
         screen.valuation(

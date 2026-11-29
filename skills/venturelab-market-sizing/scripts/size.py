@@ -5,7 +5,7 @@ constraint, and it refuses headline-share and mismatched top-down shortcuts.
 It does not invent a count.
 """
 
-from decimal import ROUND_FLOOR, Decimal
+from decimal import ROUND_FLOOR, Decimal, localcontext
 
 from venturelab.review.market import MarketScope, market_size
 from venturelab.skill_tools.gates import traceable_reference
@@ -63,8 +63,10 @@ def explain(payload: dict) -> dict:
         annual_price=price,
         assumptions_version=payload["assumptions_version"],
     )
-    leads = min(payload["channel_reach"], payload["sales_capacity"], payload["serviceable_units"])
-    wins = int((Decimal(leads) * conversion).to_integral_value(rounding=ROUND_FLOOR))
+    with localcontext() as ctx:
+        ctx.prec = 56
+        leads = min(payload["channel_reach"], payload["sales_capacity"], payload["serviceable_units"])
+        wins = int((leads * conversion).to_integral_value(rounding=ROUND_FLOOR))
     lead_constraints = [
         name
         for name, value in (

@@ -117,7 +117,9 @@ def test_assisted_export_and_actual_result(assignment):
     scope = dict(project_id="p", run_id="run", task_id=exported.task_id, dispatch_id=dispatch)
     assert import_native_result(engine, payload, **scope)
     assert not import_native_result(engine, payload, **scope)
-    assert engine.claim("run", "worker").stage == "scope"
+    stored = next(task for task in engine.snapshot("run")["tasks"] if task["task_id"] == exported.task_id)
+    assert stored["status"] == "partial"
+    assert engine.claim("run", "worker") is None
 
 
 def test_verified_procedure_travels_with_native_assignment(assignment):

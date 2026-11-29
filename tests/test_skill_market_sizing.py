@@ -133,3 +133,25 @@ def test_same_scenario_values_do_not_create_a_spread_and_assumptions_can_be_labe
     assert "annual_price" in screen.input_status(labelled)["missing"]
     labelled["input_sources"]["annual_price"] = "source:"
     assert screen.input_status(labelled)["outcome"] == "insufficient_evidence"
+    conditional = execute_skill("venturelab-market-sizing", labelled)
+    assert conditional["annual_som_run_rate"] == "57600"
+    assert conditional["evidence_outcome"] == "insufficient_evidence"
+    assert conditional["unresolved_questions"]
+
+
+def test_helper_floor_matches_market_size_below_a_rounded_integer():
+    from decimal import localcontext
+
+    screen = load_script("venturelab-market-sizing", "size.py")
+    payload = skill_input_example("venturelab-market-sizing")
+    payload.update(
+        channel_reach=10,
+        sales_capacity=10,
+        serviceable_units=10,
+        deployment_capacity=100,
+        conversion="0.29999999999999999999999999999",
+    )
+    with localcontext() as ctx:
+        ctx.prec = 8
+        explained = screen.explain(payload)
+    assert explained["obtainable_units"] == 2

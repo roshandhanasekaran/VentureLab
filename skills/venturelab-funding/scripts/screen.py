@@ -15,6 +15,7 @@ def programme_status(record: dict) -> dict:
         "outcome": cash["outcome"],
         "eligible": cash["eligible"],
         "committed_amount": cash["committed_amount"],
+        "classification": cash["classification"],
         "missing": cash["missing"],
     }
 

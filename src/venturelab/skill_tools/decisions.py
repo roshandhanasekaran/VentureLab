@@ -125,27 +125,50 @@ class Funding(Exercise):
     programmes: list[Programme] = Field(default_factory=list)
 
     def evaluate(self):
+        from venturelab.skill_tools.gates import evidenced_receipt_total
+
+        evidenced = evidenced_receipt_total([programme.model_dump() for programme in self.programmes])
+        remaining = evidenced
+        unverified_total = Decimal(0)
         by_month = {}
-        for m in self.milestones:
+        for milestone in self.milestones:
+            backed = min(milestone.committed_receipts, remaining)
+            remaining -= backed
+            unverified = milestone.committed_receipts - backed
+            unverified_total += unverified
             entry = by_month.setdefault(
-                m.month, {"milestones": [], "uses": Decimal(0), "receipts": Decimal(0)}
+                milestone.month,
+                {
+                    "milestones": [],
+                    "uses": Decimal(0),
+                    "receipts": Decimal(0),
+                    "unverified_committed": Decimal(0),
+                },
             )
-            entry["uses"] += m.cost
-            entry["receipts"] += m.committed_receipts + m.scenario_receipts
-            entry["milestones"].append(m.objective)
+            entry["uses"] += milestone.cost
+            entry["receipts"] += backed + milestone.scenario_receipts
+            entry["unverified_committed"] += unverified
+            entry["milestones"].append(milestone.objective)
         cash, lowest, rows = self.opening_cash, self.opening_cash, []
         for month in sorted(by_month):
             entry = by_month[month]
             cash += entry["receipts"] - entry["uses"]
             lowest = min(lowest, cash)
             rows.append({"month": month, **entry, "closing_cash": cash})
+        if any(milestone.scenario_receipts for milestone in self.milestones):
+            basis = "scenario"
+        elif unverified_total:
+            basis = "unverified"
+        else:
+            basis = "committed"
         return {
             "currency": self.currency,
             "schedule": rows,
             "peak_unfunded_need": max(0, -lowest),
             "minimum_buffer": self.minimum_buffer,
             "capital_to_maintain_buffer": max(0, self.minimum_buffer - lowest),
-            "receipt_basis": "scenario" if any(m.scenario_receipts for m in self.milestones) else "committed",
+            "unverified_committed": unverified_total,
+            "receipt_basis": basis,
             "timing": "Month-end cash balances.",
         }
 
@@ -220,26 +243,53 @@ class Figure(StrictModel):
     model_version: Id
 
 
-_PROFIT_PHRASES = ("profit", "surplus", "in the black")
+_OPERATING_CLAIMS = ("operating profit", "operating surplus", "in the black")
+_GROSS_CLAIMS = ("gross profit", "gross surplus")
+_DENIALS = (
+    "not an operating profit",
+    "not operating profit",
+    "no operating profit",
+    "not profit",
+    "not a profit",
+    "no profit",
+    "is not profit",
+)
+
+
+def profit_claim_kind(text: str) -> str:
+    """Classify profit wording as operating, gross, ambiguous, or none.
+
+    A denial is none. Bare profit or surplus, or both a gross and an operating
+    claim in one caption, is ambiguous and goes to review. An earlier loss in
+    the same caption does not cancel an operating-profit claim.
+    """
+    lowered = " ".join(text.lower().split())
+    if any(denial in lowered for denial in _DENIALS):
+        return "none"
+    operating = any(phrase in lowered for phrase in _OPERATING_CLAIMS)
+    gross = any(phrase in lowered for phrase in _GROSS_CLAIMS)
+    stripped = lowered
+    for phrase in (*_OPERATING_CLAIMS, *_GROSS_CLAIMS):
+        stripped = stripped.replace(phrase, " ")
+    bare = "profit" in stripped or "surplus" in stripped
+    if (operating and gross) or (operating and bare) or (gross and bare) or bare:
+        return "ambiguous"
+    if operating:
+        return "operating"
+    if gross:
+        return "gross"
+    return "none"
 
 
 def negative_result_called_profit(operating_result: Decimal | None, texts: list[str]) -> bool:
-    """A negative structured result is blocked when the caption claims profit.
+    """Block only an operating-profit claim against a negative operating result.
 
-    The word loss in the same caption does not hide that claim. A denial such as
-    'not a profit' is not a claim. Wording without a structured result is left
-    for review by the gate instead of being blocked here.
+    Gross profit beside an operating loss is a different metric and is not
+    blocked here. Ambiguous wording is left for the gate to send to review.
     """
     if operating_result is None or operating_result >= 0:
         return False
-    denials = ("not profit", "not a profit", "no profit", "is not profit")
-    for text in texts:
-        lowered = " ".join(text.lower().split())
-        if any(denial in lowered for denial in denials):
-            continue
-        if any(phrase in lowered for phrase in _PROFIT_PHRASES):
-            return True
-    return False
+    return any(profit_claim_kind(text) == "operating" for text in texts)
 
 
 class Publish(Exercise):
@@ -289,9 +339,11 @@ class Publish(Exercise):
                 "unit_check": unit_check,
                 "limitations": self.limitations,
                 "recommendation": self.recommendation,
+                "operating_result": self.operating_result,
             }
         )
         return {
+            "operating_result": self.operating_result,
             "status": "blocked" if blocks else "draft",
             "unit_check": unit_check,
             "blocking_issues": blocks,

@@ -113,6 +113,30 @@ def test_readiness_level_is_recorded_only_with_attested_field_evidence():
     assert unattested["trl"] is None and unattested["outcome"] == "insufficient_evidence"
 
 
+def test_a_laboratory_trial_does_not_clear_an_incomplete_deployment():
+    data = skill_input_example("venturelab-feasibility")
+    data["trials"] = [
+        {
+            "environment": "laboratory",
+            "metric": "cycle",
+            "measurement": "stable",
+            "baseline": "bench",
+            "source": "lab-note",
+        },
+        {
+            "environment": "deployment",
+            "metric": "energy",
+            "measurement": "lower",
+            "baseline": None,
+            "source": None,
+        },
+    ]
+    output = execute_skill("venturelab-feasibility", data)
+    assert output["comparable_field_records"] == 0
+    assert output["evidence_outcome"] == "insufficient_evidence"
+    assert output["unresolved_questions"]
+
+
 def test_empty_or_invalid_trials_do_not_invent_a_measurement():
     screen = load_script("venturelab-feasibility", "readiness.py")
     empty = skill_input_example("venturelab-feasibility")

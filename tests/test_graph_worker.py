@@ -6,6 +6,7 @@ import json
 import shutil
 import sqlite3
 from contextlib import closing
+from decimal import Decimal
 from pathlib import Path
 from threading import Barrier
 
@@ -90,6 +91,9 @@ def test_terminal_fixture_bound_to_all_twelve_procedures(tmp_path):
     assert policy["gate_pin"] == gate_implementation_pin()
     assert all(row["output"].get("evidence_outcome") for row in records)
     assert all(row["output"].get("gate_version") == "1" for row in records)
+    assert any(row["output"].get("unresolved_questions") for row in records)
+    published = next(row for row in records if row["skill"] == "venturelab-publish")
+    assert Decimal(published["output"]["operating_result"]) == Decimal("-33300")
     assert all(row["tool_calls"] and row["output"]["fixture"] for row in records)
 
     def checkpoint_count():

@@ -49,9 +49,10 @@ def test_sixty_site_fixture_and_twelve_site_plan_stay_separate():
     assert Decimal(funding["peak_unfunded_need"]) == Decimal("89630")
     assert Decimal(funding["capital_to_maintain_buffer"]) == Decimal("119630")
     toy = execute_skill("venturelab-funding", skill_input_example("venturelab-funding"))
-    assert Decimal(toy["capital_to_maintain_buffer"]) == Decimal("8000")
+    assert Decimal(toy["capital_to_maintain_buffer"]) == Decimal("9000")
     assert Decimal(toy["peak_unfunded_need"]) == Decimal("0")
-    assert Decimal(toy["schedule"][-1]["closing_cash"]) == Decimal("22000")
+    assert Decimal(toy["unverified_committed"]) == Decimal("1000")
+    assert Decimal(toy["schedule"][-1]["closing_cash"]) == Decimal("21000")
 
 
 def test_a_negative_operating_result_is_not_profitable():

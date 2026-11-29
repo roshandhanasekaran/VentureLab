@@ -4,8 +4,10 @@ Skill scripts are review data. This module does not load or execute them.
 """
 
 import hashlib
+from decimal import Decimal
 from pathlib import Path
 
+from venturelab.skill_tools.decisions import profit_claim_kind
 from venturelab.skill_tools.origin import independent_origins, purchase_is_completed
 
 GATE_VERSION = "1"
@@ -28,13 +30,24 @@ def traceable_reference(label: object) -> bool:
 def programme_cash(record: dict) -> dict:
     """Only an accessible, project-scoped, dated receipt funds cash.
 
-    A candidate, invitation, eligibility decision, or award does not.
+    An award, a commitment, and a receipt stay different classifications.
+    A candidate, invitation, or eligibility decision does not fund cash.
     """
     status = record.get("status")
-    empty = {"eligible": None, "committed_amount": None, "slot": None, "cash_amount": None, "missing": []}
-    if status in {"candidate", "applied", "invited", "eligible", "awarded", "committed"}:
-        outcome = "candidate" if status in {"candidate", "applied"} else "not_cash"
-        return {**empty, "outcome": outcome}
+    empty = {
+        "eligible": None,
+        "committed_amount": None,
+        "slot": None,
+        "cash_amount": None,
+        "missing": [],
+        "classification": "unverified",
+    }
+    if status in {"candidate", "applied", "invited", "eligible"}:
+        return {**empty, "outcome": "candidate", "classification": "candidate"}
+    if status == "awarded":
+        return {**empty, "outcome": "not_cash", "classification": "award"}
+    if status == "committed":
+        return {**empty, "outcome": "not_cash", "classification": "commitment"}
     if status != "received":
         return {**empty, "outcome": "insufficient_evidence", "missing": ["status"]}
     missing = [
@@ -53,7 +66,18 @@ def programme_cash(record: dict) -> dict:
         "slot": "committed_receipts",
         "cash_amount": record.get("amount"),
         "missing": [],
+        "classification": "receipt",
     }
+
+
+def evidenced_receipt_total(programmes: list[dict]) -> Decimal:
+    """Sum receipt amounts that programme_cash classifies as received cash."""
+    total = Decimal(0)
+    for programme in programmes:
+        cash = programme_cash(programme)
+        if cash["classification"] == "receipt" and cash["cash_amount"] is not None:
+            total += Decimal(str(cash["cash_amount"]))
+    return total
 
 
 def _result(outcome: str, issues: list[dict] | None = None, questions: list[str] | None = None) -> dict:
@@ -96,10 +120,13 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
         return _result("ready")
     if skill_id == "venturelab-feasibility":
         trials = output.get("trials") or []
-        if trials and all(
-            trial.get("environment") == "deployment" and not (trial.get("source") and trial.get("baseline"))
-            for trial in trials
-        ):
+        deployments = [trial for trial in trials if trial.get("environment") == "deployment"]
+        incomplete = [
+            trial
+            for trial in deployments
+            if not str(trial.get("source") or "").strip() or not str(trial.get("baseline") or "").strip()
+        ]
+        if incomplete:
             return _result(
                 "insufficient_evidence",
                 [
@@ -109,12 +136,9 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
                         "message": "Deployment trial lacks source or baseline.",
                     }
                 ],
-                ["What baseline and source support the deployment measurement?"],
+                ["What baseline and source support each deployment measurement?"],
             )
-        if any(
-            trial.get("environment") == "deployment" and trial.get("source") and trial.get("baseline")
-            for trial in trials
-        ):
+        if deployments:
             return _result("field_recorded")
         return _result("gap", questions=["Which measurement was taken in a customer deployment?"])
     if skill_id == "venturelab-market-sizing":
@@ -221,9 +245,24 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
                     {
                         "code": "not_cash",
                         "severity": "critical",
-                        "message": "An award, invitation, or blocked source does not fund the cash balance.",
+                        "message": (
+                            f"A {cash['classification']} is not an accessible dated receipt "
+                            "and does not fund the cash balance."
+                        ),
                     }
                 )
+        committed = sum(
+            (Decimal(str(item.get("committed_receipts") or 0)) for item in payload.get("milestones") or []),
+            Decimal(0),
+        )
+        if committed > evidenced_receipt_total(payload.get("programmes") or []):
+            issues.append(
+                {
+                    "code": "unverified_cash",
+                    "severity": "critical",
+                    "message": "Committed receipts have no accessible, dated, project-scoped evidence.",
+                }
+            )
         if issues:
             return _result(
                 "insufficient_evidence", issues, ["Which receipt was accessible, scoped, and dated?"]
@@ -254,15 +293,22 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
                 ],
                 ["Which limitations and figures belong in the packet?"],
             )
-        wording = " ".join([packet.get("recommendation") or "", *(packet.get("limitations") or [])]).lower()
-        if any(phrase in wording for phrase in ("profit", "surplus", "in the black")) and not any(
-            denial in wording for denial in ("not profit", "not a profit", "no profit")
-        ):
-            return _result(
-                "draft",
-                questions=["Which period and structured metric does the profit wording refer to?"],
+        texts = [packet.get("recommendation") or "", *(packet.get("limitations") or [])]
+        kinds = {profit_claim_kind(text) for text in texts}
+        questions = []
+        if "ambiguous" in kinds:
+            questions.append("Name the metric and the period before describing profit or surplus.")
+        if "gross" in kinds:
+            questions.append(
+                "Gross profit is a different metric from the operating result. Cite its signed figure and period."
             )
-        return _result("draft")
+        if (
+            "operating" in kinds
+            and payload.get("operating_result") is None
+            and output.get("operating_result") is None
+        ):
+            questions.append("Attach the signed operating result and period for this profit claim.")
+        return _result("draft", questions=questions)
     if skill_id == "venturelab-learning":
         if output.get("roi_fraction") is None and output.get("concept") == "First-year ROI":
             return _result(

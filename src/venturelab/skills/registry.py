@@ -80,14 +80,16 @@ def installed_skill_root() -> Path:
 
 
 def fingerprint_procedure(skill_markdown: bytes, scripts: tuple[tuple[str, bytes], ...]) -> str:
-    """Hash SKILL.md and every script body, in filename order, separated by NUL.
+    """Hash each relative path together with that file's content digest.
 
-    A single script is sha256(skill_md + NUL + script_bytes). The filename is not
-    part of the digest; changing the script bytes changes the pin.
+    Entries are SKILL.md, then scripts/<filename> in filename order. Renaming a
+    script changes the pin even when the file bytes stay the same.
     """
-    payload = skill_markdown
-    for _name, data in scripts:
-        payload += b"\0" + data
+    entries = [("SKILL.md", skill_markdown)]
+    for name, data in scripts:
+        relative = name if "/" in name else f"scripts/{name}"
+        entries.append((relative, data))
+    payload = b"".join(path.encode("utf-8") + b"\0" + hashlib.sha256(data).digest() for path, data in entries)
     return hashlib.sha256(payload).hexdigest()
 
 

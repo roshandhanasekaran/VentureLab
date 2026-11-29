@@ -33,6 +33,12 @@ def test_two_reposts_without_an_upstream_do_not_become_two_origins():
     from venturelab.skill_tools.origin import purchase_is_completed
 
     assert purchase_is_completed(tender) is False
+    bought = execute_skill(
+        "venturelab-signals",
+        {"fixture": True, "posts": [_post("buyer", "first_hand")], "relationships": [tender]},
+    )
+    assert bought["origin_count"] == 1
+    assert any(issue["code"] == "procurement_intent" for issue in bought["issues"])
     from venturelab.skill_tools import run_local_skill
     from venturelab.skills import SkillRegistry
 
@@ -60,7 +66,7 @@ def test_shared_origin_counts_once_and_does_not_become_demand():
     assert screen.engagement_is_demand(10_000, 400)["counts_as_demand"] is False
 
 
-def test_case_and_tracking_links_are_one_origin_and_an_untied_repost_is_not():
+def test_tracking_links_collapse_path_case_stays_distinct_and_an_untied_repost_is_not():
     screen = load_script("venturelab-signals", "screen.py")
     posts = [
         _post("Site-A", "promotional", link="https://Example.org/controls"),
@@ -69,6 +75,15 @@ def test_case_and_tracking_links_are_one_origin_and_an_untied_repost_is_not():
     ]
     output = execute_skill("venturelab-signals", {"fixture": True, "posts": posts})
     assert output["capture_count"] == 3 and output["origin_count"] == 1
+    paths = [
+        _post("upper", "promotional", link="https://example.org/Controls"),
+        _post("lower", "first_hand", link="https://example.org/controls"),
+    ]
+    separated = execute_skill("venturelab-signals", {"fixture": True, "posts": paths})
+    assert separated["origin_count"] == 2
+    assert screen.canonical_link("https://Example.org/Controls") != screen.canonical_link(
+        "https://example.org/controls"
+    )
     distinct = [
         _post("site-a", "promotional", link="https://example.org/a"),
         _post("site-b", "repost", link="https://example.org/b"),

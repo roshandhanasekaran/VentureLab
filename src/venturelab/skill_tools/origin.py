@@ -26,7 +26,7 @@ _INTENT_ONLY = frozenset({"invitation_to_tender", "tender", "rfp", "invitation"}
 
 
 def canonical_link(link: str) -> str:
-    """Drop tracking parameters and ignore case in the scheme, host, and path."""
+    """Drop tracking parameters. Case-fold the scheme and host, and keep the path's case."""
     parts = urlsplit(link.strip())
     if not parts.scheme and not parts.netloc:
         return " ".join(link.strip().casefold().split())
@@ -36,7 +36,7 @@ def canonical_link(link: str) -> str:
         if key.casefold() not in _TRACKING
     ]
     query.sort()
-    path = parts.path.casefold()
+    path = parts.path
     if path != "/":
         path = path.rstrip("/")
     return urlunsplit((parts.scheme.casefold(), parts.netloc.casefold(), path, urlencode(query), ""))

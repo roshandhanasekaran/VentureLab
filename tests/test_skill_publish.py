@@ -33,11 +33,44 @@ def test_matching_fixture_is_a_draft_packet_not_a_rendered_file():
     assert screen.packet_outcome(output) == "draft"
     assert screen.figure_units(output["decision_packet"]["figures"], "GBP")["outcome"] == "aligned"
     assert screen.loss_called_profit(Decimal("-33300"), output["decision_packet"]["recommendation"]) is False
-    assert screen.loss_called_profit(Decimal("-33300"), "The cash increase is profit") is True
-    assert screen.loss_called_profit(Decimal("-33300"), "The year produced a cash surplus") is True
+    assert screen.loss_called_profit(Decimal("-33300"), "The cash increase is profit") is False
+    assert screen.loss_called_profit(Decimal("-33300"), "The year produced a cash surplus") is False
     assert screen.loss_called_profit(Decimal("-33300"), "Collections put the vendor in the black") is True
-    assert screen.loss_called_profit(Decimal("-33300"), "Despite the operating loss, the year is profit") is True
+    assert (
+        screen.loss_called_profit(
+            Decimal("-33300"), "Despite an earlier loss, this period is an operating profit"
+        )
+        is True
+    )
+    assert (
+        screen.loss_called_profit(Decimal("-33300"), "Gross profit is 14400 beside an operating loss")
+        is False
+    )
     assert screen.loss_called_profit(Decimal("-33300"), "Operating loss with a cash increase") is False
+
+
+def test_operating_profit_is_blocked_and_gross_profit_is_reviewed():
+    loss = skill_input_example("venturelab-publish")
+    loss["operating_result"] = "-33300"
+    loss["recommendation"] = "Despite an earlier loss, the current period is an operating profit."
+    blocked = _run(loss)
+    assert blocked["output"]["status"] == "blocked"
+    assert blocked["output"]["operating_result"] == "-33300"
+    assert blocked["result"]["status"] == "partial"
+    gross = skill_input_example("venturelab-publish")
+    gross["operating_result"] = "-33300"
+    gross["recommendation"] = "Gross profit is 14400 beside an operating loss."
+    drafted = _run(gross)
+    assert drafted["output"]["status"] == "draft"
+    assert drafted["result"]["status"] == "succeeded"
+    assert drafted["output"]["decision_packet"]["operating_result"] == "-33300"
+    assert any("Gross profit" in question for question in drafted["output"]["unresolved_questions"])
+    vague = skill_input_example("venturelab-publish")
+    vague["operating_result"] = "-33300"
+    vague["recommendation"] = "The cash increase is profit."
+    reviewed = _run(vague)
+    assert reviewed["output"]["status"] == "draft"
+    assert any("metric" in question for question in reviewed["output"]["unresolved_questions"])
 
 
 def test_version_value_and_critical_findings_block_the_packet():

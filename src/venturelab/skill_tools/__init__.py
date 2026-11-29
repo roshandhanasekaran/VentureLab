@@ -75,8 +75,23 @@ def _evaluate(skill_id: str, raw: bytes) -> dict:
     return json.loads(json.dumps(result, default=_wire_value, allow_nan=False))
 
 
+def _require_installed_pin(pin: SkillPin) -> None:
+    """Refuse a pin that is not the catalog this process loaded with the gate.
+
+    SkillRegistry.load is the installed catalog. A registry built from an older
+    tree can still be passed in, and its pin is rejected before the gate runs.
+    """
+    try:
+        installed = SkillRegistry.load().pin(pin.skill_id)
+    except KeyError:
+        raise ValueError("unsupported skill pin") from None
+    if pin != installed:
+        raise ValueError("unsupported skill pin")
+
+
 def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, payload: dict) -> dict:
     """Run an assigned task under local-only grants and return the validated envelope and output."""
+    _require_installed_pin(pin)
     raw = _source_bytes(payload)
     grants = skill_grants(pin.skill_id)
     used = []

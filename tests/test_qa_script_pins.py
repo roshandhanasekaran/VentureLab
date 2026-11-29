@@ -26,22 +26,22 @@ SCRIPTS = {
 }
 
 
-def test_each_skill_script_is_loadable_and_is_part_of_the_procedure_pin():
-    """A pin of SKILL.md alone lets a weakened scripts/*.py keep the same hash.
+def _named_digest(skill_md: bytes, filename: str, script: bytes) -> str:
+    payload = b"SKILL.md\0" + hashlib.sha256(skill_md).digest()
+    payload += f"scripts/{filename}".encode() + b"\0" + hashlib.sha256(script).digest()
+    return hashlib.sha256(payload).hexdigest()
 
-    The handoff bundle also omits scripts/. Fold the script bytes into the pin
-    (or into the executor) before treating the pin as a complete review.
-    """
+
+def test_each_skill_script_is_loadable_and_is_part_of_the_procedure_pin():
+    """The pin names every script. A body-only hash stays the same when the file is renamed."""
     registry = SkillRegistry.from_default()
     for skill_id, filename in SCRIPTS.items():
         module = load_script(skill_id, filename)
         assert module is not None
         skill_md = (ROOT / "skills" / skill_id / "SKILL.md").read_bytes()
         script = (ROOT / "skills" / skill_id / "scripts" / filename).read_bytes()
-        md_only = hashlib.sha256(skill_md).hexdigest()
-        with_script = hashlib.sha256(skill_md + b"\0" + script).hexdigest()
         pin = registry.pin(skill_id)
-        assert pin.content_hash != md_only or pin.content_hash == with_script, (
-            f"{skill_id}: pin is SKILL.md only and ignores {filename}"
-        )
-        assert pin.content_hash == with_script
+        assert pin.content_hash == _named_digest(skill_md, filename, script)
+        assert pin.content_hash != hashlib.sha256(skill_md).hexdigest()
+        assert pin.content_hash != hashlib.sha256(skill_md + b"\0" + script).hexdigest()
+        assert pin.content_hash != _named_digest(skill_md, "renamed.py", script)

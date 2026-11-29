@@ -296,6 +296,9 @@ def stage_assignment(stage: str, previous: dict[str, dict]) -> tuple[str, dict]:
         )
         data["model_metrics"]["customer_year_one_net"] = finance["customer"]["first_year_net_benefit"]
         data["model_units"]["customer_year_one_net"] = finance["currency"]
+        vendor_years = finance.get("vendor_years") or []
+        if vendor_years:
+            data["operating_result"] = vendor_years[0]["flows"]["operating_result"]
         data["critical_findings"] = [
             f["reason"] for f in previous["independent_review"]["findings"] if f["severity"] == "critical"
         ]

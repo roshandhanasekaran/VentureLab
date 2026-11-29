@@ -59,7 +59,7 @@ A local task status of `succeeded` means the supplied JSON parsed and the exerci
 
 Assisted results are `project_brief.json`, `curriculum_map.json`, `requirements.json`, inventor questions, the source policy, and the requirements version. Bind them to the project, run, task, and input-manifest hash.
 
-The local executor returns `project`, `objective`, `geography`, `curriculum_map` (`deliverable`, `alignment`, `word_limit`, `sources`), `clarification_needed`, and `fixture`. It does not write those files and it does not return currency, deadline, or document kind. `scripts/screen.py` applies the offer-letter gate and names `ready`, `conflict`, or `insufficient_evidence`. The local runner does not call that script.
+The local executor returns `project`, `objective`, `geography`, `curriculum_map` (`deliverable`, `alignment`, `word_limit`, `sources`), `clarification_needed`, and `fixture`. It does not write those files and it does not return currency, deadline, or document kind. `scripts/screen.py` is pinned review data and is not executed. The registered gate names `ready`, `conflict`, or `insufficient_evidence` for the offer-letter check.
 
 ## Acceptance
 

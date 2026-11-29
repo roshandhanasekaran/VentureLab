@@ -40,7 +40,7 @@ The local JSON exercise accepts those counts, price, conversion, scope, alternat
 6. Record direct competitors, adjacent alternatives, and the current workaround with locators. No shares are required. Do not invent a competitor's customers, revenue, or win rate. If none of the three is evidenced or explicitly assumed, the competitive part is `insufficient_evidence` even when the arithmetic ran.
 7. Run downside, base, and upside by changing frozen assumption inputs and calling the same calculator. If two scenario labels produce the same numbers, say that the label did not change the result. Do not invent a spread.
 
-`scripts/size.py` names the binding constraint, rejects an arbitrary headline share, deduplicates site ids, and refuses to average a mismatched top-down figure. The local runner does not call it. Use `calculate_market` for the multiplication.
+`scripts/size.py` is pinned review data and is not executed. It names the binding constraint with the same floor rounding as `market_size`. The registered gate keeps the conditional calculation and records an unresolved source question when a label is empty or missing. Use `calculate_market` for the multiplication.
 
 ## Uncertainty and insufficient evidence
 
