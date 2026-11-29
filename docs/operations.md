@@ -74,6 +74,8 @@ Workflow events are emitted after the database commit. A rollback produces no co
 
 | Observed state | Operator or adapter action |
 | --- | --- |
+| A local graph or fixture worker was killed before dispatch | Start the same command with the original run ID and database paths. On a supported Linux host the next claim can recover the task immediately. The committed journal records `local_owner_exited_queued`, `local_owner_exited_failed` or `local_owner_exited_cancelled` according to the retry budget and run control. |
+| Another worker still owns the stage, or its exit cannot be verified | Read `pending_leases.next_deadlines` in the CLI or graph response. Each entry contains `stage`, `retry_at_unix` and `retry_after_seconds`. Retry at that deadline, or earlier once the local exit can be verified. Polling the parked graph leaves its checkpoint and event sequence unchanged. |
 | Ready or an expired local lease | Resume the same run and thread. The business database determines which work remains eligible. |
 | Waiting for input | Read the pending question, provide the decision on the same run, and preserve its input history. |
 | Run paused or cancellation requested | Read the durable controls before scheduling new work. Verify any outstanding external call before confirming remote cancellation. |
@@ -82,6 +84,8 @@ Workflow events are emitted after the database commit. A rollback produces no co
 | Verified result waiting for a local commit | Retry applying the saved result. Reuse the verified bytes and receipt. |
 | Changed skill pin, input hash or tool grant | Inspect the original run and installed version. Reproduce the pinned environment or admit a new run with the intended changes. |
 | Partial or failed review | Inspect findings, failed branch and remaining repair budget. Successful siblings have durable results. |
+
+Immediate recovery applies to workers that opted into process ownership when they claimed the task. It requires a matching Linux boot, PID namespace, user and procfs view. A live PID with a different recorded start time indicates reuse only if both readings share a known time namespace. Restricted procfs, legacy leases and other operating systems can require waiting for the original deadline. If procfs becomes unreadable while the owner is running, its heartbeat or completion may also have to wait for access to return. A granted external send stays in reconciliation across worker death and lease expiry. [SIGKILL, live lease and migration tests](../tests/test_local_worker_recovery.py)
 
 The API graph accepts a trusted, text-only Responses transport. Its request body has exactly four fields: `model`, `input`, `max_output_tokens` and `instructions`. The worker checks the bytes against the request intent, checks the model and output ceiling, and compares `instructions` to the pinned procedure. The byte-based input bound includes the input, instructions and framing allowance. The adapter is responsible for pricing additional model-specific overhead, respecting timeout and disabling automatic SDK retries. An out-of-scope tool or changed procedure is rejected before a dispatch grant.
 

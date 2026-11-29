@@ -77,7 +77,7 @@ def run_demo(database: Path, run_id: str = DEFAULT_RUN, *, operations=None) -> d
             run_id TEXT NOT NULL, stage TEXT NOT NULL, task_id TEXT NOT NULL UNIQUE,
             payload BLOB NOT NULL, PRIMARY KEY(run_id,stage))""")
     engine.admit(PROJECT, run_id, sha256(canonical_json(seed)).hexdigest(), mode="fixture")
-    while (lease := engine.claim(run_id, "offline-fixture")) is not None:
+    while (lease := engine.claim(run_id, "offline-fixture", local_process=True)) is not None:
         stage = lease.stage
         previous = _records(database, run_id)
         if stage == "evidence_review":
@@ -93,6 +93,7 @@ def run_demo(database: Path, run_id: str = DEFAULT_RUN, *, operations=None) -> d
         elif stage == "publish":
             output = {
                 "case": inputs["case"],
+                "title": f"DEMO / FIXTURE · {inputs['case']}",
                 "fixture": True,
                 "recommendation": previous["strategy"]["decision"],
                 "gaps": previous["evidence_review"]["gaps"],
@@ -123,4 +124,5 @@ def run_demo(database: Path, run_id: str = DEFAULT_RUN, *, operations=None) -> d
         "status": snapshot["status"],
         "sequence": snapshot["sequence"],
         "decision_packet": _records(database, run_id).get("publish"),
+        **({"pending_leases": snapshot["pending_leases"]} if "pending_leases" in snapshot else {}),
     }

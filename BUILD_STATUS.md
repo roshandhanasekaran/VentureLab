@@ -1,5 +1,11 @@
 # VentureLab build status
 
+## Workbench integration and worker recovery · PR #5
+
+Builder owns the single product shell in `apps/web/`. The 15-product lab moves into its global Benchmarks section. Astra supplies a mountable benchmark API that preserves existing snapshot IDs. The project planner submits a frozen plan to the core workflow, which owns execution and run status. The portal migration and skills corrections are still open on their respective PRs. [Integration decisions](docs/astra-integration-decisions.md) · [Dashboard cutover](docs/dashboard-convergence.md) · [Skills review](https://github.com/roshandhanasekaran/VentureLab/pull/3#pullrequestreview-6101180423)
+
+The recovery acceptance test kills a Linux worker with an hour left on its lease. Restart retries the interrupted stage, preserves its completed predecessor and reopens the final snapshot. A separate killed-worker test preserves the outstanding provider dispatch and its budget hold. The finance bridge independently reconciles the commercial 12-site, 24-month forecast and the plan’s 60-site first year. [Recovery checks](tests/test_local_worker_recovery.py) · [Finance checks](tests/test_commercial_finance_bridge.py) · [Reference figures](docs/finance-reference-cases.md)
+
 ## Product benchmarks and dashboard · 29 November 2026
 
 The installed CLI ran 15 public product cases through the registered numerical review skill. Among 34 comparisons, six numerical reconstructions matched exactly and fifteen agreed within the source precision. Four campaign goals and five retrospective forecasts differed from their outcomes. Four campaigns had no disclosed net payout. Eight controlled trials passed, including altered calculations, missing evidence and deliberately withheld target figures. The Nintendo shipment claim still calls for passage review.
