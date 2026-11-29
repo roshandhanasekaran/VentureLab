@@ -1,88 +1,75 @@
-import { api, ensureSession, type Capabilities, type Project } from "@/api/client";
+import { ensureSession } from "@/api/client";
 import { Shell } from "@/components/shell";
 import {
-  Deliverables,
-  Evidence,
-  Finance,
+  BriefPage,
+  DownloadsPage,
+  EvidencePage,
+  HandoffPage,
   HistoryPage,
-  LearningPage,
-  Overview,
-  Placeholder,
+  InputsPage,
+  LearningRoute,
+  OverviewPage,
   ProjectsPage,
-  Review,
-  Runs,
+  Release2Page,
+  ReviewPage,
+  RunsPage,
+  ScenariosPage,
   SettingsPage,
-  Signals,
-  Workspace,
-} from "@/pages/screens";
-import { useQuery } from "@tanstack/react-query";
+} from "@/pages/app-pages";
 import { useEffect, useState } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
+
+function HomeRedirect() {
+  const stored = localStorage.getItem("venturelab-project");
+  return <Navigate to={stored ? `/p/${stored}` : "/projects"} replace />;
+}
+
+function LegacyProjectRedirect({ suffix }: { suffix: string }) {
+  const stored = localStorage.getItem("venturelab-project");
+  const { projectId } = useParams();
+  const id = projectId || stored;
+  if (!id) {
+    return <Navigate to="/projects" replace />;
+  }
+  return <Navigate to={`/p/${id}${suffix}`} replace />;
+}
 
 export default function App() {
   const [ready, setReady] = useState(false);
-  const [projectId, setProjectId] = useState<string>("");
   useEffect(() => {
     void ensureSession().then(() => setReady(true));
   }, []);
-  const projects = useQuery({
-    queryKey: ["projects"],
-    enabled: ready,
-    queryFn: () => api<{ projects: Project[] }>("/api/projects"),
-  });
-  const capabilities = useQuery({
-    queryKey: ["capabilities"],
-    enabled: ready,
-    queryFn: () => api<Capabilities>("/api/capabilities"),
-  });
-  const list = projects.data?.projects ?? [];
-  const selected = list.find((item) => item.id === projectId) ?? list[0];
-  const history = useQuery({
-    queryKey: ["history", selected?.id],
-    enabled: ready && Boolean(selected?.id),
-    queryFn: () =>
-      api<{ runs: { data_class: string; demo_label: string | null }[] }>(
-        `/api/history?project_id=${selected?.id}`,
-      ),
-  });
-  const fixtureRun = Boolean(
-    history.data?.runs.some((run) => run.data_class === "fixture" || run.demo_label === "DEMO / FIXTURE"),
-  );
-
   if (!ready) {
     return <p className="p-6">Starting local session…</p>;
   }
-
   return (
-    <Shell
-      projects={list}
-      project={selected}
-      onProject={setProjectId}
-      capabilities={capabilities.data}
-      fixtureRun={fixtureRun}
-    >
-      <Routes>
-        <Route path="/" element={<Overview projectId={selected?.id} />} />
-        <Route path="/projects" element={<ProjectsPage onProject={setProjectId} />} />
-        <Route path="/workspace" element={<Workspace projectId={selected?.id} />} />
-        <Route path="/runs" element={<Runs projectId={selected?.id} />} />
+    <Routes>
+      <Route element={<Shell />}>
+        <Route path="/" element={<HomeRedirect />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/new" element={<ProjectsPage creating />} />
         <Route path="/history" element={<HistoryPage />} />
-        <Route path="/evidence" element={<Evidence projectId={selected?.id} />} />
-        <Route path="/finance" element={<Finance projectId={selected?.id} />} />
-        <Route path="/deliverables" element={<Deliverables projectId={selected?.id} />} />
-        <Route path="/review" element={<Review projectId={selected?.id} />} />
-        <Route path="/signals" element={<Signals projectId={selected?.id} capabilities={capabilities.data} />} />
-        <Route path="/settings" element={<SettingsPage capabilities={capabilities.data} />} />
-        <Route
-          path="/organisations"
-          element={<Placeholder title="Organisations" body="Consortium records are release 2. Stored relationships stay available through the API." />}
-        />
-        <Route
-          path="/customers"
-          element={<Placeholder title="Customer discovery" body="Simulated interviews are not real evidence. This screen is release 2." />}
-        />
-        <Route path="/learning" element={<LearningPage />} />
-      </Routes>
-    </Shell>
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/connections" element={<SettingsPage />} />
+        <Route path="/release-2" element={<Release2Page />} />
+        <Route path="/learning" element={<LearningRoute />} />
+        <Route path="/p/:projectId" element={<OverviewPage />} />
+        <Route path="/p/:projectId/brief" element={<BriefPage />} />
+        <Route path="/p/:projectId/inputs" element={<InputsPage />} />
+        <Route path="/p/:projectId/runs" element={<RunsPage />} />
+        <Route path="/p/:projectId/runs/:runId" element={<RunsPage />} />
+        <Route path="/p/:projectId/runs/:runId/tasks/:taskId/handoff" element={<HandoffPage />} />
+        <Route path="/p/:projectId/scenarios" element={<ScenariosPage />} />
+        <Route path="/p/:projectId/evidence" element={<EvidencePage />} />
+        <Route path="/p/:projectId/review" element={<ReviewPage />} />
+        <Route path="/p/:projectId/downloads" element={<DownloadsPage />} />
+        <Route path="/workspace" element={<LegacyProjectRedirect suffix="/brief" />} />
+        <Route path="/finance" element={<LegacyProjectRedirect suffix="/scenarios" />} />
+        <Route path="/deliverables" element={<LegacyProjectRedirect suffix="/downloads" />} />
+        <Route path="/runs" element={<LegacyProjectRedirect suffix="/runs" />} />
+        <Route path="/evidence" element={<LegacyProjectRedirect suffix="/evidence" />} />
+        <Route path="/review" element={<LegacyProjectRedirect suffix="/review" />} />
+      </Route>
+    </Routes>
   );
 }

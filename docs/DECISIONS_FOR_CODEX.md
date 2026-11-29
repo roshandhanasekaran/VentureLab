@@ -12,7 +12,7 @@ What the HTTP service now calls on the same SQLite file:
 - `CostLedger.summary` for `GET /api/costs`. The dashboard reservation table and `costs/ledger.py` are gone. A disabled policy raises `BudgetDenied`.
 - `customer_value`, `customer_scenarios`, and `vendor_forecast` for finance. The workbook formulas are a spreadsheet of those inputs, with cached results so an offline viewer is not shown zero.
 
-What the application still owns, which matches the last paragraph of `docs/api-contract.md`: project CRUD, uploaded files, artifact bytes, the SSE transport, learning notes, and dashboard view models.
+What the application still owns, which matches the last paragraph of `docs/api-contract.md`: project CRUD, uploaded files, artifact bytes, the SSE transport, and dashboard view models. Learning exercises come from `venturelab-learning`.
 
 What is still a second implementation, and why it was not switched in this change:
 
@@ -24,11 +24,26 @@ Question: should brief upload create Astra `Source` records so native export rep
 
 Builder code that used to sit in Astra-owned packages now lives under `src/venturelab/appkit/` (`inputs.py`, `rules.py`, `paths.py`, `redact.py`, `session.py`). `finance/venture.py` and `contracts/enums.py` were unused and have been removed. Please sign this move off if `appkit` is the wrong home.
 
-## VL-008 — Fixture LangGraph checkpoint
+## VL-008 — One graph worker
 
-**Status: provisional.**
+**Status: decided for the dashboard.**
 
-Astra's `graph_worker.py` is the skill graph. `worker/graph.py` is a separate one-node dashboard checkpoint that writes the fictional gross-saving label `14400` once per thread. It does not call xAI. `run_api_workflow` still refuses while paid APIs are disabled. Current main installs LangGraph in the dev group, so `uv sync --locked` runs the dashboard checkpoint test. It is not a second copy of `run_graph_fixture`.
+`worker/graph.py` is removed. `POST /api/graph/fixture` calls `run_graph_fixture`. Its checkpoint file is `venturelab-app-graph-checkpoints.sqlite` next to the app database. The dashboard does not create `data/checkpoints.sqlite`; that path stays with `venturelab graph-demo`.
+
+`GET /api/skills` and `POST /api/skills/{id}/run` call `SkillRegistry` and `execute_skill`. `GET /api/learning` calls `venturelab-learning`. The dashboard `learning_notes` table is not created.
+
+The task ZIP from `GET /api/tasks/{id}/export` is still the dashboard bundle. `export_native_task` needs a claimed workflow task, source extracts and a manifest hash. Uploaded briefs are not those records. Question for Astra: should brief upload create `Source` and `SourceChunk` rows so that export can call `export_native_task` with `skill_pins`?
+
+## QA of `d0e097f` — for Astra, not edited here
+
+These are from the review of the commits that landed on `main`. The dashboard does not change those files.
+
+- Future core work should go through a pull request. `7f916de` and `d0e097f` went straight to `main`, and `main` has no workflow of its own. Branch protection stays with Roshan.
+- `provider_requests` is Astra's ledger table. The dashboard table is `app_provider_requests`. Please confirm that split in `docs/architecture.md` if you want it written on the core side.
+- LangGraph is in the dev group, so `uv sync --locked` installs it. The plan says LangGraph is for the optional API worker. Please either keep that written as a decision or move the packages to the `graph` extra only.
+- The publish decision packet is labelled `fixture: true` but the human-readable title does not say DEMO / FIXTURE. Please add that when `fixture` is true.
+- `docs/astra-coverage.md` rows that only cite a SKILL.md should say they are procedures, not finished features.
+- `docs/research-decisions.md` still has a TAM example that should be marked illustrative and fictional. That file is yours.
 
 
 

@@ -47,7 +47,9 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | `GET /api/history`, findings, artifacts, search, preferences, claims | 1 | Application view models and files. |
 | `POST /api/demo/seed` | 1 | Fixture case. Creates a project and admits an example run. |
 | `GET/POST /api/projects/{id}/signals`, `POST /api/providers/{id}/probe` | 2 | Adapters stay off unless `VENTURELAB_RESEARCH_LIVE` is set. The shell labels Signals as Release 2. |
-| `GET/PUT /api/learning`, `POST /api/worker/fixture-checkpoint` | 2 | Curriculum placeholders and the dashboard's fixture checkpoint. Astra's `run_graph_fixture` is the skill graph. LangGraph is in the dev group on current main. |
+| `GET /api/skills`, `POST /api/skills/{id}/run` | 1 | `SkillRegistry.load` and `run_local_skill` / `execute_skill`. |
+| `POST /api/graph/fixture`, `POST /api/worker/fixture-checkpoint` | 2 | `run_graph_fixture`. Checkpoints go to `venturelab-app-graph-checkpoints.sqlite`, not `data/checkpoints.sqlite`. |
+| `GET/PUT /api/learning` | 2 | `venturelab-learning` through `execute_skill`. No `learning_notes` table. |
 | `POST /api/worker/tick` | 1 | Dashboard job queue, including expired-lease recovery. |
 
 `venturelab demo`, `venturelab graph-demo` and `venturelab history` use Astra's CLI database, `data/venturelab.sqlite` by default. `venturelab serve` uses `data/venturelab-app.sqlite` unless `VENTURELAB_APP_DB` is set. The schemas can share one file: the dashboard usage table is `app_provider_requests`, and Astra's ledger keeps `provider_requests`.

@@ -16,6 +16,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from venturelab.appkit.core_bridge import (
+    learning_from_skill,
+    run_dashboard_graph,
+    run_installed_skill,
+    skill_catalog,
+)
 from venturelab.appkit.session import COOKIE, issue_token, token_ok
 from venturelab.errors import AppError, OriginRejected, Unauthorized
 from venturelab.finance.presentation import DEMO_LABEL
@@ -275,7 +281,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "embedded": settings.embedded_worker,
                 "langgraph_installed": langgraph_installed(),
                 "api_calls": "disabled" if not settings.paid_api_enabled else "scaffold",
+                "graph_entry": "venturelab.graph_worker.run_graph_fixture",
             },
+            "installed_skills": [item["skill_id"] for item in skill_catalog()],
             "native_usage": {
                 "meter_connected": False,
                 "statement": "No live meter is connected for native Grok subscription usage. This is not zero and it is not an API cost.",
@@ -593,23 +601,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "signals": ops.list_signals(session, project_id),
         }
 
-    @app.get("/api/learning")
-    def learning(session: Session = Depends(db)):
-        from venturelab.learning import learning_view
+    @app.get("/api/skills")
+    def skills():
+        return {"skills": skill_catalog()}
 
-        return learning_view(session)
+    @app.post("/api/skills/{skill_id}/run")
+    def run_skill(skill_id: str, payload: dict):
+        return run_installed_skill(skill_id, payload)
+
+    @app.post("/api/graph/fixture")
+    def graph_fixture():
+        return run_dashboard_graph(settings)
+
+    @app.get("/api/learning")
+    def learning():
+        return learning_from_skill()
 
     @app.put("/api/learning/{concept}")
-    def put_learning(concept: str, payload: LearningNoteIn, session: Session = Depends(db)):
-        from venturelab.learning import save_note
-
-        return save_note(session, concept, payload.explanation, payload.understands)
+    def put_learning(concept: str, payload: LearningNoteIn):
+        return learning_from_skill(payload.explanation, concept)
 
     @app.post("/api/worker/fixture-checkpoint")
     def fixture_checkpoint(payload: CheckpointIn):
-        from venturelab.worker.graph import run_fixture_checkpoint
-
-        return run_fixture_checkpoint(Path(settings.checkpoint_db), payload.thread_id)
+        del payload
+        return run_dashboard_graph(settings)
 
     @app.get("/api/projects/{project_id}/relationships")
     def relationships(project_id: str, session: Session = Depends(db)):

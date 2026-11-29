@@ -1,7 +1,8 @@
 """API-mode entrypoint. PROVISIONAL. Codex Astra owns orchestration. See VL-002.
 
-The default install does not include LangGraph. Even when the optional extra
-is installed, this function refuses to run while paid APIs are disabled.
+A developer install includes LangGraph because Astra put it in the dev group.
+This function still refuses to run while paid APIs are disabled. The offline
+graph is run_graph_fixture, not this function.
 """
 
 from __future__ import annotations

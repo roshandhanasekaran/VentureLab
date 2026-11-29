@@ -4,10 +4,14 @@ export type HealthOperation = paths["/api/health"]["get"];
 
 export class ApiError extends Error {
   code: string;
+  retryable: boolean;
+  traceId: string;
 
-  constructor(message: string, code = "request_failed") {
+  constructor(message: string, code = "request_failed", retryable = false, traceId = "") {
     super(message);
     this.code = code;
+    this.retryable = retryable;
+    this.traceId = traceId;
   }
 }
 
@@ -129,8 +133,18 @@ export type Capabilities = {
 };
 
 async function readError(response: Response): Promise<ApiError> {
-  const body = (await response.json().catch(() => ({}))) as { message?: string; error_code?: string };
-  return new ApiError(body.message || response.statusText, body.error_code || "request_failed");
+  const body = (await response.json().catch(() => ({}))) as {
+    message?: string;
+    error_code?: string;
+    retryable?: boolean;
+    trace_id?: string;
+  };
+  return new ApiError(
+    body.message || response.statusText,
+    body.error_code || "request_failed",
+    Boolean(body.retryable),
+    body.trace_id || "",
+  );
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

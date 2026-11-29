@@ -1,0 +1,879 @@
+import { api, ApiError, gbp, type Artifact, type Claim, type Finding, type Project, type Run, type Source } from "@/api/client";
+import { StatusText } from "@/components/status-text";
+import { EmptyState, ErrorAlert, LoadingRows } from "@/components/states";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { london, shortHash } from "@/lib/format";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { LearningPage } from "@/pages/screens";
+
+type Assumption = {
+  id: string;
+  version: number;
+  definition: string;
+  owner: string;
+  customer: Record<string, string | number | boolean>;
+  vendor: Record<string, string | number | boolean>;
+  created_at: string;
+  demo_label: string | null;
+};
+
+type Detail = {
+  project: Project;
+  sources: Source[];
+  claims: Claim[];
+  assumptions: Assumption[];
+  findings: Finding[];
+  artifacts: Artifact[];
+};
+
+function useDetail(projectId?: string) {
+  return useQuery({
+    queryKey: ["project", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api<Detail>(`/api/projects/${projectId}`),
+  });
+}
+
+function useRuns(projectId?: string) {
+  return useQuery({
+    queryKey: ["history", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api<{ runs: Run[] }>(`/api/history?project_id=${projectId}`),
+  });
+}
+
+function Region({ query, label, children }: { query: { isLoading: boolean; isError: boolean; error: unknown; refetch: () => void }; label: string; children: ReactNode }) {
+  if (query.isLoading) {
+    return <LoadingRows label={label} />;
+  }
+  if (query.isError) {
+    return <ErrorAlert error={query.error} onRetry={() => query.refetch()} />;
+  }
+  return children;
+}
+
+export function ProjectsPage({ creating = false }: { creating?: boolean }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const projects = useQuery({ queryKey: ["projects"], queryFn: () => api<{ projects: Project[] }>("/api/projects") });
+  const [name, setName] = useState("");
+  const [objective, setObjective] = useState("");
+  const [geography, setGeography] = useState("United Kingdom");
+  const [currency, setCurrency] = useState("GBP");
+  const duplicate = (projects.data?.projects ?? []).some((item) => item.name.trim() === name.trim() && name.trim());
+  const create = useMutation({
+    mutationFn: () =>
+      api<Project>("/api/projects", {
+        method: "POST",
+        body: JSON.stringify({ name, objective, geography, reporting_currency: currency }),
+      }),
+    onSuccess: (project) => {
+      toast.success("Project created");
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      navigate(`/p/${project.id}/brief`);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const seed = useMutation({
+    mutationFn: () => api<{ project_id: string }>("/api/demo/seed", { method: "POST" }),
+    onSuccess: (result) => {
+      toast.success("Fictional case loaded");
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      navigate(`/p/${result.project_id}`);
+    },
+  });
+  const rows = projects.data?.projects ?? [];
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1>Projects</h1>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => seed.mutate()}>
+            Load fictional case
+          </Button>
+          <Button onClick={() => navigate("/projects/new")}>Create project</Button>
+        </div>
+      </div>
+      <Region query={projects} label="projects">
+        {rows.length === 0 ? (
+          <EmptyState
+            title="No projects yet"
+            body="Create one, or load the fictional case. It is labelled DEMO / FIXTURE."
+            action={<Button onClick={() => navigate("/projects/new")}>Create project</Button>}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <caption className="sr-only">Projects</caption>
+              <thead>
+                <tr className="micro text-left">
+                  <th className="py-2">Name</th>
+                  <th className="hidden py-2 md:table-cell">Objective</th>
+                  <th className="hidden py-2 lg:table-cell">Geography</th>
+                  <th className="py-2">Currency</th>
+                  <th className="py-2">Updated</th>
+                  <th className="py-2">Data</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((project) => (
+                  <tr key={project.id} className="h-11 border-t border-border">
+                    <td className="pr-3 font-medium">
+                      <Link to={`/p/${project.id}`}>{project.name}</Link>
+                    </td>
+                    <td className="hidden max-w-xs truncate pr-3 text-muted-foreground md:table-cell">{project.objective}</td>
+                    <td className="hidden pr-3 lg:table-cell">{project.geography || "Unknown"}</td>
+                    <td className="pr-3">{project.reporting_currency}</td>
+                    <td className="pr-3 text-muted-foreground">{london(project.updated_at)}</td>
+                    <td>{project.data_class === "fixture" ? "DEMO / FIXTURE" : "User"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Region>
+      <Dialog open={creating} onOpenChange={(open) => !open && navigate("/projects")}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create project</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input aria-label="Project name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Name" />
+            <Textarea aria-label="Objective" value={objective} onChange={(event) => setObjective(event.target.value)} placeholder="Objective" />
+            <Input aria-label="Geography" value={geography} onChange={(event) => setGeography(event.target.value)} />
+            <label className="block text-sm">
+              Reporting currency
+              <select aria-label="Reporting currency" className="mt-1 h-8 w-full rounded-md border border-input bg-card px-2" value={currency} onChange={(event) => setCurrency(event.target.value)}>
+                <option>GBP</option>
+                <option>EUR</option>
+                <option>USD</option>
+              </select>
+            </label>
+            <p className="text-[13px] text-muted-foreground">Source policy is read-only for release 1: remote processing local-only.</p>
+            {duplicate && <p className="text-[13px] text-warning-foreground">A project called {name} already exists. You can still create this one.</p>}
+          </div>
+          <DialogFooter>
+            <Button disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>
+              Create and continue to brief
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export function OverviewPage() {
+  const { projectId = "" } = useParams();
+  const detail = useDetail(projectId);
+  const runs = useRuns(projectId);
+  const project = detail.data?.project;
+  const latest = runs.data?.runs[0];
+  const next = !detail.data?.sources.length
+    ? { label: "Import the brief", to: `/p/${projectId}/brief` }
+    : !detail.data?.assumptions.length
+      ? { label: "Add assumptions", to: `/p/${projectId}/inputs` }
+      : latest?.tasks?.some((task) => task.status === "waiting_native")
+        ? { label: "Open handoff", to: `/p/${projectId}/runs/${latest.id}` }
+        : { label: "Open runs", to: `/p/${projectId}/runs` };
+  return (
+    <Region query={detail} label="project">
+      <h1>{project?.name}</h1>
+      <p className="mt-1 max-w-[72ch] text-sm text-muted-foreground">{project?.objective}</p>
+      {project?.fictional && (
+        <p className="mt-3 max-w-[72ch] text-sm">These figures are fictional test inputs. They are not observed savings.</p>
+      )}
+      <dl className="mt-6 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
+        {[
+          ["Stage", latest?.status || "No run"],
+          ["Install mode", "See header"],
+          ["Open findings", String(detail.data?.findings.filter((item) => item.status !== "resolved").length ?? 0)],
+          ["Latest artifact", detail.data?.artifacts[0]?.freshness || "Unavailable"],
+        ].map(([key, value]) => (
+          <div key={key} className="bg-muted px-3 py-3">
+            <dt className="micro">{key}</dt>
+            <dd className="mt-1 text-sm">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <p className="text-sm">Next step: {next.label}.</p>
+        <Button asChild>
+          <Link to={next.to}>{next.label}</Link>
+        </Button>
+      </div>
+    </Region>
+  );
+}
+
+export function BriefPage() {
+  const { projectId = "" } = useParams();
+  const detail = useDetail(projectId);
+  const queryClient = useQueryClient();
+  const [text, setText] = useState("");
+  const paste = useMutation({
+    mutationFn: () =>
+      api(`/api/projects/${projectId}/documents/text`, {
+        method: "POST",
+        body: JSON.stringify({ text, filename: "brief.md" }),
+      }),
+    onSuccess: () => {
+      toast.success("Brief stored as a source");
+      setText("");
+      void queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const body = new FormData();
+      body.set("upload", file);
+      const response = await fetch(`/api/projects/${projectId}/documents`, { method: "POST", body, credentials: "include" });
+      if (!response.ok) {
+        throw new ApiError("The file was rejected.", "upload_rejected");
+      }
+    },
+    onSuccess: () => {
+      toast.success("File stored as a source");
+      void queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const sources = detail.data?.sources ?? [];
+  return (
+    <Region query={detail} label="brief">
+      <h1>Brief</h1>
+      <p className="mt-1 max-w-[72ch] text-sm text-muted-foreground">A brief is stored as a source. It is not proof.</p>
+      <Textarea className="mt-4 max-w-[72ch]" aria-label="Brief text" value={text} onChange={(event) => setText(event.target.value)} placeholder="Paste a brief" />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button disabled={!text.trim() || paste.isPending} onClick={() => paste.mutate()}>
+          Import brief
+        </Button>
+        <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-dashed border-input px-3 text-sm">
+          Drop or choose a file
+          <input
+            className="sr-only"
+            type="file"
+            accept=".md,.txt,.docx,.pdf"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                upload.mutate(file);
+              }
+            }}
+          />
+        </label>
+        <Button variant="outline" asChild>
+          <Link to={`/p/${projectId}/inputs`}>Review sources and assumptions</Link>
+        </Button>
+      </div>
+      {sources.length === 0 ? (
+        <div className="mt-6">
+          <EmptyState title="No brief yet" body="Paste one or drop a file. It is stored as a source, not as proof." />
+        </div>
+      ) : (
+        <div className="mt-6 max-w-[72ch] space-y-4">
+          {sources.map((source) => (
+            <article key={source.id}>
+              <h2 className="text-section font-semibold">{source.title}</h2>
+              <p className="font-mono text-xs text-muted-foreground">{shortHash(source.content_hash)} · {source.access_status}</p>
+              <p className="mt-2 text-sm whitespace-pre-wrap">{source.excerpt}</p>
+            </article>
+          ))}
+        </div>
+      )}
+    </Region>
+  );
+}
+
+export function InputsPage() {
+  const { projectId = "" } = useParams();
+  const detail = useDetail(projectId);
+  const navigate = useNavigate();
+  const start = useMutation({
+    mutationFn: () =>
+      api<Run>(`/api/projects/${projectId}/runs`, {
+        method: "POST",
+        body: JSON.stringify({ mode: detail.data?.project.fictional ? "fixture" : "assisted", workflow: "example" }),
+      }),
+    onSuccess: (run) => navigate(`/p/${projectId}/runs/${run.id}`),
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const assumptions = detail.data?.assumptions ?? [];
+  const sources = detail.data?.sources ?? [];
+  return (
+    <Region query={detail} label="inputs">
+      <div className="flex items-center justify-between gap-3">
+        <h1>Sources and assumptions</h1>
+        <Button disabled={!sources.length || start.isPending} title={sources.length ? "" : "Add a source first"} onClick={() => start.mutate()}>
+          Start run
+        </Button>
+      </div>
+      <h2 className="mt-6 text-section font-semibold">Sources</h2>
+      {sources.length === 0 ? (
+        <EmptyState title="No sources" body="Import the brief or add a document." />
+      ) : (
+        <table className="mt-2 w-full text-sm">
+          <caption className="sr-only">Sources</caption>
+          <thead>
+            <tr className="micro text-left">
+              <th>Title</th>
+              <th>Access</th>
+              <th>Retrieved</th>
+              <th>Hash</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.map((source) => (
+              <tr key={source.id} className="h-11 border-t border-border">
+                <td>{source.title}</td>
+                <td>{source.access_status}</td>
+                <td>Unknown</td>
+                <td className="font-mono text-xs">{shortHash(source.content_hash)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <h2 className="mt-6 text-section font-semibold">Assumptions</h2>
+      {assumptions.length === 0 ? (
+        <EmptyState title="No assumptions" body="Add the first set before a run. The fictional case loads them with the demo." />
+      ) : (
+        <table className="mt-2 w-full text-sm">
+          <caption className="sr-only">Assumptions</caption>
+          <thead>
+            <tr className="micro text-left">
+              <th>Version</th>
+              <th>Definition</th>
+              <th>Owner</th>
+              <th>Bill</th>
+              <th>Data</th>
+            </tr>
+          </thead>
+          <tbody>
+            {assumptions.map((item) => (
+              <tr key={item.id} className="h-11 border-t border-border">
+                <td>{item.version}</td>
+                <td>{item.definition}</td>
+                <td>{item.owner}</td>
+                <td className="tabular">{String(item.customer.total_energy_bill_gbp ?? "Unknown")}</td>
+                <td>{item.demo_label || "User"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Region>
+  );
+}
+
+export function RunsPage() {
+  const { projectId = "", runId } = useParams();
+  const runs = useRuns(projectId);
+  const selected = runs.data?.runs.find((item) => item.id === runId) ?? runs.data?.runs[0];
+  return (
+    <Region query={runs} label="runs">
+      <h1>Runs</h1>
+      {(runs.data?.runs.length ?? 0) === 0 ? (
+        <div className="mt-4">
+          <EmptyState title="No run yet" body="A fixture run uses local calculations only. It does not call a model." />
+        </div>
+      ) : (
+        <div className="mt-4 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="min-w-0 overflow-x-auto">
+            <table className="w-full text-sm">
+              <caption className="sr-only">Runs and tasks</caption>
+              <thead>
+                <tr className="micro text-left">
+                  <th>Run or task</th>
+                  <th>Mode</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.data?.runs.map((run) => (
+                  <tr key={run.id} className="h-11 border-t border-border">
+                    <td>
+                      <Link to={`/p/${projectId}/runs/${run.id}`}>{run.title || run.id}</Link>
+                    </td>
+                    <td>{run.mode}</td>
+                    <td>
+                      <StatusText value={run.status} />
+                    </td>
+                  </tr>
+                ))}
+                {selected?.tasks.map((task) => (
+                  <tr key={task.id} className="h-11 border-t border-border">
+                    <td className="pl-6">
+                      {task.status === "waiting_native" ? (
+                        <Link to={`/p/${projectId}/runs/${selected.id}/tasks/${task.id}/handoff`}>{task.skill}</Link>
+                      ) : (
+                        task.skill
+                      )}
+                    </td>
+                    <td>{task.role}</td>
+                    <td>
+                      <StatusText value={task.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {selected && (
+            <dl className="space-y-2 text-sm">
+              <div>
+                <dt className="micro">Run mode</dt>
+                <dd>{selected.mode}</dd>
+              </div>
+              <div>
+                <dt className="micro">Created</dt>
+                <dd>{london(selected.created_at)}</dd>
+              </div>
+              <div>
+                <dt className="micro">Cost</dt>
+                <dd>No live meter is connected. This is not zero.</dd>
+              </div>
+            </dl>
+          )}
+        </div>
+      )}
+    </Region>
+  );
+}
+
+export function HandoffPage() {
+  const { projectId = "", runId = "", taskId = "" } = useParams();
+  const [outcome, setOutcome] = useState<string>("");
+  const [fileName, setFileName] = useState("");
+  async function download() {
+    const response = await fetch(`/api/tasks/${taskId}/export`, { credentials: "include" });
+    if (!response.ok) {
+      toast.error("The bundle was not exported.");
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${taskId}.zip`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+  async function importFile(file: File) {
+    setFileName(file.name);
+    const bytes = await file.arrayBuffer();
+    if (file.name.endsWith(".json")) {
+      const text = new TextDecoder().decode(bytes);
+      const parsed = JSON.parse(text) as Record<string, string>;
+      for (const key of ["schema_version", "task_id", "project_id", "run_id"]) {
+        if (!(key in parsed)) {
+          setOutcome(`Rejected before upload: missing ${key}.`);
+          return;
+        }
+      }
+    }
+    const response = await fetch(`/api/tasks/${taskId}/results`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: bytes,
+    });
+    const body = (await response.json().catch(() => ({}))) as { status?: string; message?: string; error_code?: string };
+    if (!response.ok) {
+      setOutcome(`${body.error_code || "error"}: ${body.message || "Import failed."}`);
+      return;
+    }
+    setOutcome(body.status === "duplicate" ? "Already imported. Nothing changed." : body.status || "accepted");
+  }
+  return (
+    <div className="max-w-[72ch] space-y-6">
+      <h1>Grok handoff</h1>
+      <p className="text-sm text-muted-foreground">Assisted handoff targets native Grok Bot. Nothing is dispatched unless a webhook is configured, and this screen does not show a Dispatch button.</p>
+      <section>
+        <h2 className="text-section font-semibold">1. Export the task bundle</h2>
+        <p className="mt-1 font-mono text-xs">Task {taskId}</p>
+        <Button className="mt-3" onClick={() => void download()}>
+          Download bundle (.zip)
+        </Button>
+      </section>
+      <section>
+        <h2 className="text-section font-semibold">2. Run it in Grok</h2>
+        <p className="mt-1 text-sm">Waiting for a result. VentureLab cannot see remote progress in manual mode.</p>
+      </section>
+      <section>
+        <h2 className="text-section font-semibold">3. Import the result</h2>
+        <label className="mt-3 inline-flex h-10 cursor-pointer items-center rounded-md border border-dashed border-input px-3 text-sm">
+          Choose result JSON or ZIP
+          <input
+            className="sr-only"
+            aria-label="Import Grok result"
+            type="file"
+            accept=".json,.zip"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                void importFile(file);
+              }
+            }}
+          />
+        </label>
+        {fileName && <p className="mt-2 text-sm">{fileName}</p>}
+        {outcome && (
+          <Alert className="mt-3">
+            <AlertTitle>Import</AlertTitle>
+            <AlertDescription>{outcome}</AlertDescription>
+          </Alert>
+        )}
+        <p className="mt-3 text-sm">
+          <Link to={`/p/${projectId}/runs/${runId}`}>Back to the run</Link>
+        </p>
+      </section>
+    </div>
+  );
+}
+
+export function EvidencePage() {
+  const { projectId = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const detail = useDetail(projectId);
+  const claims = detail.data?.claims ?? [];
+  const selected = claims.find((item) => item.id === params.get("claim")) ?? claims[0];
+  const inspector = selected && (
+    <div className="space-y-3 text-sm">
+      <p className="text-[15px] leading-6 font-medium">{selected.assertion}</p>
+      <p>
+        Provenance {selected.provenance_kind}. Support <StatusText value={selected.support_status} />
+      </p>
+      {selected.fictional && <p>This cannot be marked as supported research.</p>}
+      <p>Scope: {selected.scope || "Unknown"}. Units: {selected.units || "Unknown"}.</p>
+      <p>{selected.caveats || "No caveats stored."}</p>
+      <p className="text-muted-foreground">Published Unknown. Retrieved Unknown.</p>
+    </div>
+  );
+  return (
+    <Region query={detail} label="evidence">
+      <h1>Evidence</h1>
+      {claims.length === 0 ? (
+        <div className="mt-4">
+          <EmptyState title="No claims" body="They appear after a run or an imported result. Support stays unreviewed until a source is checked." />
+        </div>
+      ) : (
+        <div className="mt-4 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="min-w-0 overflow-x-auto">
+            <table className="w-full text-sm">
+              <caption className="sr-only">Claims</caption>
+              <thead>
+                <tr className="micro text-left">
+                  <th>Claim</th>
+                  <th>Provenance</th>
+                  <th>Support</th>
+                </tr>
+              </thead>
+              <tbody>
+                {claims.map((claim) => (
+                  <tr key={claim.id} className={`h-11 border-t border-border ${claim.id === selected?.id ? "bg-accent" : ""}`}>
+                    <td>
+                      <button className="text-left" onClick={() => setParams({ claim: claim.id })}>
+                        {claim.assertion}
+                      </button>
+                    </td>
+                    <td>{claim.provenance_kind}</td>
+                    <td>
+                      <StatusText value={claim.support_status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <aside className="hidden border-l border-border pl-6 xl:block">{inspector}</aside>
+          <div className="xl:hidden">
+            <Sheet>
+              <Button variant="outline" onClick={() => selected && setParams({ claim: selected.id })}>
+                Open inspector
+              </Button>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle>Inspector</SheetTitle>
+                </SheetHeader>
+                <div className="px-4">{inspector}</div>
+              </SheetContent>
+            </Sheet>
+          </div>
+        </div>
+      )}
+    </Region>
+  );
+}
+
+export function ScenariosPage() {
+  const { projectId = "" } = useParams();
+  const detail = useDetail(projectId);
+  const queryClient = useQueryClient();
+  const calculate = useMutation({
+    mutationFn: () => api<{ model: { customer: Record<string, string>; scenarios: { name: string; gross_annual_saving_gbp: string; payback_status: string }[] } }>(`/api/projects/${projectId}/finance/calculate`, { method: "POST", body: "{}" }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["project", projectId] }),
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const model = calculate.data?.model;
+  return (
+    <Region query={detail} label="scenarios">
+      <div className="flex items-center justify-between gap-3">
+        <h1>Scenarios</h1>
+        <Button onClick={() => calculate.mutate()} disabled={!(detail.data?.assumptions.length)}>
+          Recalculate
+        </Button>
+      </div>
+      {detail.data?.project.fictional && <p className="mt-2 text-sm">Fictional calculation, conditional on stored assumptions. Not an observed saving.</p>}
+      {!model ? (
+        <div className="mt-4">
+          <EmptyState title="No calculation yet" body="Choose a scenario. The server recalculates and stores the result." />
+        </div>
+      ) : (
+        <table className="mt-4 w-full text-sm">
+          <caption className="sr-only">Scenario figures</caption>
+          <thead>
+            <tr className="micro text-left">
+              <th>Scenario</th>
+              <th>Gross saving</th>
+              <th>Payback</th>
+            </tr>
+          </thead>
+          <tbody>
+            {model.scenarios.map((row) => (
+              <tr key={row.name} className="h-11 border-t border-border">
+                <td>{row.name}</td>
+                <td className="tabular">{gbp(row.gross_annual_saving_gbp)}</td>
+                <td>
+                  <StatusText value={row.payback_status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Region>
+  );
+}
+
+export function ReviewPage() {
+  const { projectId = "" } = useParams();
+  const detail = useDetail(projectId);
+  const findings = detail.data?.findings ?? [];
+  return (
+    <Region query={detail} label="review">
+      <h1>Review</h1>
+      {findings.length === 0 ? (
+        <div className="mt-4">
+          <EmptyState title="No findings" body="A fixture calculation is not a commercial recommendation." />
+        </div>
+      ) : (
+        <table className="mt-4 w-full text-sm">
+          <caption className="sr-only">Findings</caption>
+          <thead>
+            <tr className="micro text-left">
+              <th>Severity</th>
+              <th>Status</th>
+              <th>Explanation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {findings.map((finding) => (
+              <tr key={finding.id} className="h-11 border-t border-border">
+                <td>{finding.severity}</td>
+                <td>
+                  <StatusText value={finding.status} />
+                </td>
+                <td>{finding.explanation}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Region>
+  );
+}
+
+export function DownloadsPage() {
+  const { projectId = "" } = useParams();
+  const detail = useDetail(projectId);
+  const artifacts = detail.data?.artifacts ?? [];
+  return (
+    <Region query={detail} label="downloads">
+      <h1>Downloads</h1>
+      {artifacts.length === 0 ? (
+        <div className="mt-4">
+          <EmptyState title="Nothing to download yet" body="Generate deliverables from Scenarios." />
+        </div>
+      ) : (
+        <table className="mt-4 w-full text-sm">
+          <caption className="sr-only">Downloads</caption>
+          <thead>
+            <tr className="micro text-left">
+              <th>File</th>
+              <th>Freshness</th>
+              <th>Formula</th>
+              <th>Recalculation</th>
+              <th>Checksum</th>
+            </tr>
+          </thead>
+          <tbody>
+            {artifacts.map((artifact) => (
+              <tr key={artifact.id} className="h-11 border-t border-border">
+                <td>
+                  <a href={artifact.download_path}>{artifact.filename}</a>
+                </td>
+                <td>
+                  <StatusText value={artifact.freshness} />
+                </td>
+                <td>
+                  <StatusText value={artifact.formula_inspection_status} />
+                </td>
+                <td>
+                  <StatusText value={artifact.recalculation_status} />
+                </td>
+                <td className="font-mono text-xs">{shortHash(artifact.content_hash)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Region>
+  );
+}
+
+export function HistoryPage() {
+  const history = useQuery({
+    queryKey: ["history"],
+    queryFn: () => api<{ runs: (Run & { project_id?: string })[] }>("/api/history"),
+  });
+  const [picked, setPicked] = useState<string[]>([]);
+  const runs = history.data?.runs ?? [];
+  const chosen = runs.filter((run) => picked.includes(run.id));
+  return (
+    <Region query={history} label="history">
+      <h1>History</h1>
+      {runs.length === 0 ? (
+        <div className="mt-4">
+          <EmptyState title="No history" body="Runs and decisions are stored locally and survive a restart." />
+        </div>
+      ) : (
+        <table className="mt-4 w-full text-sm">
+          <caption className="sr-only">History</caption>
+          <thead>
+            <tr className="micro text-left">
+              <th>Compare</th>
+              <th>Run</th>
+              <th>Mode</th>
+              <th>Status</th>
+              <th>When</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((run) => (
+              <tr key={run.id} className="h-11 border-t border-border">
+                <td>
+                  <input
+                    aria-label={`Compare ${run.title || run.id}`}
+                    type="checkbox"
+                    checked={picked.includes(run.id)}
+                    onChange={() =>
+                      setPicked((current) =>
+                        current.includes(run.id) ? current.filter((id) => id !== run.id) : [...current, run.id].slice(-2),
+                      )
+                    }
+                  />
+                </td>
+                <td>{run.title || run.id}</td>
+                <td>{run.mode}</td>
+                <td>
+                  <StatusText value={run.status} />
+                </td>
+                <td>{london(run.created_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {chosen.length === 2 && (
+        <div className="mt-4 rounded-lg border border-border p-4 text-sm">
+          <h2 className="text-section font-semibold">Compare</h2>
+          <p className="mt-2">
+            {chosen[0].title} ({chosen[0].mode}, {chosen[0].status}) and {chosen[1].title} ({chosen[1].mode}, {chosen[1].status}).
+          </p>
+          <p className="mt-1 text-muted-foreground">Release 1 shows the headline run fields. Assumption values stay on Sources and assumptions for the project that owns each run.</p>
+        </div>
+      )}
+    </Region>
+  );
+}
+
+export function SettingsPage() {
+  const capabilities = useQuery({ queryKey: ["capabilities"], queryFn: () => api<import("@/api/client").Capabilities>("/api/capabilities") });
+  return (
+    <Region query={capabilities} label="settings">
+      <h1>Settings</h1>
+      <p className="mt-2 max-w-[72ch] text-sm text-muted-foreground">Secrets stay on the server. This page shows names and whether a connection is enabled.</p>
+      <h2 className="mt-6 text-section font-semibold">Execution</h2>
+      <p className="text-sm">Header mode is the install default: {capabilities.data?.execution_mode}.</p>
+      <table className="mt-2 w-full text-sm">
+        <caption className="sr-only">Modes</caption>
+        <tbody>
+          {Object.entries(capabilities.data?.modes ?? {}).map(([name, mode]) => (
+            <tr key={name} className="h-11 border-t border-border">
+              <td>{name}</td>
+              <td>{mode.enabled ? "Enabled" : "Disabled"}</td>
+              <td className="text-muted-foreground">{mode.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h2 className="mt-6 text-section font-semibold">Connections</h2>
+      <p className="text-sm">{capabilities.data?.native_usage.statement}</p>
+      <table className="mt-2 w-full text-sm">
+        <caption className="sr-only">Research adapters</caption>
+        <tbody>
+          {(capabilities.data?.research_adapters ?? []).map((adapter) => (
+            <tr key={adapter.id} className="h-11 border-t border-border">
+              <td>{adapter.title}</td>
+              <td>{adapter.enabled ? "Enabled" : "Release 2 · off"}</td>
+              <td className="text-muted-foreground">{adapter.failure_reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Region>
+  );
+}
+
+export function Release2Page() {
+  return (
+    <div className="max-w-[72ch] space-y-3">
+      <h1>Release 2</h1>
+      <p className="text-sm">Signals, Organisations, Customer discovery and Learning stay in the product as later work. Adapters are present and off unless research live mode is set. Learning exercises are available from the installed skill, and they are not the first-release loop.</p>
+      <Button variant="outline" asChild>
+        <Link to="/learning">Open the learning skill</Link>
+      </Button>
+    </div>
+  );
+}
+
+export function LearningRoute() {
+  return (
+    <div>
+      <p className="mb-4 text-sm text-muted-foreground">Release 2. This page calls venturelab-learning. It does not store a second notes table.</p>
+      <LearningPage />
+    </div>
+  );
+}

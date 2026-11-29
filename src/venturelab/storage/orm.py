@@ -370,14 +370,3 @@ class IdempotencyRow(Base):
     response_json: Mapped[dict] = mapped_column(JSON)
     status_code: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[str] = mapped_column(String(40))
-
-
-class LearningNoteRow(Base):
-    """Roshan's own explanation. Artifact completion does not set understands."""
-
-    __tablename__ = "learning_notes"
-
-    concept: Mapped[str] = mapped_column(String(200), primary_key=True)
-    explanation: Mapped[str] = mapped_column(Text, default="")
-    understands: Mapped[bool] = mapped_column(Boolean, default=False)
-    updated_at: Mapped[str] = mapped_column(String(40))

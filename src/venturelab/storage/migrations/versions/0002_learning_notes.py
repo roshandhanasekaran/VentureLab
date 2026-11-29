@@ -1,13 +1,13 @@
-"""Add learning notes. Existing tables are left in place.
+"""Learning notes were not adopted.
+
+Astra's venturelab-learning skill owns that exercise. This revision stays in
+the chain so databases that already applied 0002 remain current. It does not
+create a second learning table.
 
 Revision ID: 0002
 Revises: 0001
 Create Date: 2026-11-29
 """
-
-from alembic import op
-
-from venturelab.storage.orm import Base
 
 revision = "0002"
 down_revision = "0001"
@@ -16,8 +16,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    Base.metadata.create_all(op.get_bind())
+    return None
 
 
 def downgrade() -> None:
-    op.drop_table("learning_notes")
+    return None

@@ -49,10 +49,10 @@ jobs:
         env:
           VENTURELAB_REQUIRE_DIST: "1"
         run: uv run pytest --cov=src/venturelab --cov-report=term-missing
-      - name: LangGraph checkpoint extra
+      - name: Graph extra still installs
         run: |
-          uv sync --locked --extra api
-          uv run pytest tests/worker/test_langgraph_checkpoint.py -q
+          uv sync --locked --extra graph
+          uv run pytest tests/api/test_core_bridge.py -q
       - name: Install Playwright Chromium
         run: pnpm --dir apps/web exec playwright install --with-deps chromium
       - name: Browser and accessibility checks

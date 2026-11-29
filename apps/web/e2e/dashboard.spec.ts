@@ -1,69 +1,65 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("fictional case shows DEMO / FIXTURE and has no serious accessibility violations", async ({ page }) => {
+const WIDTHS = [1440, 1024, 390] as const;
+
+test("main screens keep the fixture label and pass axe", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/projects");
   await page.getByRole("button", { name: "Load fictional case" }).click();
   await expect(page.getByRole("status", { name: "DEMO / FIXTURE" })).toBeVisible();
   await expect(page.getByRole("status", { name: "Paid API off" })).toBeVisible();
-  await expect(page.locator("option", { hasText: "Predictive Building Controls" })).toHaveCount(1);
-  await page.screenshot({
-    path: "../../docs/screenshots/dashboard-fixture-1440.png",
-    fullPage: true,
-  });
-  for (const width of [1024, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    const overflows = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-    );
-    expect(overflows, `horizontal overflow at ${width}px`).toBe(false);
-    const narrow = await new AxeBuilder({ page }).analyze();
-    const narrowBlocking = narrow.violations.filter(
-      (violation) => violation.impact === "serious" || violation.impact === "critical",
-    );
-    expect(narrowBlocking, JSON.stringify(narrowBlocking, null, 2)).toEqual([]);
-    await page.screenshot({
-      path: `../../docs/screenshots/dashboard-fixture-${width}.png`,
-      fullPage: true,
-    });
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const results = await new AxeBuilder({ page }).analyze();
-  const blocking = results.violations.filter(
-    (violation) => violation.impact === "serious" || violation.impact === "critical",
-  );
-  expect(blocking, JSON.stringify(blocking, null, 2)).toEqual([]);
+  await expect(page).toHaveURL(/\/p\//);
+  const base = page.url().replace(/\/$/, "");
 
-  await page.goto("/projects");
-  const load = page.getByRole("button", { name: "Load fictional case" });
-  await load.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("status", { name: "DEMO / FIXTURE" })).toBeVisible();
+  const screens: [string, string][] = [
+    [base, "overview"],
+    [`${base}/brief`, "brief"],
+    [`${base}/inputs`, "inputs"],
+    [`${base}/runs`, "runs"],
+    [`${base}/evidence`, "evidence"],
+    [`${base}/scenarios`, "scenarios"],
+    [`${base}/review`, "review"],
+    [`${base}/downloads`, "downloads"],
+    ["http://127.0.0.1:5173/projects", "projects"],
+    ["http://127.0.0.1:5173/history", "history"],
+    ["http://127.0.0.1:5173/settings", "settings"],
+  ];
 
-  for (const [path, file] of [
-    ["/finance", "finance"],
-    ["/evidence", "evidence"],
-    ["/deliverables", "deliverables"],
-  ] as const) {
-    await page.goto(path);
-    await expect(page.getByRole("status", { name: "DEMO / FIXTURE" })).toBeVisible();
-    if (path === "/evidence") {
-      await expect(page.getByText(/source/i).first()).toBeVisible();
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: width === 390 ? 800 : 900 });
+    for (const [url, name] of screens) {
+      await page.goto(url);
+      await expect(page.getByRole("status", { name: "DEMO / FIXTURE" })).toBeVisible();
+      const overflows = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      );
+      expect(overflows, `horizontal overflow on ${name} at ${width}px`).toBe(false);
+      const results = await new AxeBuilder({ page }).analyze();
+      const blocking = results.violations.filter(
+        (violation) => violation.impact === "serious" || violation.impact === "critical",
+      );
+      expect(blocking, `${name} ${width} ${JSON.stringify(blocking, null, 2)}`).toEqual([]);
+      await page.screenshot({
+        path: `../../docs/screenshots/ui-${name}-${width}.png`,
+        fullPage: true,
+      });
     }
-    await page.screenshot({
-      path: `../../docs/screenshots/dashboard-${file}-1440.png`,
-      fullPage: true,
-    });
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base}/runs`);
+  const handoff = page.locator('a[href*="/handoff"]').first();
+  if (await handoff.count()) {
+    await handoff.click();
+    await expect(page.getByRole("heading", { name: "Grok handoff" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Dispatch" })).toHaveCount(0);
+    await page.screenshot({ path: "../../docs/screenshots/ui-handoff-1440.png", fullPage: true });
   }
 
   await page.goto("/projects");
-  const keyboardName = `Keyboard ${Date.now()}`;
   await page.getByRole("button", { name: "Create project" }).press("Enter");
-  await page.getByLabel("Project name").fill(keyboardName);
-  const save = page.getByRole("button", { name: "Save" });
-  await expect(save).toBeEnabled();
-  await save.click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.locator("option", { hasText: keyboardName })).toHaveCount(1);
+  await page.getByLabel("Project name").fill(`Keyboard ${Date.now()}`);
+  await page.getByRole("button", { name: "Create and continue to brief" }).click();
+  await expect(page).toHaveURL(/\/brief$/);
 });

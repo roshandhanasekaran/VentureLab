@@ -1,120 +1,184 @@
-import { DemoBadge, PaidApiBadge } from "@/components/demo-badge";
+import { api, type Capabilities, type Project } from "@/api/client";
+import { DemoBadge, ModePill, PaidApiBadge } from "@/components/demo-badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import type { Capabilities, Project } from "@/api/client";
-import { api } from "@/api/client";
-import { Menu, Moon, Search, Sun } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Download,
+  FileText,
+  FolderKanban,
+  History,
+  Inbox,
+  LayoutDashboard,
+  LineChart,
+  ListChecks,
+  Menu,
+  Moon,
+  Play,
+  Scale,
+  Search,
+  Settings,
+  Sun,
+} from "lucide-react";
 import { useTheme } from "next-themes";
-import { useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 
-const NAV = [
-  { to: "/", label: "Overview", group: "Workspace" },
-  { to: "/projects", label: "Projects", group: "Workspace" },
-  { to: "/workspace", label: "Workspace", group: "Workspace" },
-  { to: "/runs", label: "Runs", group: "Workspace" },
-  { to: "/history", label: "History", group: "Workspace" },
-  { to: "/evidence", label: "Evidence", group: "Research" },
-  { to: "/signals", label: "Signals", group: "Research", disabled: true, reason: "Release 2" },
-  { to: "/organisations", label: "Organisations", group: "Research", disabled: true, reason: "Release 2" },
-  { to: "/customers", label: "Customer discovery", group: "Research", disabled: true, reason: "Release 2" },
-  { to: "/finance", label: "Finance", group: "Analysis" },
-  { to: "/deliverables", label: "Deliverables", group: "Analysis" },
-  { to: "/review", label: "Review inbox", group: "Analysis" },
-  { to: "/learning", label: "Learning", group: "Analysis" },
-  { to: "/settings", label: "Settings", group: "System" },
+const GLOBAL = [
+  { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/history", label: "History", icon: History },
+  { to: "/settings", label: "Settings", icon: Settings },
 ];
 
-function NavItems({ onNavigate }: { onNavigate?: () => void }) {
-  const groups = ["Workspace", "Research", "Analysis", "System"];
+function projectLinks(id: string) {
+  return [
+    { to: `/p/${id}`, label: "Overview", icon: LayoutDashboard, end: true },
+    { to: `/p/${id}/brief`, label: "Brief", icon: FileText, end: false },
+    { to: `/p/${id}/inputs`, label: "Sources and assumptions", icon: ListChecks, end: false },
+    { to: `/p/${id}/runs`, label: "Runs", icon: Play, end: false },
+    { to: `/p/${id}/evidence`, label: "Evidence", icon: Scale, end: false },
+    { to: `/p/${id}/scenarios`, label: "Scenarios", icon: LineChart, end: false },
+    { to: `/p/${id}/review`, label: "Review", icon: Inbox, end: false },
+    { to: `/p/${id}/downloads`, label: "Downloads", icon: Download, end: false },
+  ];
+}
+
+function Item({
+  to,
+  label,
+  icon: Icon,
+  end,
+  compact,
+  onNavigate,
+}: {
+  to: string;
+  label: string;
+  icon: typeof FolderKanban;
+  end?: boolean;
+  compact?: boolean;
+  onNavigate?: () => void;
+}) {
   return (
-    <div className="space-y-5">
-      {groups.map((group) => (
-        <div key={group}>
-          <p className="px-3 text-xs font-medium tracking-wide text-slate-300 uppercase">{group}</p>
-          <div className="mt-1 space-y-1">
-            {NAV.filter((item) => item.group === group).map((item) =>
-              item.disabled ? (
-                <div
-                  key={item.label}
-                  className="flex items-center justify-between rounded-md px-3 py-2 text-sm text-slate-300"
-                  title={item.reason}
-                >
-                  <span>{item.label}</span>
-                  <span className="text-[10px] uppercase">{item.reason}</span>
-                </div>
-              ) : (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === "/"}
-                  onClick={onNavigate}
-                  className={({ isActive }) =>
-                    `block rounded-md px-3 py-2 text-sm ${isActive ? "bg-sidebar-accent text-white" : "text-slate-300 hover:bg-sidebar-accent"}`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ),
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
+    <NavLink
+      to={to}
+      end={end}
+      title={label}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        `flex h-8 items-center gap-2 rounded-md px-2 text-sm ${
+          isActive
+            ? "border border-sidebar-border bg-sidebar-accent font-medium text-sidebar-accent-foreground shadow-[inset_2px_0_0_var(--primary)]"
+            : "text-sidebar-foreground hover:bg-muted"
+        }`
+      }
+    >
+      <Icon aria-hidden className="size-4 shrink-0" />
+      <span className={compact ? "sr-only xl:not-sr-only xl:truncate" : "truncate"}>{label}</span>
+    </NavLink>
   );
 }
 
-export function Shell({
-  projects,
-  project,
-  onProject,
-  capabilities,
-  fixtureRun,
-  children,
-}: {
-  projects: Project[];
-  project?: Project;
-  onProject: (id: string) => void;
-  capabilities?: Capabilities;
-  fixtureRun?: boolean;
-  children: ReactNode;
-}) {
-  const { theme, setTheme } = useTheme();
+export function Shell() {
+  const { projectId } = useParams();
+  const storedId = localStorage.getItem("venturelab-project");
+  const activeId = projectId || storedId || undefined;
+  const location = useLocation();
   const navigate = useNavigate();
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<string[]>([]);
+  const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
-  const fixture = Boolean(
-    fixtureRun || project?.data_class === "fixture" || project?.fictional || capabilities?.fixture_mode,
-  );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const projects = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => api<{ projects: Project[] }>("/api/projects"),
+  });
+  const capabilities = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => api<Capabilities>("/api/capabilities"),
+  });
+  const list = useMemo(() => projects.data?.projects ?? [], [projects.data]);
+  const project = list.find((item) => item.id === activeId);
+  const fixture = Boolean(project?.data_class === "fixture" || project?.fictional || capabilities.data?.fixture_mode);
+  const page = location.pathname.split("/").filter(Boolean).slice(projectId ? 2 : 0)[0] || "Overview";
 
-  async function search(value: string) {
-    setQuery(value);
-    if (value.trim().length < 2) {
-      setHits([]);
-      return;
+  useEffect(() => {
+    if (projectId) {
+      localStorage.setItem("venturelab-project", projectId);
     }
-    const result = await api<{ projects: Project[]; claims: { assertion: string }[] }>(
-      `/api/search?q=${encodeURIComponent(value)}`,
+  }, [projectId]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const hits = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (needle.length < 1) {
+      return list.slice(0, 8);
+    }
+    return list.filter((item) => item.name.toLowerCase().includes(needle)).slice(0, 8);
+  }, [list, query]);
+
+  function chooseTheme(next: string) {
+    setTheme(next);
+    void api("/api/preferences", { method: "PATCH", body: JSON.stringify({ theme: next }) });
+  }
+
+  function nav(compact: boolean) {
+    return (
+      <div className="flex h-full flex-col gap-5">
+        <div>
+          <p className="micro px-2">Workspace</p>
+          <div className="mt-1 space-y-1">
+            {GLOBAL.map((item) => (
+              <Item key={item.to} {...item} compact={compact} onNavigate={() => setOpen(false)} />
+            ))}
+          </div>
+        </div>
+        {project && (
+          <div>
+            <p className="micro truncate px-2" title={project.name}>
+              {project.name}
+            </p>
+            <div className="mt-1 space-y-1">
+              {projectLinks(project.id).map((item) => (
+                <Item key={item.to} {...item} compact={compact} onNavigate={() => setOpen(false)} />
+              ))}
+            </div>
+          </div>
+        )}
+        <NavLink to="/release-2" className="mt-auto px-2 text-xs text-muted-foreground" onClick={() => setOpen(false)}>
+          Release 2: Signals, Organisations, Customer discovery, Learning
+        </NavLink>
+      </div>
     );
-    setHits([
-      ...result.projects.map((item) => item.name),
-      ...result.claims.map((item) => item.assertion).slice(0, 5),
-    ]);
   }
 
   return (
-    <div className="min-h-screen bg-background md:grid md:grid-cols-[248px_1fr]">
-      <aside className="hidden min-h-screen flex-col bg-sidebar px-3 py-4 text-sidebar-foreground md:flex">
-        <div className="px-3 pb-6">
-          <p className="text-lg font-semibold text-white">VentureLab</p>
-          <p className="text-xs text-slate-300">EnterpriseTECH preparation</p>
-        </div>
-        <NavItems />
+    <div className="min-h-screen bg-background md:grid md:grid-cols-[auto_minmax(0,1fr)]">
+      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-2">
+        Skip to content
+      </a>
+      <aside className="hidden w-16 border-r border-sidebar-border bg-sidebar px-2 py-4 text-sidebar-foreground xl:w-[248px] md:block">
+        <p className="px-2 pb-4 text-sm font-semibold text-sidebar-foreground">VentureLab</p>
+        {nav(true)}
       </aside>
       <div className="min-w-0">
-        <header className="flex min-h-16 flex-wrap items-center gap-2 border-b px-3 py-2 md:flex-nowrap md:px-5">
+        <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-border px-3 py-2 md:px-5">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
               <Button variant="outline" size="icon" className="md:hidden" aria-label="Open navigation">
@@ -123,64 +187,97 @@ export function Shell({
             </SheetTrigger>
             <SheetContent side="left" className="bg-sidebar text-sidebar-foreground">
               <SheetHeader>
-                <SheetTitle className="text-white">VentureLab</SheetTitle>
+                <SheetTitle className="text-sidebar-foreground">VentureLab</SheetTitle>
               </SheetHeader>
-              <NavItems onNavigate={() => setOpen(false)} />
+              <div className="px-4">{nav(false)}</div>
             </SheetContent>
           </Sheet>
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">Project</span>
-            <select
-              className="h-8 w-full rounded-md border bg-card px-2 text-sm md:max-w-xs"
-              value={project?.id ?? ""}
-              onChange={(event) => onProject(event.target.value)}
-            >
-              <option value="">No project selected</option>
-              {projects.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="relative hidden w-64 lg:block">
-            <Search className="absolute top-2 left-2 size-4 text-muted-foreground" />
+          <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-2 text-sm md:flex">
+            <span className="text-muted-foreground">Projects</span>
+            {project && (
+              <>
+                <span aria-hidden className="text-muted-foreground">/</span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="max-w-48 truncate font-medium">{project.name}</DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    {list.map((item) => (
+                      <DropdownMenuItem key={item.id} onClick={() => navigate(`/p/${item.id}`)}>
+                        {item.name}
+                        {item.data_class === "fixture" ? " · DEMO / FIXTURE" : ""}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <span aria-hidden className="text-muted-foreground">/</span>
+                <span className="capitalize">{page}</span>
+              </>
+            )}
+          </nav>
+          <div className="ml-auto flex basis-full flex-wrap items-center justify-end gap-2 sm:basis-auto">
+            <Button variant="outline" aria-label="Search" onClick={() => setSearchOpen(true)}>
+              <Search className="size-4" />
+              <span className="hidden lg:inline">Search</span>
+            </Button>
+            <span className="hidden sm:inline-flex">
+              <ModePill mode={capabilities.data?.execution_mode || "assisted"} />
+            </span>
+            <DemoBadge show={fixture} />
+            <PaidApiBadge enabled={Boolean(capabilities.data?.paid_api_enabled)} />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="Colour theme">
+                  {theme === "dark" ? <Sun /> : <Moon />}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                {["system", "light", "dark"].map((item) => (
+                  <DropdownMenuItem key={item} onClick={() => chooseTheme(item)}>
+                    {item}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </header>
+        {fixture && <div aria-hidden className="hatch h-[3px]" />}
+        {searchOpen && (
+          <div className="border-b border-border bg-card px-4 py-3" role="dialog" aria-label="Search">
             <Input
-              aria-label="Search projects and claims"
-              className="pl-8"
+              autoFocus
+              aria-label="Search projects"
               value={query}
-              placeholder="Search"
-              onChange={(event) => void search(event.target.value)}
+              placeholder="Projects, or press Escape"
+              onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  navigate("/evidence");
+                if (event.key === "Escape") {
+                  setSearchOpen(false);
+                }
+                if (event.key === "Enter" && hits[0]) {
+                  navigate(`/p/${hits[0].id}`);
+                  setSearchOpen(false);
                 }
               }}
             />
-            {hits.length > 0 && (
-              <div className="absolute z-10 mt-1 w-full rounded-md border bg-popover p-2 text-sm shadow">
-                {hits.map((hit) => (
-                  <p key={hit} className="truncate py-1">
-                    {hit}
-                  </p>
-                ))}
-              </div>
-            )}
+            <ul className="mt-2 text-sm">
+              {hits.map((item) => (
+                <li key={item.id}>
+                  <button
+                    className="w-full rounded-md px-2 py-1 text-left hover:bg-accent"
+                    onClick={() => {
+                      navigate(`/p/${item.id}`);
+                      setSearchOpen(false);
+                    }}
+                  >
+                    {item.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="flex basis-full items-center gap-2 md:basis-auto">
-            <DemoBadge show={fixture} />
-            <PaidApiBadge enabled={Boolean(capabilities?.paid_api_enabled)} />
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Toggle colour theme"
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            >
-              {theme === "dark" ? <Sun /> : <Moon />}
-            </Button>
-          </div>
-        </header>
-        <main className="px-4 py-5 md:px-6">{children}</main>
+        )}
+        <main id="content" className="min-w-0 overflow-x-auto px-4 py-6 md:px-6 xl:px-8">
+          <Outlet />
+        </main>
       </div>
     </div>
   );

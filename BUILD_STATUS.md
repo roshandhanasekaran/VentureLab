@@ -109,11 +109,10 @@ Roshan confirmed assisted handoff targets native Grok Bot (Nico) and that the Ca
 
 | Command | Result |
 | --- | --- |
-| `uv sync --locked` | Default install. `langgraph` does not import. |
-| `uv run ruff check src tests` | Passed. |
-| `uv run pytest -q` | **158 passed, 1 skipped.** The skip is `tests/worker/test_langgraph_checkpoint.py` because the api extra is not installed. The skip is not a pass. |
-| `uv sync --locked --extra api` | Installs LangGraph and the SQLite checkpointer. This is not the default install. |
-| `uv run pytest tests/worker/test_langgraph_checkpoint.py -q` | **1 passed.** A second connection reads the same fixture checkpoint. The committed gross label is not duplicated. |
+| `uv sync --locked` | Historical, before `d0e097f`: LangGraph did not import. After that commit it is in the dev group, so this sentence is not the current install. |
+| `uv run ruff check src tests` | Passed at the time. |
+| `uv run pytest -q` | **158 passed, 1 skipped** at the time. The skip was the old dashboard checkpoint test. That test and `worker/graph.py` have since been removed. |
+| `uv sync --locked --extra api` | Historical. LangGraph is no longer an optional extra on top of an install that lacks it. |
 | `uv run pip-audit` | No known vulnerabilities after the extra install. The local package name is skipped because it is not on PyPI. |
 | `pnpm --dir apps/web test` | 3 passed. |
 | `pnpm --dir apps/web exec tsc -b` | Passed. |
@@ -143,6 +142,8 @@ Workbook cells now store formula results. `Checks!A4` references `'Customer Valu
 
 The Paid API badge reads `capabilities.paid_api_enabled`. The header DEMO badge also shows when a run on the selected project is a fixture. Research adapters stay in the tree, labelled release 2, and the Signals item in the shell is marked Release 2.
 
+`worker/graph.py` and `learning.py` are removed. The HTTP graph calls `run_graph_fixture` and writes `venturelab-app-graph-checkpoints.sqlite`, not `data/checkpoints.sqlite`. Learning calls `venturelab-learning`. `GET /api/skills` lists the twelve installed procedures. LangGraph is in the dev group on `d0e097f`, so a locked developer install imports it. That is Astra's dependency choice, recorded in `docs/DECISIONS_FOR_CODEX.md`.
+
 ### Commands run for this section
 
 | Command | Result |
@@ -150,13 +151,13 @@ The Paid API badge reads `capabilities.paid_api_enabled`. The header DEMO badge 
 | `uv sync --locked` | Passed. LangGraph is installed because Astra put it in the dev group. The earlier note that it does not import applied before `d0e097f`. |
 | `uv run ruff check src tests` | Passed. |
 | `uv run ruff format --check src tests` | Passed. |
-| `uv run pytest -q` | **221 passed, 0 skipped** after the rebase. This includes Astra's skill and graph tests and the dashboard tests. |
+| `uv run pytest -q` | **222 passed, 0 skipped** after removing the second graph worker and calling `run_graph_fixture`. |
 | `uv run pytest -q --cov=src/venturelab --cov-report=term` | **88%** line coverage. This is a report, not a failing threshold. |
 | `uv run pip-audit` | No known vulnerabilities. The local package name is skipped because it is not on PyPI. |
 | `pnpm --dir apps/web test` | 3 passed. The paid badge is checked both off and on. |
 | `pnpm --dir apps/web lint` | 0 errors, 4 warnings. The warnings are `react-refresh/only-export-components` in existing UI files. |
 | Frontend build with `VITE_SECRET_CANARY`, `XAI_API_KEY`, `GROK_ROUTINE_WEBHOOK_SECRET`, and `CROSSREF_MAILTO` set to canary values | `tsc -b` and Vite completed. The app chunk is about 238 kB. ECharts is a separate chunk, still over 500 kB. |
 | `VENTURELAB_REQUIRE_DIST=1 uv run pytest tests/security/test_secret_leak.py -q` | **2 passed.** The canary strings are not in `apps/web/dist`. |
-| `pnpm --dir apps/web exec playwright test` | **1 passed.** Axe had no serious or critical violations on the Projects page at 1440, 1024, and 390. Screenshots include Finance, Evidence, and Deliverables. |
+| `pnpm --dir apps/web exec playwright test` | **1 passed** after the design pass. Axe had no serious or critical violations on Projects, Overview, Brief, Inputs, Runs, Evidence, Scenarios, Review, Downloads, History and Settings at 1440, 1024 and 390. Screenshots are `docs/screenshots/ui-*.png`. |
 
 Branch protection and the repository licence were not changed.

@@ -678,66 +678,45 @@ export function LearningPage() {
     queryKey: ["learning"],
     queryFn: () =>
       api<{
-        source_note: string;
-        entries: {
+        demo_label: string;
+        cambridge_pack: string;
+        exercises: {
           concept: string;
-          learning_output: string;
-          alignment_status: string;
-          word_limit: number | null;
-          slide_limit: number | null;
-          explanation: string;
-          understands: boolean;
+          progress: string;
+          question?: string;
+          learner_explanation?: string | null;
+          roi_fraction?: string | null;
         }[];
-        worked_example: {
-          demo_label: string;
-          first_year_net_benefit_gbp: string;
-          first_year_roi: string;
-          vendor_operating_result_gbp: string;
-          vendor_operating_cash_movement_gbp: string;
-          note: string;
-          word_limit: null;
-        };
       }>("/api/learning"),
   });
   const queryClient = useQueryClient();
-  const [concept, setConcept] = useState("Supplemental finance");
+  const [concept, setConcept] = useState("roi");
   const [explanation, setExplanation] = useState("");
   const save = useMutation({
     mutationFn: () =>
-      api(`/api/learning/${encodeURIComponent(concept)}`, {
-        method: "PUT",
-        body: JSON.stringify({ explanation, understands: false }),
-      }),
-    onSuccess: () => {
-      toast.success("Explanation saved. This does not mark the topic mastered.");
+      api<{ exercises: { progress: string; learner_explanation?: string | null }[] }>(
+        `/api/learning/${encodeURIComponent(concept)}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ explanation, understands: false }),
+        },
+      ),
+    onSuccess: (result) => {
+      const progress = result.exercises[0]?.progress;
+      toast.success(progress === "awaiting_review" ? "Explanation recorded by the learning skill." : "Learning skill ran.");
       void queryClient.invalidateQueries({ queryKey: ["learning"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
-  const example = learning.data?.worked_example;
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Learning</h1>
       <Alert>
-        <AlertTitle>Cambridge pack not supplied</AlertTitle>
+        <AlertTitle>Release 2 · venturelab-learning</AlertTitle>
         <AlertDescription>
-          {learning.data?.source_note} Word limits and slide limits are empty on purpose. Assisted handoff target is native Grok Bot (Nico).
+          {learning.data?.demo_label}. {learning.data?.cambridge_pack} Saving an explanation does not mark a topic mastered.
         </AlertDescription>
       </Alert>
-      {example && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Worked example · {example.demo_label}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-sm">
-            <p className="tabular">First-year customer net benefit {gbp(example.first_year_net_benefit_gbp)}</p>
-            <p className="tabular">First-year ROI {example.first_year_roi}</p>
-            <p className="tabular">Vendor operating result {gbp(example.vendor_operating_result_gbp)}</p>
-            <p className="tabular">Vendor cash movement {gbp(example.vendor_operating_cash_movement_gbp)}</p>
-            <p>{example.note}</p>
-          </CardContent>
-        </Card>
-      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Your explanation</CardTitle>
@@ -750,16 +729,16 @@ export function LearningPage() {
           </Button>
         </CardContent>
       </Card>
-      {(learning.data?.entries ?? []).map((entry) => (
+      {(learning.data?.exercises ?? []).map((entry) => (
         <Card key={entry.concept}>
           <CardHeader>
             <CardTitle className="text-base">{entry.concept}</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            <p>{entry.learning_output}</p>
-            <p>Alignment: {entry.alignment_status}. Word limit: {entry.word_limit ?? "not supplied"}. Slide limit: {entry.slide_limit ?? "not supplied"}.</p>
-            <p>Understands: {entry.understands ? "yes" : "no"}. Generating a document does not change this.</p>
-            {entry.explanation && <p>Your note: {entry.explanation}</p>}
+            <p>Progress: {entry.progress}. Word limit: not supplied.</p>
+            {entry.question && <p>{entry.question}</p>}
+            {entry.roi_fraction && <p className="tabular">ROI fraction {entry.roi_fraction}</p>}
+            {entry.learner_explanation && <p>Your note: {entry.learner_explanation}</p>}
           </CardContent>
         </Card>
       ))}
