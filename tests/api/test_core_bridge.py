@@ -38,6 +38,8 @@ def test_graph_fixture_does_not_write_the_cli_checkpoint(client, settings) -> No
     assert payload["cli_checkpoint_used"] is False
     assert payload["checkpoint_file"] == "venturelab-app-graph-checkpoints.sqlite"
     assert payload["snapshot"]["run_id"] == "dashboard-graph-fixture"
+    assert payload["demo_label"] == DEMO_LABEL
+    assert payload["presented_as_research"] is False
     checkpoint = Path(settings.app_db).resolve().with_name("venturelab-app-graph-checkpoints.sqlite")
     assert checkpoint.exists()
     assert not checkpoint.with_name("checkpoints.sqlite").exists()

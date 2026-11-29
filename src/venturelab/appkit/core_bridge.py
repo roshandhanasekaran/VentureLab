@@ -120,4 +120,7 @@ def run_dashboard_graph(settings: Settings) -> dict:
         "checkpoint_file": checkpoints.name,
         "cli_checkpoint_used": False,
         "snapshot": snapshot,
+        "demo_label": DEMO_LABEL,
+        "presented_as_research": False,
+        "fictional": True,
     }
