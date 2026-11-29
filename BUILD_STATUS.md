@@ -103,7 +103,7 @@ Wire the HTTP budget gate to `providers/ledger.py`. Connect document ingestion t
 
 ## Grok continuation · 29 November 2026
 
-Roshan confirmed assisted handoff targets native Grok Bot (Nico) and that the Cambridge pack is not available yet. Layout restyling is waiting for a design spec. Main had no newer Astra commits when this section was written.
+Roshan confirmed assisted handoff targets native Grok Bot (Nico) and that the Cambridge pack is not available yet. Layout restyling is waiting for a design spec. Main had no newer Astra commits. The code for this section is commit `3100342` on `cursor/venturelab-foundation-67b4`.
 
 ### Commands run here
 
