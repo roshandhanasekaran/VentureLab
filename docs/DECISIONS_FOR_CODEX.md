@@ -12,9 +12,21 @@ The Hacker News, GitHub, Crossref and OpenAlex live clients in `research/adapter
 
 PDF text on upload still uses `pypdf` in `services/operations.py`, with no page cap. PR #4's `research/extract.py` is the shared capped reader: literal PDF strings, passage and character limits, and no Docling. Switch the upload path to that reader after PR #4 lands. Do not add a second PDF parser before then.
 
-## Two dashboards — question for Roshan and Astra
+## Two dashboards — Astra's choice
 
-**Status: open. Neither tree was deleted.** `main` at `367b547` added `dashboard/`. This branch keeps `apps/web/`.
+**Status: decided by Astra on PR #1, reviewed against `88b8685` and main `367b547`. `apps/web/` is VentureLab's one product dashboard.** The standalone `dashboard/` entry stays usable during the move. It is removed only after the replacements pass parity tests. The detailed recovery changes are on a separate Astra pull request. This note does not merge PR #1 and does not change its base.
+
+`apps/web` keeps the project shell, finance, tablet layout and handoff. The 15-product benchmark views move into a project-independent `/benchmarks/*` section of that shell. That section keeps per-product sources, the CATALYST scenario, CSV exports, unknown values, historical snapshots and the saved-run hosted edition.
+
+`/api/benchmarks/v1/*` is reserved for benchmark health, snapshots and recomputation. Project run responses and benchmark run responses stay different shapes.
+
+| | `dashboard/` on main, kept until parity | `apps/web/` chosen product dashboard |
+| --- | --- | --- |
+| Job | Compare 15 real products with published filings, measurements, ratings, shipment notes and crowdfunding records | Project shell now, plus the benchmark views once they are ported under `/benchmarks/*` |
+| How it opens | `uv run venturelab dashboard` on port 8765, after `pnpm --dir dashboard build` | `venturelab serve` plus `pnpm --dir apps/web dev` on port 5173 |
+| Data | Benchmark cases and saved HTTP runs in `data/benchmarks.sqlite` | Projects, jobs and files in `data/venturelab-app.sqlite` |
+| Screens | Overview, Products, product detail, Financials, Evidence, Checks, and a cash scenario for one case | Projects, overview, brief, inputs, runs, handoff, scenarios, evidence, review, downloads, history, settings, release 2, learning |
+| What it does not do | It does not create a project, import a brief, or hand a task to a native routine | It does not yet reproduce the 15-product benchmark or its controlled trials |
 
 | | `dashboard/` on main | `apps/web/` on this branch |
 | --- | --- | --- |
@@ -24,7 +36,7 @@ PDF text on upload still uses `pypdf` in `services/operations.py`, with no page 
 | Screens | Overview, Products, product detail, Financials, Evidence, Checks, and a cash scenario for one case | Projects, overview, brief, inputs, runs, handoff, scenarios, evidence, review, downloads, history, settings, release 2, learning |
 | What it does not do | It does not create a project, import a brief, or hand a task to a native routine | It does not reproduce the 15-product benchmark or its controlled trials |
 
-They overlap on finance figures, evidence and checks, but the numbers are different jobs: published product comparisons versus the fictional Predictive Building Controls case. Recommendation, pending your decision: keep both. `dashboard/` is the benchmark lab already on main. `apps/web/` is the project workbench for the implementation plan. Folding one into the other would drop either the benchmark history or the project loop.
+The published product comparisons and the fictional project case stay different numbers. The benchmark views move into `apps/web` under `/benchmarks/*` without dropping sources, the CATALYST scenario, CSV export, unknown values, historical snapshots or the saved-run hosted edition. `dashboard/` remains the runnable copy until those views pass the same checks.
 
 ## PR #2 learning and documents
 
@@ -34,9 +46,13 @@ Learning keeps PR #2's model: nine concepts (`entrepreneurship`, `team-dynamics`
 
 `POST /api/projects/{id}/documents` stays mounted and is marked `record_status: provisional`. Both PRs claim that path. The proposed decision is that PR #2's document store becomes the main record, and claims on this branch link to its chunks. Until you confirm that, the dashboard still stores an extracted source of its own.
 
-## Two layers — question for Astra and Roshan
+## Two layers — Astra's call on the status mirror
 
-**Status: open. Roshan and Astra make the final call. The interim below only stops orphan core runs.**
+**Status: decided for the direction. The interim mirror stays until the separate Astra pull request lands the recovery changes.**
+
+Astra's comment on PR #1: project runs should admit, claim and submit through `Workflow`. The status mirror writes core task rows directly. That write is not a committed result, an accepted review, or a dispatch receipt. Project briefs, planning templates, files and display projections stay in the app. The fixture path is all local. Human export and import are for assisted runs.
+
+The code below is the interim that is still on this branch. It is not the end state.
 
 What the HTTP service now calls on the same SQLite file:
 
@@ -49,7 +65,7 @@ What the application still owns, which matches the last paragraph of `docs/api-c
 
 What is still a second implementation, and why it was not switched in this change:
 
-- The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. Admitting a core run now keeps the status in step with the dashboard. The open question is whether those dashboard task statuses should be written through `Workflow.claim` / `complete`, or whether the UI should show only `run_graph_fixture` runs.
+- The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. Admitting a core run currently copies dashboard status into core task rows. Astra has said that copy cannot stand in for `Workflow.claim` and `Workflow.submit`. Those calls wait for the recovery changes on Astra's pull request.
 - Task ZIP export and result import are still the dashboard bundle. `export_native_task` and `import_native_result` need source grants, a workflow manifest hash, and a native `TaskResult`. Uploaded briefs are not those records yet.
 - Assumption versions are still `assumptions` rows. `RevisionStore` is not the list the finance page reads.
 
