@@ -86,3 +86,22 @@ def test_app_schema_and_core_schema_share_one_file_in_both_orders(tmp_path) -> N
         assert stored is not None
         assert stored.intent_hash == "a" * 64
         session.close()
+
+
+def test_old_provider_requests_table_without_month_does_not_block_the_ledger(tmp_path) -> None:
+    path = tmp_path / "old.sqlite"
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE provider_requests (id TEXT PRIMARY KEY, note TEXT)")
+    connection.execute("INSERT INTO provider_requests (id, note) VALUES ('old', 'dashboard usage')")
+    connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+    connection.execute("INSERT INTO alembic_version (version_num) VALUES ('0003')")
+    connection.commit()
+    connection.close()
+    settings = _settings(path)
+    upgrade_database(settings)
+    summary = CostLedger(path).summary(month="2026-11")
+    assert summary["known_ticks"] == 0
+    kept = sqlite3.connect(path).execute("SELECT note FROM dashboard_provider_requests_legacy").fetchone()
+    assert kept[0] == "dashboard usage"
+    ledger = sqlite3.connect(path).execute("SELECT month FROM provider_requests").fetchall()
+    assert ledger == []
