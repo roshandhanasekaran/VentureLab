@@ -15,7 +15,8 @@ from venturelab.documents import (
     extract_document,
     extraction_capability,
 )
-from venturelab.documents.extract import DocumentRejected
+from venturelab.documents import extract as pdf_extract
+from venturelab.documents.extract import ChunkDraft, DocumentRejected, Extraction
 from venturelab.review.retrieval import PassageKey, score_retrieval
 
 
@@ -85,6 +86,54 @@ def test_pdf_decompression_budget_stops_a_many_stream_bomb():
     assert "stream count" in crowded_result.capability_note
 
 
+def test_pdf_uses_docling_then_pypdf_and_falls_back(monkeypatch):
+    def installed(name: str) -> bool:
+        return name in {"docling", "pypdf"}
+
+    monkeypatch.setattr(pdf_extract, "_pdf_backend_installed", installed)
+    monkeypatch.setattr(
+        pdf_extract,
+        "_read_pdf_docling",
+        lambda data: Extraction(
+            "application/pdf",
+            "extracted",
+            "Extracted with Docling.",
+            (ChunkDraft("page:1", 1, None, None, None, None, None, None, "from docling", "complete"),),
+        ),
+    )
+
+    def unused_pypdf(data: bytes) -> Extraction:
+        raise AssertionError("pypdf should not run when Docling returns text")
+
+    monkeypatch.setattr(pdf_extract, "_read_pdf_pypdf", unused_pypdf)
+    chosen = extract_document(b"%PDF-1.4\n", "application/pdf")
+    assert chosen.chunks[0].text == "from docling"
+    assert pdf_extract._active_pdf_backend() == "docling"
+
+    monkeypatch.setattr(
+        pdf_extract, "_read_pdf_docling", lambda data: (_ for _ in ()).throw(RuntimeError("docling down"))
+    )
+    monkeypatch.setattr(
+        pdf_extract,
+        "_read_pdf_pypdf",
+        lambda data: Extraction(
+            "application/pdf",
+            "extracted",
+            "Extracted with pypdf.",
+            (ChunkDraft("page:1", 1, None, None, None, None, None, None, "from pypdf", "partial"),),
+        ),
+    )
+    fallback = extract_document(b"%PDF-1.4\n", "application/pdf")
+    assert fallback.chunks[0].text == "from pypdf"
+
+    monkeypatch.setattr(
+        pdf_extract, "_read_pdf_pypdf", lambda data: (_ for _ in ()).throw(RuntimeError("pypdf down"))
+    )
+    limited = extract_document(_pdf(["Readable page"]), "application/pdf")
+    assert limited.chunks[0].text == "Readable page"
+    assert "fallback" in limited.capability_note
+
+
 def test_markdown_keeps_page_and_table_cell_locations():
     text = "Methods note\f# Costs\n:::table fees unit=GBP\nitem | amount_gbp\ninstallation | 6000\n:::\n"
     extracted = extract_document(text.encode(), "text/markdown")
@@ -107,7 +156,8 @@ def test_csv_keeps_formula_text_and_pdf_text_stays_on_its_page(tmp_path):
     assert [chunk.page for chunk in pdf.chunks] == [1, 2]
     assert [chunk.text for chunk in pdf.chunks] == ["Page one text", "Page two text"]
     assert pdf.chunks[0].extraction_quality == "partial"
-    assert "not used" in pdf.capability_note
+    assert "fallback" in pdf.capability_note
+    assert extraction_capability()["active_pdf_extractor"] == "limited_text"
     encrypted = extract_document(b"%PDF-1.4\n1 0 obj\n<< /Encrypt 2 0 R >>\nendobj\n", "application/pdf")
     assert encrypted.status == "unsupported"
     assert encrypted.chunks == ()

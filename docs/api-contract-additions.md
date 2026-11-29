@@ -29,7 +29,7 @@ A stale `expected_version` returns `version_conflict` and does not write. Two co
 
 `POST /api/projects/{project_id}/documents` calls `upload_document`. The bytes are the body; the JSON fields are `media_type`, `category`, `fictional`, `permitted_processing`, and optional `filename` and `document_id`. `fictional` is required. Categories are `course_requirements`, `academic_methods`, `project_inventor`, `external_intelligence`, and `working_assumptions`.
 
-The filename is metadata. The store hashes the bytes and keeps earlier versions. Text, Markdown, and CSV chunks keep page, heading, and table-cell locators. PDF support is a limited text reader for uncompressed or FlateDecode streams. It does not recover PDF tables or scans, and it does not use pypdf or Docling. An encrypted or unreadable PDF is stored with `extraction_status=unsupported` and no invented text.
+The filename is metadata. The store hashes the bytes and keeps earlier versions. Text, Markdown, and CSV chunks keep page, heading, and table-cell locators. PDF reading uses Docling when it is installed, then pypdf, then the limited FlateDecode reader. This process does not download either library or its models. pypdf text does not recover tables. Docling markdown keeps a table only when Docling emits one. An encrypted or unreadable PDF is stored with `extraction_status=unsupported` and no invented text. Inflated PDF bytes stop at 128 streams or 8MB.
 
 `POST /api/projects/{project_id}/retrieval/query` calls `query_documents`. The body has `query`, `destination`, and optional `k`, `category`, `document_id`, and `version`. Allowed hits include text. Withheld hits include the locator and category and omit the text. The default version is the latest. Another project's chunks are not returned.
 

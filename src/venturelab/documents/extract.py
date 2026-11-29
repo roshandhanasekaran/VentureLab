@@ -1,9 +1,9 @@
 """Extract text and tables without claiming structure the parser did not see.
 
 Plain text, Markdown, and CSV keep page, heading, and table-cell locators.
-PDF support is a bounded reader for uncompressed or FlateDecode text operators.
-It does not recover PDF tables, scans, or encrypted files. pypdf and Docling
-are reported when installed and are not required for this reader.
+PDF reading prefers Docling, then pypdf, when that library is already installed.
+Neither library is downloaded here. The bounded FlateDecode reader is the fallback.
+It does not recover PDF tables, scans, or encrypted files.
 """
 
 import importlib.util
@@ -54,19 +54,33 @@ class Extraction:
 
 def extraction_capability() -> dict[str, object]:
     """What this process can actually extract. Import checks do not download models."""
+    docling = _pdf_backend_installed("docling")
+    pypdf = _pdf_backend_installed("pypdf")
     return {
-        "pypdf_installed": importlib.util.find_spec("pypdf") is not None,
-        "docling_installed": importlib.util.find_spec("docling") is not None,
-        "active_pdf_extractor": "limited_text",
+        "pypdf_installed": pypdf,
+        "docling_installed": docling,
+        "active_pdf_extractor": _active_pdf_backend(),
+        "pdf_fallback": "limited_text",
         "plain_text": True,
         "markdown_tables": True,
         "csv_tables": True,
-        "pdf_tables": False,
+        "pdf_tables": docling,
         "scanned_documents": False,
         "embeddings": False,
         "index": "sqlite_fts5",
         "network_used": False,
     }
+
+
+def _pdf_backend_installed(name: str) -> bool:
+    return importlib.util.find_spec(name) is not None
+
+
+def _active_pdf_backend() -> str:
+    for name in ("docling", "pypdf"):
+        if _pdf_backend_installed(name):
+            return name
+    return "limited_text"
 
 
 def extract_document(data: bytes, media_type: str) -> Extraction:
@@ -299,15 +313,83 @@ def _csv_chunks(text: str) -> list[ChunkDraft]:
     return drafts
 
 
+_LIMITED_PDF_NOTE = (
+    "Limited PDF text reader. Tables, scans, and encrypted files are not extracted. "
+    "This is the fallback when pypdf and Docling are absent or return no text."
+)
+
+
 def _extract_pdf(data: bytes) -> Extraction:
-    note = (
-        "Limited PDF text reader. Tables, scans, and encrypted files are not extracted. "
-        "pypdf and Docling are not used."
-    )
     if not data.startswith(b"%PDF-"):
         raise DocumentRejected("PDF bytes do not start with a PDF marker")
     if b"/Encrypt" in data:
-        return Extraction("application/pdf", "unsupported", note + " Encryption was detected.", ())
+        return Extraction(
+            "application/pdf", "unsupported", _LIMITED_PDF_NOTE + " Encryption was detected.", ()
+        )
+    readers = (
+        ("docling", _read_pdf_docling),
+        ("pypdf", _read_pdf_pypdf),
+        ("limited_text", _read_pdf_limited),
+    )
+    last = Extraction("application/pdf", "unsupported", _LIMITED_PDF_NOTE, ())
+    for name, reader in readers:
+        if name != "limited_text" and not _pdf_backend_installed(name):
+            continue
+        try:
+            result = reader(data)
+        except Exception as exc:
+            last = Extraction("application/pdf", "unsupported", f"{name} failed ({exc}).", ())
+            continue
+        last = result
+        if result.status == "extracted" and result.chunks:
+            return result
+    return last
+
+
+def _read_pdf_pypdf(data: bytes) -> Extraction:
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    reader = PdfReader(BytesIO(data))
+    if reader.is_encrypted:
+        return Extraction("application/pdf", "unsupported", "pypdf found encryption.", ())
+    chunks: list[ChunkDraft] = []
+    for number, page in enumerate(reader.pages, start=1):
+        text = page.extract_text() or ""
+        for part in _prose(number, None, text):
+            chunks.append(
+                ChunkDraft(part.locator, part.page, None, None, None, None, None, None, part.text, "partial")
+            )
+    note = "Extracted with pypdf. PDF table structure is not recovered. The limited reader is the fallback."
+    if not chunks:
+        return Extraction("application/pdf", "unsupported", note + " No text was recovered.", ())
+    return Extraction("application/pdf", "extracted", note, tuple(chunks))
+
+
+def _read_pdf_docling(data: bytes) -> Extraction:
+    import tempfile
+    from pathlib import Path
+
+    from docling.document_converter import DocumentConverter
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "upload.pdf"
+        path.write_bytes(data)
+        converted = DocumentConverter().convert(str(path))
+    markdown = converted.document.export_to_markdown()
+    chunks = tuple(_marked_chunks(markdown or ""))
+    note = (
+        "Extracted with Docling. Page breaks are kept only when the markdown contains form feeds. "
+        "No models are downloaded by this call. The limited reader is the fallback."
+    )
+    if not chunks:
+        return Extraction("application/pdf", "unsupported", note + " No text was recovered.", ())
+    return Extraction("application/pdf", "extracted", note, chunks)
+
+
+def _read_pdf_limited(data: bytes) -> Extraction:
+    note = _LIMITED_PDF_NOTE
     try:
         objects = _pdf_objects(data)
         pages = _pdf_pages(objects)
