@@ -136,7 +136,9 @@ def _read_definition(raw: bytes, skill_id: str, skill_dir: Path) -> SkillDefinit
     if tools - _TOOL_UNITS.keys():
         raise ValueError(f"unknown tool declaration: {skill_id}")
     scripts = _script_files(skill_dir)
-    pin = SkillPin(skill_id, header.metadata.version, fingerprint_procedure(raw, scripts), header.metadata.role)
+    pin = SkillPin(
+        skill_id, header.metadata.version, fingerprint_procedure(raw, scripts), header.metadata.role
+    )
     return SkillDefinition(pin, header.description, instructions, tools, scripts)
 
 

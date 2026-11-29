@@ -47,7 +47,10 @@ def test_fixture_ranks_direct_above_partner_and_stays_an_assumption():
     )
     assert linked["outcome"] == "draft" and "share" not in linked["statement"]
     assert screen.partner_fit("partner", None)["outcome"] == "insufficient_evidence"
-    assert screen.pricing_experiment(price=None, success_criterion="one paid site", owner="analyst")["price"] is None
+    assert (
+        screen.pricing_experiment(price=None, success_criterion="one paid site", owner="analyst")["price"]
+        is None
+    )
     assert screen.framework_note("SWOT", informs_decision=False)["used"] is False
     assert screen.framework_note("SWOT", informs_decision=True)["support_status"] == "unreviewed"
 

@@ -32,4 +32,3 @@ def scope_mismatch(*, stated_year: int, source_year: int, stated_unit: str, sour
     if stated_year != source_year or stated_unit != source_unit:
         return "mismatch"
     return "aligned"
-

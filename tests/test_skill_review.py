@@ -45,9 +45,7 @@ def test_wrong_bill_wrong_fraction_and_unread_citations_are_critical():
     assert execute_skill("venturelab-review", fraction)["decision"] == "repair"
 
     cited = skill_input_example("venturelab-review")
-    cited["assertions"] = [
-        {"assertion": "All sites saved 20%", "provenance": "observed", "locator": "p.1"}
-    ]
+    cited["assertions"] = [{"assertion": "All sites saved 20%", "provenance": "observed", "locator": "p.1"}]
     cited_output = execute_skill("venturelab-review", cited)
     assert cited_output["decision"] == "repair"
     assert "adjudication" in cited_output["findings"][0]["reason"]
@@ -55,7 +53,10 @@ def test_wrong_bill_wrong_fraction_and_unread_citations_are_critical():
     assert status["support_status"] == "unreviewed" and status["outcome"] == "needs_adjudication"
     assert screen.citation_status("https://example.org/paper", None)["outcome"] == "insufficient_evidence"
     assert screen.citation_status("p.1", "contradicts")["outcome"] == "disputed"
-    assert screen.scope_mismatch(stated_year=2026, source_year=2019, stated_unit="site", source_unit="site") == "mismatch"
+    assert (
+        screen.scope_mismatch(stated_year=2026, source_year=2019, stated_unit="site", source_unit="site")
+        == "mismatch"
+    )
     assert screen.commercial_recommendation("repair", "proceed") == "blocked"
 
 

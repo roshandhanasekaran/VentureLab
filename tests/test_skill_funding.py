@@ -94,21 +94,34 @@ def test_programmes_and_valuations_do_not_invent_amounts():
             "evidence_id": "receipt:1",
         }
     )
-    assert paid["eligible"] is None and screen.receipt_slot(
-        {
-            "name": "Innovate UK",
-            "source_url": "https://example.org/innovate",
-            "retrieved_on": "2026-11-29",
-            "deadline": "2026-12-01",
-            "status": "received",
-            "amount": "10000",
-            "evidence_id": "receipt:1",
-        }
-    ) == "committed_receipts"
+    assert (
+        paid["eligible"] is None
+        and screen.receipt_slot(
+            {
+                "name": "Innovate UK",
+                "source_url": "https://example.org/innovate",
+                "retrieved_on": "2026-11-29",
+                "deadline": "2026-12-01",
+                "status": "received",
+                "amount": "10000",
+                "evidence_id": "receipt:1",
+            }
+        )
+        == "committed_receipts"
+    )
     assert screen.valuation(None)["value"] is None
-    assert screen.valuation(
-        {"method": "DCF", "period": "5y", "discount_rate": "0.1", "tax": "explicit", "terminal_convention": "none"}
-    )["outcome"] == "not_calculated_here"
+    assert (
+        screen.valuation(
+            {
+                "method": "DCF",
+                "period": "5y",
+                "discount_rate": "0.1",
+                "tax": "explicit",
+                "terminal_convention": "none",
+            }
+        )["outcome"]
+        == "not_calculated_here"
+    )
     invalid = skill_input_example("venturelab-funding")
     invalid["opening_cash"] = "-1"
     with pytest.raises(ValueError):

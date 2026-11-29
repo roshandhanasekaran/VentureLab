@@ -59,9 +59,12 @@ def test_case_and_tracking_links_are_one_origin_and_an_untied_repost_is_not():
         _post("site-b", "repost", link="https://example.org/b"),
         _post("site-c", "first_hand", link="https://example.org/c"),
     ]
-    assert screen.independent_origins(
-        [{**post, "content_fingerprint": "press-1"} for post in distinct]
-    )["origin_count"] == 1
+    assert (
+        screen.independent_origins([{**post, "content_fingerprint": "press-1"} for post in distinct])[
+            "origin_count"
+        ]
+        == 1
+    )
     untied = [
         _post("original", "promotional", link="https://example.org/a"),
         _post("repost-9", "repost", link="https://example.org/b"),

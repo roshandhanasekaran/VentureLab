@@ -119,7 +119,10 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> str:
         return "calculated"
     if skill_id == "venturelab-funding":
         screen = _module(skill_id, SCRIPTS[skill_id])
-        if screen.schedule_outcome(milestones_present=bool(payload.get("milestones"))) == "insufficient_evidence":
+        if (
+            screen.schedule_outcome(milestones_present=bool(payload.get("milestones")))
+            == "insufficient_evidence"
+        ):
             return "insufficient_evidence"
         return "calculated"
     if skill_id == "venturelab-review":

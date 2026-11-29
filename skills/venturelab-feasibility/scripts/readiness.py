@@ -7,9 +7,7 @@ caller attests that cited field evidence supports it.
 
 
 def field_ready(trial: dict) -> bool:
-    return bool(
-        trial.get("environment") == "deployment" and trial.get("source") and trial.get("baseline")
-    )
+    return bool(trial.get("environment") == "deployment" and trial.get("source") and trial.get("baseline"))
 
 
 def claim_outcome(trial: dict) -> str:

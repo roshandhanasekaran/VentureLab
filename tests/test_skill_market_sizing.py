@@ -79,8 +79,20 @@ def test_invalid_counts_old_years_and_headline_shares_do_not_invent_a_market():
     assert screen.dedupe_sites([{"site_id": ""}])["unique_sites"] is None
 
     mismatch = screen.reconcile_top_down(
-        bottom_up={"geography": "UK", "year": 2026, "buying_unit": "site", "currency": "GBP", "amount": "1920000"},
-        top_down={"geography": "UK", "year": 2019, "buying_unit": "site", "currency": "GBP", "amount": "9000000000"},
+        bottom_up={
+            "geography": "UK",
+            "year": 2026,
+            "buying_unit": "site",
+            "currency": "GBP",
+            "amount": "1920000",
+        },
+        top_down={
+            "geography": "UK",
+            "year": 2019,
+            "buying_unit": "site",
+            "currency": "GBP",
+            "amount": "9000000000",
+        },
     )
     assert mismatch["outcome"] == "unreconciled" and mismatch["reconciled_amount"] is None
     missing = screen.reconcile_top_down(
@@ -98,19 +110,23 @@ def test_same_scenario_values_do_not_create_a_spread_and_assumptions_can_be_labe
     screen = load_script("venturelab-market-sizing", "size.py")
     base = skill_input_example("venturelab-market-sizing")
     clone = skill_input_example("venturelab-market-sizing")
-    assert execute_skill("venturelab-market-sizing", base)["annual_som_run_rate"] == execute_skill(
-        "venturelab-market-sizing", clone
-    )["annual_som_run_rate"]
+    assert (
+        execute_skill("venturelab-market-sizing", base)["annual_som_run_rate"]
+        == execute_skill("venturelab-market-sizing", clone)["annual_som_run_rate"]
+    )
     labelled = dict(base)
-    labelled["input_sources"] = {name: "assumption:building-controls-v1" for name in (
-        "total_units",
-        "serviceable_units",
-        "channel_reach",
-        "sales_capacity",
-        "deployment_capacity",
-        "annual_price",
-        "conversion",
-    )}
+    labelled["input_sources"] = {
+        name: "assumption:building-controls-v1"
+        for name in (
+            "total_units",
+            "serviceable_units",
+            "channel_reach",
+            "sales_capacity",
+            "deployment_capacity",
+            "annual_price",
+            "conversion",
+        )
+    }
     status = screen.input_status(labelled)
     assert status == {"outcome": "traceable", "missing": []}
     labelled["input_sources"]["annual_price"] = "memory"

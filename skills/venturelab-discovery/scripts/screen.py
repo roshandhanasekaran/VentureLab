@@ -92,9 +92,7 @@ def willingness(observation: dict) -> str:
 
 def job_map(fields: dict) -> dict:
     missing = [
-        name
-        for name in _JOB_FIELDS
-        if not isinstance(fields.get(name), str) or not fields[name].strip()
+        name for name in _JOB_FIELDS if not isinstance(fields.get(name), str) or not fields[name].strip()
     ]
     if missing:
         return {"outcome": "insufficient_evidence", "missing": missing}

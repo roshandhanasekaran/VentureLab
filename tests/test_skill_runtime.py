@@ -59,9 +59,7 @@ def test_catalog_roundtrip_every_bundled_procedure():
     assert len(registry.pins) == 12
     for pin in registry.pins:
         skill = registry.describe(pin.skill_id)
-        assert (
-            fingerprint_procedure(skill.instructions.encode(), skill.scripts) == pin.content_hash
-        )
+        assert fingerprint_procedure(skill.instructions.encode(), skill.scripts) == pin.content_hash
         assert registry.pin(pin.skill_id) == pin
         assert run(registry, pin, assignment(pin), lambda task, session: complete(task)).status == "succeeded"
 

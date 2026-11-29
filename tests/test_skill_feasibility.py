@@ -30,13 +30,16 @@ def test_fixture_simulation_has_no_field_record_and_no_readiness_level():
     assert trial["measurement"] == "20% assumed"
     assert "saving" not in output
     assert screen.claim_outcome(trial) == "not_deployment"
-    assert screen.assign_trl(
-        trials=output["trials"],
-        claimed_trl=None,
-        rationale=None,
-        change_condition=None,
-        evidence_supports=False,
-    )["outcome"] == "unassigned"
+    assert (
+        screen.assign_trl(
+            trials=output["trials"],
+            claimed_trl=None,
+            rationale=None,
+            change_condition=None,
+            evidence_supports=False,
+        )["outcome"]
+        == "unassigned"
+    )
 
 
 def test_only_a_sourced_deployment_with_a_baseline_counts_as_field_evidence():

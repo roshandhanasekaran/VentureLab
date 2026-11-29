@@ -19,7 +19,11 @@ def packet_outcome(result: dict) -> str:
 
 
 def figure_units(figures: list[dict], expected_unit: str) -> dict:
-    bad = [figure.get("name", figure.get("metric_id")) for figure in figures if figure.get("unit") != expected_unit]
+    bad = [
+        figure.get("name", figure.get("metric_id"))
+        for figure in figures
+        if figure.get("unit") != expected_unit
+    ]
     if bad:
         return {"outcome": "blocked", "figures": bad}
     return {"outcome": "aligned", "figures": []}

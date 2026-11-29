@@ -20,9 +20,12 @@ def test_every_script_is_loaded_by_the_fixture_gate():
     for skill_id, payload in fixture_skill_inputs().items():
         output = execute_skill(skill_id, payload)
         assert output["evidence_outcome"] not in {"insufficient_evidence", "conflict", "blocked"}
-        assert run_local_skill(SkillRegistry.load(), SkillRegistry.load().pin(skill_id), payload)["result"][
-            "status"
-        ] == "succeeded"
+        assert (
+            run_local_skill(SkillRegistry.load(), SkillRegistry.load().pin(skill_id), payload)["result"][
+                "status"
+            ]
+            == "succeeded"
+        )
     assert scripts_loaded() == on_disk
 
 

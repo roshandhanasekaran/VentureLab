@@ -34,9 +34,7 @@ def input_status(inputs: dict) -> dict:
     missing = []
     for name in _COUNTED:
         label = sources.get(name)
-        if not isinstance(label, str) or not (
-            label.startswith("source:") or label.startswith("assumption:")
-        ):
+        if not isinstance(label, str) or not (label.startswith("source:") or label.startswith("assumption:")):
             missing.append(name)
     return {"outcome": "insufficient_evidence" if missing else "traceable", "missing": missing}
 

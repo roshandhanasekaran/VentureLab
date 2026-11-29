@@ -22,7 +22,9 @@ def _cohort(limit, locator, *, kind=None, applicability="cohort", source="brief"
 
 def test_public_programme_fixture_stays_a_gap_and_does_not_invent_a_limit():
     registry = SkillRegistry.load()
-    result = run_local_skill(registry, registry.pin("venturelab-intake"), skill_input_example("venturelab-intake"))
+    result = run_local_skill(
+        registry, registry.pin("venturelab-intake"), skill_input_example("venturelab-intake")
+    )
     row = result["output"]["curriculum_map"][0]
     assert row["alignment"] == "provisional" and row["word_limit"] is None
     assert result["output"]["evidence_outcome"] == "gap"
@@ -40,7 +42,9 @@ def test_public_programme_page_is_not_a_confirmed_marking_rule():
     assert executed["output"]["fixture"] is True
     assert row["alignment"] == "provisional" and row["word_limit"] is None
     assert "Report" in executed["output"]["clarification_needed"]
-    assert screen.outcome(executed["output"]["curriculum_map"], data["requirements"]) == "insufficient_evidence"
+    assert (
+        screen.outcome(executed["output"]["curriculum_map"], data["requirements"]) == "insufficient_evidence"
+    )
 
 
 def test_cohort_conflict_nulls_the_limit_and_a_single_sourced_limit_confirms():

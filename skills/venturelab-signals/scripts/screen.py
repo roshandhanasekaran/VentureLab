@@ -120,7 +120,8 @@ def independent_origins(posts: list[dict]) -> dict:
                 for field in ("upstream_origin", "content_fingerprint")
             )
             shares_origin = (
-                isinstance(post.get("origin"), str) and post["origin"].strip().casefold() in substantive_origins
+                isinstance(post.get("origin"), str)
+                and post["origin"].strip().casefold() in substantive_origins
             )
             shares_url = any(key in substantive_urls for key in keys if key.startswith("url:"))
             if not linked and not shares_origin and not shares_url:
@@ -135,7 +136,12 @@ def independent_origins(posts: list[dict]) -> dict:
             _union(parent, keys[0], key)
         roots.append(keys[0])
     if not roots:
-        return {"outcome": "insufficient_evidence", "origin_count": 0, "capture_count": len(posts), "blocked": blocked}
+        return {
+            "outcome": "insufficient_evidence",
+            "origin_count": 0,
+            "capture_count": len(posts),
+            "blocked": blocked,
+        }
     return {
         "outcome": "counted",
         "origin_count": len({_find(parent, root) for root in roots}),
@@ -162,7 +168,12 @@ def money_claim(record: dict) -> dict:
 
 def engagement_is_demand(likes: int, comments: int) -> dict:
     """Engagement is not purchase intent, at any count."""
-    return {"counts_as_demand": False, "outcome": "insufficient_evidence", "likes": likes, "comments": comments}
+    return {
+        "counts_as_demand": False,
+        "outcome": "insufficient_evidence",
+        "likes": likes,
+        "comments": comments,
+    }
 
 
 def counts_as_interview(kind: str) -> bool:
@@ -172,7 +183,12 @@ def counts_as_interview(kind: str) -> bool:
 
 def linkedin_without_connector(access_status: str) -> dict:
     """Missing LinkedIn read access does not create an excerpt."""
-    return {"connector": "unavailable", "fabricated_excerpt": None, "curated_import": "allowed", "access_status": access_status}
+    return {
+        "connector": "unavailable",
+        "fabricated_excerpt": None,
+        "curated_import": "allowed",
+        "access_status": access_status,
+    }
 
 
 def page_text_is_instruction(excerpt: str) -> dict:

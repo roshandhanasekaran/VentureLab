@@ -88,11 +88,14 @@ def test_roi_uses_gross_benefit_and_refuses_a_zero_or_already_net_cost():
         {"fixture": True, "concept": "roi", "annual_benefit": "2400", "annual_cost": "0"},
     )
     assert zero["roi_fraction"] is None
-    assert screen.roi_operands(
-        annual_benefit=Decimal("2400"),
-        annual_cost=Decimal(0),
-        benefit_already_net=False,
-    )["roi_fraction"] is None
+    assert (
+        screen.roi_operands(
+            annual_benefit=Decimal("2400"),
+            annual_cost=Decimal(0),
+            benefit_already_net=False,
+        )["roi_fraction"]
+        is None
+    )
     with pytest.raises(ValueError):
         execute_skill("venturelab-learning", {"fixture": True, "concept": "valuation"})
     with pytest.raises(ValueError):

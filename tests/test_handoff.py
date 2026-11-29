@@ -159,9 +159,7 @@ def test_verified_procedure_travels_with_native_assignment(assignment):
         ]
         scripts = tuple((name, bundle.read(f"procedure/scripts/{name}")) for name in sorted(script_names))
         assert scripts == registry.describe(pin.skill_id).scripts
-        assert (
-            fingerprint_procedure(bundle.read("procedure/SKILL.md"), scripts) == pin.content_hash
-        )
+        assert fingerprint_procedure(bundle.read("procedure/SKILL.md"), scripts) == pin.content_hash
         assert sha256(bundle.read("sources.json")).hexdigest() == root
     with pytest.raises(ValueError):
         export_native_task(task, project, extracts, **options)

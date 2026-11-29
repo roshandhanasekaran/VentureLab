@@ -57,7 +57,9 @@ def test_sixty_site_fixture_and_twelve_site_plan_stay_separate():
 def test_a_negative_operating_result_is_not_profitable():
     guards = load_script("venturelab-finance", "guards.py")
     output = execute_skill("venturelab-finance", _finance())
-    assert guards.may_call_profitable(Decimal(output["vendor_years"][0]["flows"]["operating_result"])) is False
+    assert (
+        guards.may_call_profitable(Decimal(output["vendor_years"][0]["flows"]["operating_result"])) is False
+    )
     assert output["workbook_recalculation"] == "not_run"
 
 
@@ -120,7 +122,10 @@ def test_whole_bill_zero_saving_prepay_and_label_only_scenarios():
     customer = execute_skill("venturelab-finance", zero)["customer"]
     assert Decimal(customer["recurring_annual_net_saving"]) == Decimal("-6000.00")
     assert customer["simple_payback_months"] is None
-    assert guards.payback_label(customer["cash_payback_status"], customer["simple_payback_months"]) == "no_payback"
+    assert (
+        guards.payback_label(customer["cash_payback_status"], customer["simple_payback_months"])
+        == "no_payback"
+    )
 
     prepaid = _finance()
     prepaid["prepaid_subscription"] = True
