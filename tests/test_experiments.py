@@ -65,7 +65,7 @@ def test_simulated_and_social_outcomes_are_not_primary(tmp_path):
         observation="FICTIONAL countersigned pilot order for the acceptance case.",
         reference_id="order-1",
     )
-    assert primary["support_class"] == "primary"
+    assert primary["support_class"] == "not_primary"  # Simulated pilot in a fictional project.
     record_outcome(
         store,
         "project-a",

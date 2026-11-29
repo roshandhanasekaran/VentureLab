@@ -126,9 +126,8 @@ def vendor_forecast_for(payload: dict):
 
 
 def _vendor(payload: dict, *, demo_label: str | None = None) -> dict:
-    horizon = int(payload.get("horizon_months") or 12)
     forecast = vendor_forecast_for(payload)
-    period = forecast.years[0] if horizon >= 12 else forecast.months[-1]
+    period = forecast.years[0]
     flows = period.flows
     closing = period.closing
     loss = flows.operating_cash_movement > 0 and flows.operating_result < 0

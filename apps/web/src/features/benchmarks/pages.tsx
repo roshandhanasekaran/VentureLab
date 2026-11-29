@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
@@ -119,12 +120,12 @@ function ProductName({ c }: { c: Report }) {
     .toUpperCase();
   const tone = [...c.product].reduce((a, b) => a + b.charCodeAt(0), 0) % 5;
   return (
-    <a className="product-name" href={reportLink(c.id)}>
+    <Link className="product-name" to={reportLink(c.id)}>
       <span aria-hidden="true" className={"monogram m" + tone}>
         {initials}
       </span>
       <span>{c.product}</span>
-    </a>
+    </Link>
   );
 }
 function Coverage({ rows }: { rows: Comparison[] }) {
@@ -178,13 +179,13 @@ function ProductTable({ cases }: { cases: Report[] }) {
                 <Coverage rows={c.comparisons} />
               </td>
               <td>
-                <a
-                  href={reportLink(c.id)}
+                <Link
+                  to={reportLink(c.id)}
                   className="row-open"
                   aria-label={"Open " + c.product}
                 >
                   <ChevronRight size={16} />
-                </a>
+                </Link>
               </td>
             </tr>
           ))}
@@ -294,9 +295,9 @@ export function Overview({ data, dark }: { data: Dataset; dark: boolean }) {
             <i style={{ width: (percentage || 0) + "%" }} />
           </div>
           <div className="rate-foot">
-            <a href="#/checks">
+            <Link to="/benchmarks/checks">
               Inspect checks <ChevronRight size={15} />
-            </a>
+            </Link>
             <span>
               {
                 rows.filter(
@@ -313,9 +314,9 @@ export function Overview({ data, dark }: { data: Dataset; dark: boolean }) {
           title="Product benchmarks"
           detail="Open a case to inspect its inputs, results and evidence."
         >
-          <a className="text-btn" href="#/products">
+          <Link className="text-btn" to="/benchmarks/products">
             View all products <ChevronRight size={15} />
-          </a>
+          </Link>
         </SectionHead>
         <ProductTable cases={cases.slice(0, 6)} />
       </Panel>
@@ -558,9 +559,9 @@ export function Detail({ c }: { c: Report }) {
   const [filter, setFilter] = useState<Status | "all">("all");
   return (
     <>
-      <a href="#/products" className="back">
+      <Link to="/benchmarks/products" className="back">
         Products
-      </a>
+      </Link>
       <Heading title={c.product} description={display(c.period)}>
         <Export
           cases={[c]}
@@ -723,7 +724,7 @@ export function Financials({ data }: { data: Dataset }) {
                 </div>
                 <p className="basis">
                   {basisName(r.basis)} ·{" "}
-                  <a href={reportLink(c.id)}>View full calculation</a>
+                  <Link to={reportLink(c.id)}>View full calculation</Link>
                 </p>
               </>
             ) : (
@@ -835,7 +836,7 @@ export function Checks({ data }: { data: Dataset }) {
         {selected.map((c) => (
           <div className="check-group" key={c.id}>
             <h3>
-              <a href={reportLink(c.id)}>{c.product}</a>
+              <Link to={reportLink(c.id)}>{c.product}</Link>
             </h3>
             <ComparisonRows c={c} rows={c.comparisons} />
           </div>
@@ -897,7 +898,7 @@ export function Checks({ data }: { data: Dataset }) {
               .map((c) => (
                 <article key={c.id}>
                   <div>
-                    <a href={reportLink(c.id)}>{c.product}</a>
+                    <Link to={reportLink(c.id)}>{c.product}</Link>
                     <small>
                       {c.numeric_review!.checks} calculation{" "}
                       {c.numeric_review!.checks === 1 ? "check" : "checks"}

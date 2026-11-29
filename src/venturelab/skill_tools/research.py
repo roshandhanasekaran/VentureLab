@@ -160,6 +160,7 @@ class Observation(StrictModel):
 class Discovery(Exercise):
     segment: Text
     observations: list[Observation]
+    questions: list[Text] | None = Field(default=None, min_length=1, max_length=25)
 
     def evaluate(self):
         interviews = {r.reference for r in self.observations if r.kind == "interview" and r.reference}
@@ -172,7 +173,8 @@ class Discovery(Exercise):
             "missing_roles": sorted(
                 {"user", "buyer", "approver", "gatekeeper"} - {o.role for o in self.observations}
             ),
-            "interview_guide": [
+            "interview_guide": self.questions
+            or [
                 "When did this problem last occur?",
                 "What did you do, and what did it cost?",
                 "Who approved the spend and how long did procurement take?",

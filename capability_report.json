@@ -1,12 +1,28 @@
 {
   "checked_on": "2026-11-29",
-  "note": "One report, two environments. The Codex observations and the Cursor cloud observations are both kept. They disagree on LibreOffice because the machines differ.",
+  "note": "The integration entry describes PR #8. Earlier entries retain the observations and versions of their original environments.",
   "environments": [
+    {
+      "name": "Integrated workbench verification",
+      "branch": "astra/complete-integration",
+      "default_execution": "assisted, paid providers disabled",
+      "interface": "One project and benchmark workbench in apps/web",
+      "office": "LibreOffice 26.2.7.3 tested via authenticated HTTP downloads, 85 original values and 85 changed-input values; one-page report and four-slide deck.",
+      "product_cases": 15,
+      "portable_skills": 12,
+      "live_provider_account_verified": false,
+      "paid_calls_made_by_release_tests": 0,
+      "evidence": "BUILD_STATUS.md"
+    },
     {
       "name": "Codex Linux development host",
       "source": "Astra handoff on main, including the twelve-skill graph and the 15-product benchmark dashboard",
       "core": {
-        "python_versions_tested": ["3.11.18", "3.12.14", "3.13.5"],
+        "python_versions_tested": [
+          "3.11.18",
+          "3.12.14",
+          "3.13.5"
+        ],
         "lock_manager": "uv 0.13.9",
         "primary_interpreter_sqlite": "3.53.1",
         "storage": "file-backed SQLite",
@@ -16,11 +32,19 @@
         "commercial_profile_stages_without_repair": 14,
         "langgraph_version_tested": "1.2.24",
         "sqlite_checkpoint_package_version_tested": "3.1.3",
-        "paid_policy_default": {"enabled": false, "run_budget_usd": "0", "month_budget_usd": "0"}
+        "paid_policy_default": {
+          "enabled": false,
+          "run_budget_usd": "0",
+          "month_budget_usd": "0"
+        }
       },
       "release_verification": {
         "command": "python scripts/verify_core.py --python VERSION",
-        "tests_per_interpreter": {"passed": 276, "failed": 0, "skipped": 0},
+        "tests_per_interpreter": {
+          "passed": 276,
+          "failed": 0,
+          "skipped": 0
+        },
         "locked_lint_and_format_checks": "passed on all three interpreters",
         "distribution_checks": "source distribution and wheel built, base and graph installations exercised outside the checkout on each interpreter",
         "fixture_committed_events": 29,

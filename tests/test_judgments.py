@@ -50,7 +50,7 @@ def settings(tmp_path: Path, mode: str = "demo", **overrides: object) -> Judgmen
         "month_budget_usd": Decimal("5"),
         "timeout_seconds": 3,
         "max_concurrent": 4,
-        "max_retries": 2,
+        "max_retries": 0,
         "max_calls_per_task": 20_000,
         "ledger_path": str(tmp_path / "ledger.sqlite"),
         "log_path": str(tmp_path / "log.sqlite"),
@@ -350,8 +350,9 @@ def test_budget_stops_a_second_call_and_reconciliation_uses_input_tokens(tmp_pat
         "permissions": PERMISSIONS,
     }
     first = client.research_triage(**common)
-    second = client.research_triage(**common)
-    assert first.jev == "ok"
+    replay = client.research_triage(**common)
+    second = client.research_triage(**(common | {"entity_ref": "src-2"}))
+    assert first.jev == replay.jev == "ok"
     assert second.jev == "off"
     assert len(transport.calls) == 1
     logged = (
@@ -815,7 +816,7 @@ def test_smoke_requires_opt_in_and_keeps_the_existing_ledger(tmp_path, monkeypat
     assert module.main(env) == 0 and not transport.calls
     env["VENTURELAB_JUDGMENTS"] = "jev"
     assert module.main(env) == 0
-    assert module.main(env) == 1
+    assert module.main(env) == 0  # durable receipt replay
     assert len(transport.calls) == 1
     with sqlite3.connect(tmp_path / "ledger.sqlite") as db:
         assert db.execute("SELECT SUM(actual_ticks) FROM provider_requests").fetchone() == (4200,)

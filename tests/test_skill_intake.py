@@ -1,8 +1,8 @@
 """Intake behaviour: curriculum alignment, offer letters, and the local exercise."""
 
 import pytest
-from procedure_support import load_script
 
+from tests.procedure_support import load_script
 from venturelab.skill_tools import execute_skill, run_local_skill, skill_input_example
 from venturelab.skills import SkillRegistry
 

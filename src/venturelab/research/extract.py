@@ -12,7 +12,9 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Literal
 
-from venturelab.pdfread import EXTRACTOR_VERSION, read_pdf
+from venturelab.documents.extract import DocumentRejected, extract_bounded_pdf
+
+EXTRACTOR_VERSION = "bounded-document-extractor-2"
 
 _MAX_PASSAGES = 40
 _MAX_PASSAGE_CHARS = 8_000
@@ -45,13 +47,11 @@ class Extraction:
 
 def extraction_capabilities() -> dict[str, str]:
     """Report extractors that this process can actually run."""
-    import importlib.util
-
     return {
         "html": "available",
         "plain_text": "available",
         "pdf_literal": "available",
-        "pypdf": "available" if importlib.util.find_spec("pypdf") else "unverified",
+        "pypdf": "not_used_for_untrusted_input",
         "docling": "unverified",
         "extractor_version": EXTRACTOR_VERSION,
     }
@@ -268,16 +268,17 @@ def _extract_text(text: str) -> Extraction:
 
 
 def _extract_pdf(body: bytes) -> Extraction:
-    document = read_pdf(body)
-    blocks = [(f"p. {page.number}", page.text) for page in document.pages]
-    extraction = _finish(blocks, (), None, document.note)
-    if not extraction.passages:
-        return Extraction(None, (), (), document.quality, document.note)
-    passages = tuple(
-        ExtractedPassage(
-            item.locator, item.text, "partial" if document.engine == "fallback" else item.quality
-        )
-        for item in extraction.passages
+    try:
+        document = extract_bounded_pdf(body)
+    except DocumentRejected as exc:
+        return Extraction(None, (), (), "uncertain", str(exc))
+    blocks = [(f"p. {chunk.page}", chunk.text) for chunk in document.chunks]
+    extraction = _finish(blocks, (), None, document.capability_note + " Docling was not run.")
+    passages = tuple(ExtractedPassage(p.locator, p.text, "partial") for p in extraction.passages)
+    return Extraction(
+        None,
+        passages,
+        (),
+        "partial" if passages else "uncertain",
+        document.capability_note + " Docling was not run.",
     )
-    quality = "partial" if document.engine == "fallback" or document.truncated else extraction.quality
-    return Extraction(None, passages, (), quality, document.note)

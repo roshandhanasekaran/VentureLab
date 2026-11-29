@@ -9,12 +9,16 @@ import { Toaster } from "@/components/ui/sonner";
 import "./index.css";
 
 const queryClient = new QueryClient();
+const previousTheme = localStorage.getItem("venturelab-theme");
+if (!localStorage.getItem("theme") && (previousTheme === "dark" || previousTheme === "light")) {
+  localStorage.setItem("theme", previousTheme);
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL}>
           <TooltipProvider>
             <App />
             <Toaster />

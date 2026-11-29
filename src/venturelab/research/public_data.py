@@ -214,23 +214,42 @@ def ingest_public_payload(
     adapter_id: str,
     payload: dict,
     retrieved_at: datetime,
+    data_label: str = "real",
 ) -> tuple[StoredConsortium, ...]:
     """Store parsed public metadata. The original page is not marked as opened."""
     if adapter_id in {"crossref", "openalex"}:
         for record in PARSERS[adapter_id](payload):
-            _store_metadata(store, data_root, project_id=project_id, record=record, retrieved_at=retrieved_at)
+            _store_metadata(
+                store,
+                data_root,
+                project_id=project_id,
+                record=record,
+                retrieved_at=retrieved_at,
+                data_label=data_label,
+            )
         return ()
     stored = []
     for draft in PARSERS[adapter_id](payload):
         source, locator = _store_project(
-            store, data_root, project_id=project_id, draft=draft, retrieved_at=retrieved_at
+            store,
+            data_root,
+            project_id=project_id,
+            draft=draft,
+            retrieved_at=retrieved_at,
+            data_label=data_label,
         )
         stored.append(materialise(store, project_id=project_id, draft=draft, source=source, locator=locator))
     return tuple(stored)
 
 
 def _store_project(
-    store: ResearchStore, data_root: Path, *, project_id: str, draft: ConsortiumDraft, retrieved_at: datetime
+    store: ResearchStore,
+    data_root: Path,
+    *,
+    project_id: str,
+    draft: ConsortiumDraft,
+    retrieved_at: datetime,
+    data_label: str = "real",
 ) -> tuple[Source, str]:
     """Store the project excerpt. The project start date is not a publication date."""
     return _store_passages(
@@ -245,10 +264,13 @@ def _store_project(
         published_on=None,
         retrieved_at=retrieved_at,
         full_text_locator="abstract" if draft.summary else None,
+        data_label=data_label,
     )
 
 
-def _store_metadata(store, data_root, *, project_id: str, record: dict, retrieved_at: datetime) -> None:
+def _store_metadata(
+    store, data_root, *, project_id: str, record: dict, retrieved_at: datetime, data_label: str = "real"
+) -> None:
     _store_text(
         store,
         data_root,
@@ -262,6 +284,7 @@ def _store_metadata(store, data_root, *, project_id: str, record: dict, retrieve
         published_on=record["published_on"],
         retrieved_at=retrieved_at,
         full_text=False,
+        data_label=data_label,
     )
 
 
@@ -316,6 +339,7 @@ def _store_passages(
     published_on: date | None,
     retrieved_at: datetime,
     full_text_locator: str | None,
+    data_label: str = "real",
 ) -> tuple[Source, str]:
     body = json.dumps(
         [{"locator": locator, "text": text} for locator, text in passages], sort_keys=True
@@ -338,6 +362,7 @@ def _store_passages(
         source_type=source_type,
         access_status="partial",
         permitted_processing=["local"],
+        data_label=data_label,
         independent_origin_id=safe_id("origin-", canonical),
     )
     chunks = tuple(
@@ -376,6 +401,7 @@ def _store_text(
     published_on: date | None,
     retrieved_at: datetime,
     full_text: bool,
+    data_label: str = "real",
 ) -> tuple[Source, str]:
     body = text.encode()
     digest = sha256_hex(body)
@@ -396,6 +422,7 @@ def _store_text(
         source_type=source_type,
         access_status="partial",
         permitted_processing=["local"],
+        data_label=data_label,
         independent_origin_id=safe_id("origin-", canonical),
     )
     quality = "complete" if full_text else "partial"

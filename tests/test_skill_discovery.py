@@ -1,8 +1,8 @@
 """Discovery behaviour: interviews, pilots, Mom Test questions, and jobs to be done."""
 
 import pytest
-from procedure_support import load_script
 
+from tests.procedure_support import load_script
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 

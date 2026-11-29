@@ -2,8 +2,7 @@
 
 from decimal import Decimal
 
-from procedure_support import load_script
-
+from tests.procedure_support import load_script
 from venturelab.skill_tools import run_local_skill, skill_input_example
 from venturelab.skills import SkillRegistry
 

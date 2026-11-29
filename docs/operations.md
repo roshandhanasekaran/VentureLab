@@ -91,8 +91,24 @@ The API graph accepts a trusted, text-only Responses transport. Its request body
 
 The independent crash cases terminate a subprocess immediately after a local result commit, after a synthetic provider send, and after accepting a synthetic provider receipt. Recovery reopens the business and checkpoint stores. The synthetic transport keeps a separate durable send log so the test can count external effects independently, verify one send per task and reconcile the ledger. A parked human decision also survives repeated polling and reopening. [Crash acceptance tests](../tests/test_graph_acceptance.py)
 
-Account entitlements, configured native routines, live xAI capability checks and billing observations belong to the separate Grok integration. Keep the default budget disabled until that integration has an enforceable price bound and authorisation.
+The workbench xAI worker uses a dated model snapshot, operator-verified context and tariff ceilings, and project and source grants. Paid execution defaults off. Its local capability check reads configuration and installed components. Confirm account entitlement separately. See [xAI project worker](xai-worker.md) for configuration, spending bounds and recovery.
 
 ## Verify a checkout and its distribution
 
 Run `python scripts/verify_core.py --python 3.12` from the repository root. The script runs lint, formatting checks and the full test suite, builds the source distribution and wheel, installs the base wheel in a fresh environment, executes all twelve packaged examples, installs the optional graph extra and checks a repeated graph run. It creates temporary environments and databases; package installation can use the network.
+
+
+## Back up and restore a local installation
+
+Stop the workbench and workers before a full backup so the application database, checkpoint databases and generated files represent the same point in time. The following commands use the default data layout. Use the same directory for all configured state and ledger files or back up external locations separately.
+
+```sh
+uv run --locked venturelab backup data backups/venturelab-001
+uv run --locked venturelab restore backups/venturelab-001 restored/venturelab-001
+```
+
+Each command requires a new destination. The backup uses SQLite's backup API for database files and hashes checked copies of regular files. Restore verifies the manifest and database integrity before publishing the restored directory. It omits the session signing key so the restored service can issue a fresh local session. Set `VENTURELAB_DATA_ROOT`, `VENTURELAB_APP_DB`, `VENTURELAB_SESSION_SECRET_FILE` and any external paths to the restored installation before starting it. Protect the backup as project data.
+
+### Private service on one Linux host
+
+The optional [systemd unit](../deploy/systemd/venturelab.service) assumes an installed checkout and compiled dashboard in `/srv/venturelab`, a dedicated `venturelab` user and group, and all working data in `/var/lib/venturelab`. Build the frontend and install the locked Python environment at that path before installing the unit. Keep the checkout readable by the service user. The service manager creates the private state directory. Optional site settings and credentials belong in a root-owned mode-0600 `/etc/venturelab/venturelab.env`. With the service started, open the workbench on the host or use an SSH tunnel to its loopback port. Stop the service before a full directory backup and start it again after the snapshot is complete.

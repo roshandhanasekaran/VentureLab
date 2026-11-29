@@ -71,6 +71,7 @@ export type Artifact = {
   data_class: string;
   demo_label: string | null;
   download_path: string;
+  pdf_path?: string | null;
 };
 
 export type Task = {
@@ -83,6 +84,12 @@ export type Task = {
   demo_label: string | null;
   presented_as_research: boolean;
   dispatch_state: string;
+  stage?: string;
+  round?: number;
+  replaced_by?: string | null;
+  can_retry?: boolean;
+  can_dispatch?: boolean;
+  question?: string | null;
 };
 
 export type Run = {
@@ -97,6 +104,9 @@ export type Run = {
   presented_as_research: boolean;
   created_at: string;
   event_seq: number;
+  available_actions?: ("pause" | "resume" | "cancel")[];
+  project_id?: string;
+  runtime?: string;
   tasks: Task[];
 };
 
@@ -164,6 +174,8 @@ export async function ensureSession(): Promise<void> {
   if (!response.ok) {
     throw await readError(response);
   }
+  const session = await response.json();
+  if (session?.authenticated !== true) throw new ApiError("The project service is unavailable.");
 }
 
 export function gbp(value: string | number): string {

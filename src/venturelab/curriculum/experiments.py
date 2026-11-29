@@ -179,7 +179,7 @@ def _public(row) -> dict:
         support = "planned"
     elif refutes:
         support = "refuted"
-    elif kind in _PRIMARY:
+    elif kind in _PRIMARY and not row["fictional"]:
         support = "primary"
     else:
         support = "not_primary"

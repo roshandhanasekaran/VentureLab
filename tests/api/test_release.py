@@ -116,14 +116,20 @@ def test_task_export_import_duplicate_and_stale_hash(client, settings) -> None:
         f"/api/projects/{project['id']}/documents/text",
         json={"text": "Brief", "filename": "brief.md"},
     )
+    assert (
+        client.put(
+            f"/api/projects/{project['id']}/research/policy", json={"destinations": ["local", "native_grok"]}
+        ).status_code
+        == 200
+    )
     run = client.post(
-        f"/api/projects/{project['id']}/runs", json={"mode": "fixture", "workflow": "example"}
+        f"/api/projects/{project['id']}/runs", json={"mode": "assisted", "workflow": "example"}
     ).json()
     client.post("/api/worker/tick")
     task = next(
         item
         for item in client.get(f"/api/runs/{run['id']}").json()["tasks"]
-        if item["skill"] == "market-and-competitor-research"
+        if item["stage"] == "intake" and item["status"] == "waiting_native"
     )
     exported = client.get(f"/api/tasks/{task['id']}/export")
     assert exported.status_code == 200
@@ -134,8 +140,9 @@ def test_task_export_import_duplicate_and_stale_hash(client, settings) -> None:
     assert b"XAI_API_KEY" not in blob
     archive = zipfile.ZipFile(io.BytesIO(blob))
     envelope = json.loads(archive.read("task.json"))
-    assert envelope["data_class"] == "fixture"
-    assert envelope["presented_as_research"] is False
+    assert envelope["task_id"] == task["id"]
+    labels = json.loads(archive.read("classification.json"))
+    assert labels["data_class"] == "fixture" and labels["presented_as_research"] is False
     result = {
         "schema_version": 1,
         "project_id": task["project_id"],
@@ -267,6 +274,12 @@ def test_path_traversal_archive_is_rejected(client, tmp_path) -> None:
         f"/api/projects/{project['id']}/assumptions",
         json={"customer": _customer(), "vendor": _vendor()},
     )
+    assert (
+        client.put(
+            f"/api/projects/{project['id']}/research/policy", json={"destinations": ["local", "native_grok"]}
+        ).status_code
+        == 200
+    )
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": "assisted", "workflow": "example"}
     ).json()
@@ -307,7 +320,7 @@ def test_new_assumption_marks_artifacts_stale(client) -> None:
     assert stale["freshness"] == "stale"
 
 
-def test_webhook_ack_is_not_completion(client, settings, monkeypatch) -> None:
+def test_webhook_requires_verified_return_route(client, settings, monkeypatch) -> None:
     class FakeResponse:
         status_code = 200
 
@@ -324,14 +337,20 @@ def test_webhook_ack_is_not_completion(client, settings, monkeypatch) -> None:
         f"/api/projects/{project['id']}/assumptions",
         json={"customer": _customer(), "vendor": _vendor()},
     )
+    assert (
+        client.put(
+            f"/api/projects/{project['id']}/research/policy", json={"destinations": ["local", "native_grok"]}
+        ).status_code
+        == 200
+    )
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": "assisted", "workflow": "example"}
     ).json()
     task = next(item for item in run["tasks"] if item["status"] == "waiting_native")
     dispatched = client.post(f"/api/tasks/{task['id']}/dispatch")
-    assert dispatched.status_code == 200
-    assert dispatched.json()["research_completed"] is False
-    assert dispatched.json()["dispatch_status"] == "dispatched"
+    assert dispatched.status_code == 409
+    assert dispatched.json()["error_code"] == "webhook_not_configured"
+    assert client.get(f"/api/runs/{run['id']}").json()["status"] == "waiting_native"
     assert b"vl-canary-webhook-secret" not in dispatched.content
     cancelled = client.post(f"/api/runs/{run['id']}/cancel")
     assert cancelled.json()["remote_cancelled"] is False
@@ -363,7 +382,7 @@ def test_zero_budget_refuses_reservation(settings) -> None:
 def _client(application):
     from fastapi.testclient import TestClient
 
-    test_client = TestClient(application)
+    test_client = TestClient(application, base_url="http://127.0.0.1")
     test_client.__enter__()
     assert test_client.get("/api/session", headers=ORIGIN).status_code == 200
     test_client.headers.update(ORIGIN)

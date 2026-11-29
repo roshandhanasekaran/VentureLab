@@ -134,7 +134,12 @@ def test_handler_errors_and_successful_requirement(tmp_path):
     )
     assert opened["demo_label"] == "DEMO / FIXTURE"
     with pytest.raises(ApiError, match="reference"):
-        submit_outcome(store, "project-a", "exp-1", {"evidence_kind": "interview", "observation": "No reference was stored."})
+        submit_outcome(
+            store,
+            "project-a",
+            "exp-1",
+            {"evidence_kind": "interview", "observation": "No reference was stored."},
+        )
     summary = read_experiments(store, "project-a")
     assert summary["experiments"][0]["support_class"] == "planned"
     with pytest.raises(ApiError):

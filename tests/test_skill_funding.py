@@ -1,10 +1,14 @@
 """Funding behaviour: buffer maths, candidate grants, and refused rates."""
 
+import json
+import subprocess
+import sys
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
-from procedure_support import load_script
 
+from tests.procedure_support import load_script
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 
@@ -121,10 +125,12 @@ def test_programmes_and_valuations_do_not_invent_amounts():
     covered["milestones"] = [{"month": 1, "objective": "Pilot", "cost": "5000", "committed_receipts": "5000"}]
     covered["programmes"] = [paid]
     funded = execute_skill("venturelab-funding", covered)
-    assert funded["evidence_outcome"] == "calculated"
-    assert Decimal(funded["schedule"][0]["closing_cash"]) == 0
-    assert Decimal(funded["peak_unfunded_need"]) == 0
-    assert Decimal(funded["unverified_committed"]) == 0
+    # The CLI task is scoped to local. A claimed project and evidence object in
+    # the exercise cannot stand in for the operator's ledger.
+    assert funded["evidence_outcome"] == "insufficient_evidence"
+    assert Decimal(funded["schedule"][0]["closing_cash"]) == -5000
+    assert Decimal(funded["peak_unfunded_need"]) == 5000
+    assert Decimal(funded["unverified_committed"]) == 5000
     bogus = skill_input_example("venturelab-funding")
     bogus["project_id"] = "project-1"
     bogus["opening_cash"] = "0"
@@ -175,3 +181,124 @@ def test_programmes_and_valuations_do_not_invent_amounts():
     invalid["opening_cash"] = "-1"
     with pytest.raises(ValueError):
         execute_skill("venturelab-funding", invalid)
+
+
+def _receipt(**overrides):
+    return {
+        "project_id": "local",
+        "evidence_id": "bank:123",
+        "version": "v2",
+        "amount": "2500.00",
+        "currency": "GBP",
+        "received_on": "2026-02-05",
+        "status": "received",
+        "access_status": "accessible",
+        **overrides,
+    }
+
+
+def _dated_schedule():
+    ref = {"evidence_id": "bank:123", "version": "v2"}
+    return {
+        "schedule_start": "2026-01-01",
+        "currency": "GBP",
+        "opening_cash": "0",
+        "minimum_buffer": "0",
+        "milestones": [
+            {
+                "month": 2,
+                "objective": "Delivery",
+                "cost": "0",
+                "committed_receipts": "2500",
+                "receipt_refs": [ref],
+            },
+            {"month": 1, "objective": "Start", "cost": "5000", "receipt_refs": [ref, ref]},
+        ],
+    }
+
+
+def _funding_cli(tmp_path, payload, ledger=None):
+    payload_path = tmp_path / "plan.json"
+    payload_path.write_text(json.dumps(payload))
+    args = [
+        str(Path(sys.executable).with_name("venturelab")),
+        "skills",
+        "run",
+        "venturelab-funding",
+        "--input",
+        str(payload_path),
+    ]
+    if ledger is not None:
+        ledger_path = tmp_path / "receipts.json"
+        ledger_path.write_text(json.dumps({"receipts": ledger}))
+        args.extend(["--receipt-ledger", str(ledger_path)])
+    return subprocess.run(args, text=True, capture_output=True)
+
+
+def test_cli_counts_each_actual_receipt_once_in_its_calendar_month(tmp_path):
+    # Reversing the milestone order cannot move February's cash into January.
+    payload = _dated_schedule()
+    payload["programmes"] = [
+        {"name": "Imported receipt", **{k: v for k, v in _receipt().items() if k != "currency"}}
+    ]
+    command = _funding_cli(tmp_path, payload, [_receipt(), _receipt()])
+    assert command.returncode == 0, command.stderr
+    result = json.loads(command.stdout)
+    assert result["result"]["status"] == "succeeded"
+    output = result["output"]
+    jan, feb = output["schedule"]
+    assert (jan["month"], Decimal(jan["closing_cash"]), Decimal(jan["verified_receipts"])) == (1, -5000, 0)
+    assert (feb["month"], Decimal(feb["closing_cash"]), Decimal(feb["verified_receipts"])) == (2, -2500, 2500)
+    assert feb["receipt_refs"] == [
+        {"evidence_id": "bank:123", "version": "v2", "amount": "2500.00", "received_on": "2026-02-05"}
+    ]
+    assert Decimal(output["peak_unfunded_need"]) == 5000
+    assert Decimal(output["unverified_committed"]) == 0
+    assert output["receipt_basis"] == "committed"
+    # A corrected operator ledger has a distinct standalone task identity.
+    changed = json.loads(_funding_cli(tmp_path, payload, [_receipt(amount="2400")]).stdout)
+    assert result["result"]["input_manifest_hash"] != changed["result"]["input_manifest_hash"]
+    assert Decimal(changed["output"]["unverified_committed"]) == 100
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"project_id": "other-project"},
+        {"currency": "USD"},
+        {"version": "v1"},
+        {"received_on": "2025-12-31"},
+        {"received_on": "2026-03-01"},
+    ],
+)
+def test_cli_excludes_unmatched_receipts(tmp_path, wrong):
+    result = json.loads(_funding_cli(tmp_path, _dated_schedule(), [_receipt(**wrong)]).stdout)
+    assert result["result"]["status"] == "partial"
+    output = result["output"]
+    assert Decimal(output["schedule"][-1]["closing_cash"]) == -5000
+    assert Decimal(output["unverified_committed"]) == 2500
+    assert output["receipt_issues"]
+
+
+def test_cli_rejects_conflicting_current_versions_for_one_receipt(tmp_path):
+    command = _funding_cli(tmp_path, _dated_schedule(), [_receipt(), _receipt(version="v3", amount="2510")])
+    assert command.returncode != 0
+    assert "Receipt ledger" in command.stderr
+
+
+def test_cli_receipt_refs_need_a_calendar_and_a_separate_lookup(tmp_path):
+    payload = _dated_schedule()
+    del payload["schedule_start"]
+    result = json.loads(_funding_cli(tmp_path, payload, [_receipt()]).stdout)
+    assert result["output"]["receipt_issues"] == ["missing_schedule_start"]
+    assert Decimal(result["output"]["schedule"][-1]["closing_cash"]) == -5000
+    payload = _dated_schedule()
+    payload["project_id"] = "foreign"
+    paid = _receipt(project_id="foreign")
+    payload["programmes"] = [
+        {"name": "Cross-project", **{k: v for k, v in paid.items() if k != "currency"}}
+    ] * 2
+    result = json.loads(_funding_cli(tmp_path, payload, [paid, paid]).stdout)
+    assert result["result"]["status"] == "partial"
+    assert Decimal(result["output"]["unverified_committed"]) == 2500
+    assert Decimal(result["output"]["peak_unfunded_need"]) == 5000

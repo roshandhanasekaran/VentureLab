@@ -1,18 +1,13 @@
-"""Funding scenarios. The default cash path uses committed receipts only.
-
-The installed venturelab-funding procedure adds scenario receipts into the same
-cash line. This module does not change that skill. It calls the procedure twice:
-once with scenario receipts removed, and once with them kept. The first result
-is the default path. A received programme is added to that committed path.
-Candidate and applied programmes stay out of cash.
-"""
+"""Project funding scenarios with separate verified and hypothetical cash paths."""
 
 import json
 import sqlite3
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from venturelab.fixture_mark import fixture_mark
-from venturelab.skill_tools import execute_skill
+from venturelab.skill_tools import run_local_skill
+from venturelab.skill_tools.decisions import ReceiptLedger
+from venturelab.skills import SkillRegistry
 
 from .learning import _now
 from .store import CurriculumStore
@@ -40,6 +35,8 @@ def run_funding_scenario(
     milestones: list[dict],
     candidates: list[dict] | None = None,
     fictional: bool,
+    schedule_start: str | None = None,
+    receipt_ledger: ReceiptLedger | None = None,
 ) -> dict:
     """Calculate one cash scenario and list programmes that were not included."""
     if type(fictional) is not bool:
@@ -49,20 +46,53 @@ def run_funding_scenario(
     listed = [] if candidates is None else [dict(item) for item in candidates]
     excluded = [_candidate(item) for item in listed]
     supplied = [_milestone(item) for item in milestones]
-    _reject_unlinked_committed_receipts(supplied, excluded)
-    supplied = _include_received(supplied, excluded)
     committed_milestones = [{**item, "scenario_receipts": "0"} for item in supplied]
     base = {
         "fixture": fictional,
         "currency": currency,
         "opening_cash": opening_cash,
         "minimum_buffer": minimum_buffer,
+        "schedule_start": schedule_start,
+        "programmes": [
+            {
+                "name": p["name"],
+                "status": p["status"],
+                "evidence_id": p["source_id"],
+                "version": p["version"],
+                "project_id": p["project_id"],
+            }
+            for p in excluded
+        ],
     }
-    committed = execute_skill("venturelab-funding", {**base, "milestones": committed_milestones})
-    scenario = execute_skill("venturelab-funding", {**base, "milestones": supplied})
-    _check_identity(opening_cash, minimum_buffer, committed_milestones, committed)
-    _check_identity(opening_cash, minimum_buffer, supplied, scenario)
-    payload = {**base, "milestones": supplied}
+    registry = SkillRegistry.load()
+    pin = registry.pin("venturelab-funding")
+
+    def calculate(rows):
+        return run_local_skill(
+            registry,
+            pin,
+            {**base, "milestones": rows},
+            assigned_project=project_id,
+            receipt_ledger=receipt_ledger,
+        )["output"]
+
+    committed = calculate(committed_milestones)
+    scenario = calculate(supplied)
+    with localcontext() as context:
+        context.prec = 180
+        _check_identity(opening_cash, minimum_buffer, committed_milestones, committed)
+        _check_identity(opening_cash, minimum_buffer, supplied, scenario)
+    applied = {
+        (ref["evidence_id"], ref["version"]) for row in committed["schedule"] for ref in row["receipt_refs"]
+    }
+    for candidate in excluded:
+        if (
+            candidate["status"] == "received"
+            and candidate["project_id"] in (None, project_id)
+            and (candidate["source_id"], candidate["version"]) in applied
+        ):
+            candidate["cash_effect"] = "included"
+    payload = {**base, "milestones": supplied, "candidates": listed}
     result = {
         "scenario_id": scenario_id.strip(),
         "fictional": fictional,
@@ -77,6 +107,9 @@ def run_funding_scenario(
         "committed_capital_to_maintain_buffer": committed["capital_to_maintain_buffer"],
         "minimum_buffer": committed["minimum_buffer"],
         "receipt_basis": committed["receipt_basis"],
+        "unverified_committed": committed["unverified_committed"],
+        "issues": committed["issues"],
+        "evidence_outcome": committed["evidence_outcome"],
         "timing": committed["timing"],
         "schedule": committed["schedule"],
         "scenario_path": {
@@ -90,6 +123,7 @@ def run_funding_scenario(
         },
         "excluded_candidates": excluded,
         "skill_version": "venturelab-funding",
+        "skill_pin": pin.content_hash,
     }
     with store._transaction(write=True) as db:
         db.execute(_TABLE)
@@ -127,57 +161,10 @@ def _candidate(item: dict) -> dict:
         "status": status,
         "amount": None if amount is None else str(amount),
         "source_id": source_id,
-        "cash_effect": "included" if status == "received" and amount is not None else "excluded",
-        "note": (
-            "Received programme cash is included on the committed path."
-            if status == "received" and amount is not None
-            else "Candidate, applied, and unlinked committed programmes stay out of cash."
-        ),
+        "version": item.get("version"),
+        "project_id": item.get("project_id"),
+        "cash_effect": "unverified" if status == "received" else "excluded",
     }
-
-
-def _include_received(milestones: list[dict], programmes: list[dict]) -> list[dict]:
-    present = {Decimal(item["committed_receipts"]) for item in milestones}
-    combined = list(milestones)
-    for item in programmes:
-        if item["cash_effect"] != "included" or item["amount"] is None:
-            continue
-        amount = Decimal(item["amount"])
-        if amount in present:
-            continue
-        present.add(amount)
-        combined.append(
-            {
-                "month": 1,
-                "objective": f"Received programme {item['name']}",
-                "cost": "0",
-                "committed_receipts": format(amount, "f"),
-                "scenario_receipts": "0",
-            }
-        )
-    return combined
-
-
-def _reject_unlinked_committed_receipts(milestones: list[dict], programmes: list[dict]) -> None:
-    """A candidate amount cannot be typed into committed receipts without a committed source."""
-    blocked = {
-        Decimal(item["amount"])
-        for item in programmes
-        if item["status"] in {"candidate", "applied"} and item["amount"] is not None
-    }
-    allowed = {
-        Decimal(item["amount"])
-        for item in programmes
-        if item["status"] in {"committed", "received"} and item["amount"] is not None
-    }
-    for item in milestones:
-        amount = Decimal(item["committed_receipts"])
-        if amount == 0 or amount in allowed:
-            continue
-        if amount in blocked:
-            raise ValueError(
-                "a committed receipt matches an uncommitted programme and is not linked to a committed source"
-            )
 
 
 def _milestone(item: dict) -> dict:
@@ -192,28 +179,36 @@ def _milestone(item: dict) -> dict:
         "cost": str(item["cost"]),
         "committed_receipts": str(item["committed_receipts"]),
         "scenario_receipts": str(item["scenario_receipts"]),
+        "receipt_refs": item.get("receipt_refs", []),
     }
 
 
 def _check_identity(opening_cash: str, minimum_buffer: str, milestones: list[dict], output: dict) -> None:
-    hand = _hand_cash(opening_cash, minimum_buffer, milestones)
+    hand = _hand_cash(opening_cash, minimum_buffer, milestones, output["schedule"])
     if Decimal(output["peak_unfunded_need"]) != hand["peak_unfunded_need"]:
         raise RuntimeError("funding procedure disagreed with the milestone cash identity")
     if Decimal(output["capital_to_maintain_buffer"]) != hand["capital_to_maintain_buffer"]:
         raise RuntimeError("funding procedure disagreed with the buffer identity")
 
 
-def _hand_cash(opening_cash: str, minimum_buffer: str, milestones: list[dict]) -> dict:
+def _hand_cash(opening_cash: str, minimum_buffer: str, milestones: list[dict], schedule: list[dict]) -> dict:
     """Independent identity used only as a guard against dropping a milestone field."""
     cash = Decimal(opening_cash)
     lowest = cash
     by_month: dict[int, Decimal] = {}
     for item in milestones:
         month = int(item["month"])
-        movement = (
-            Decimal(item["committed_receipts"]) + Decimal(item["scenario_receipts"]) - Decimal(item["cost"])
-        )
+        movement = Decimal(item["scenario_receipts"]) - Decimal(item["cost"])
         by_month[month] = by_month.get(month, Decimal(0)) + movement
+    seen = set()
+    for row in schedule:
+        for receipt in row["receipt_refs"]:
+            identity = receipt["evidence_id"]
+            if identity in seen:
+                raise RuntimeError("A receipt contributed cash more than once")
+            seen.add(identity)
+            month = row["month"]
+            by_month[month] = by_month.get(month, Decimal(0)) + Decimal(receipt["amount"])
     for month in sorted(by_month):
         cash += by_month[month]
         lowest = min(lowest, cash)

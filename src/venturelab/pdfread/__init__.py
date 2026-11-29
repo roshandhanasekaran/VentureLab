@@ -1,9 +1,8 @@
-"""Shared, capped PDF text reader.
+"""Compatibility API for bounded page reading.
 
-This module is the only PDF decoder in the repository. Research extraction
-calls it. Other packages should call it too rather than inflate streams
-themselves. Hand-parsed text is always partial. pypdf is used when it is
-installed; otherwise the capped fallback parser runs.
+The portal and research ingestion use the shared untrusted-input parser in
+venturelab.documents.extract. This module retains the page-oriented interface
+and limits used by standalone readers.
 """
 
 from venturelab.pdfread.reader import (

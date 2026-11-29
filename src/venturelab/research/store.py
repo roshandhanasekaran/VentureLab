@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -254,6 +255,9 @@ def _same_revision(
     return (
         previous.get("permitted_processing") == list(source.permitted_processing)
         and previous.get("data_label") == source.data_label
+        and previous.get("source_type") == source.source_type
+        and previous.get("publisher") == source.publisher
+        and previous.get("independent_origin_id") == source.independent_origin_id
         and previous.get("title") == source.title
         and previous.get("published_on") == published
         and (current["extractor_version"] or None) == (extractor_version or None)
@@ -279,6 +283,16 @@ class ResearchStore:
     def __exit__(self, *_args) -> None:
         self.close()
 
+    @contextmanager
+    def atomic(self):
+        """Keep a capture and its derived records in one transaction when called together."""
+        if self._db.in_transaction:
+            yield
+            return
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            yield
+
     def save_capture(
         self,
         source: Source,
@@ -291,8 +305,7 @@ class ResearchStore:
         redirect_chain: str | None = None,
         extractor_version: str | None = None,
     ) -> tuple[Source, tuple[SourceChunk, ...]]:
-        with self._db:
-            self._db.execute("BEGIN IMMEDIATE")
+        with self.atomic():
             current = self._db.execute(
                 """SELECT version, content_hash, access_status, payload, extractor_version, redirect_chain
                    FROM rs_sources
@@ -387,8 +400,7 @@ class ResearchStore:
         if claim.support_status != "unreviewed":
             raise ValueError("the research store keeps ingested claims unreviewed")
         payload = claim.model_dump_json()
-        with self._db:
-            self._db.execute("BEGIN IMMEDIATE")
+        with self.atomic():
             existing = self._db.execute(
                 "SELECT payload FROM rs_claims WHERE project_id=? AND claim_id=? AND version=?",
                 (claim.project_id, claim.claim_id, claim.version),
@@ -430,8 +442,7 @@ class ResearchStore:
         """One fingerprint maps to one origin, including across concurrent writers."""
         if not fingerprint:
             return proposed
-        with self._db:
-            self._db.execute("BEGIN IMMEDIATE")
+        with self.atomic():
             self._db.execute(
                 """INSERT OR IGNORE INTO rs_fingerprint_origins(
                     project_id, content_fingerprint, independent_origin_id
@@ -459,8 +470,7 @@ class ResearchStore:
     ) -> None:
         if route not in {"fixture", "curated", "live"}:
             raise ValueError("unknown signal route")
-        with self._db:
-            self._db.execute("BEGIN IMMEDIATE")
+        with self.atomic():
             self._db.execute(
                 """INSERT INTO rs_signals(
                     project_id, signal_id, version, platform, post_id, canonical_url, content_fingerprint,
@@ -492,45 +502,43 @@ class ResearchStore:
             )
         )
 
-    def save_organisation(self, organisation: Organisation) -> None:
-        self._insert_model(
-            """INSERT INTO rs_organisations(project_id, organisation_id, version, public_identifier, payload)
-               VALUES (?, ?, ?, ?, ?)""",
-            (
-                organisation.project_id,
-                organisation.organisation_id,
-                organisation.version,
-                organisation.public_identifier,
-                organisation.model_dump_json(),
-            ),
-        )
+    def save_organisation(self, organisation: Organisation) -> Organisation:
+        return self._save_entity(organisation, "rs_organisations", "organisation_id", ("public_identifier",))
 
     def list_organisations(self, project_id: str) -> list[Organisation]:
         rows = self._db.execute(
-            "SELECT payload FROM rs_organisations WHERE project_id=? ORDER BY organisation_id",
+            "SELECT payload FROM rs_organisations WHERE project_id=? ORDER BY organisation_id, version",
             (project_id,),
         )
         return [Organisation.model_validate_json(row["payload"]) for row in rows]
 
-    def save_relationship(self, relationship: Relationship) -> None:
-        self._insert_model(
-            """INSERT INTO rs_relationships(
-                project_id, relationship_id, version, from_id, to_id, relationship_type, payload
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (
-                relationship.project_id,
-                relationship.relationship_id,
-                relationship.version,
-                relationship.from_id,
-                relationship.to_id,
-                relationship.relationship_type,
-                relationship.model_dump_json(),
-            ),
+    def save_relationship(self, relationship: Relationship) -> Relationship:
+        return self._save_entity(
+            relationship, "rs_relationships", "relationship_id", ("from_id", "to_id", "relationship_type")
         )
+
+    def _save_entity(self, model, table, identity, columns):
+        # Table and column names are constants chosen by the two store methods above.
+        with self.atomic():
+            row = self._db.execute(
+                f"SELECT payload FROM {table} WHERE project_id=? AND {identity}=? ORDER BY version DESC LIMIT 1",
+                (model.project_id, getattr(model, identity)),
+            ).fetchone()
+            if row is not None:
+                previous = type(model).model_validate_json(row["payload"])
+                if previous.model_dump(exclude={"version"}) == model.model_dump(exclude={"version"}):
+                    return previous
+                model = model.model_copy(update={"version": previous.version + 1})
+            names = ("project_id", identity, "version", *columns, "payload")
+            vals = [getattr(model, key) for key in names[:-1]] + [model.model_dump_json()]
+            self._db.execute(
+                f"INSERT INTO {table} ({','.join(names)}) VALUES ({','.join('?' for _ in names)})", vals
+            )
+            return model
 
     def list_relationships(self, project_id: str) -> list[Relationship]:
         rows = self._db.execute(
-            "SELECT payload FROM rs_relationships WHERE project_id=? ORDER BY relationship_id",
+            "SELECT payload FROM rs_relationships WHERE project_id=? ORDER BY relationship_id, version",
             (project_id,),
         )
         return [Relationship.model_validate_json(row["payload"]) for row in rows]
@@ -547,7 +555,7 @@ class ResearchStore:
         payload: str,
     ) -> None:
         self._insert_model(
-            """INSERT INTO rs_consortium_projects(
+            """INSERT OR IGNORE INTO rs_consortium_projects(
                 project_id, record_id, version, external_id, grant_contribution, total_cost, payload
             ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (project_id, record_id, version, external_id, grant_contribution, total_cost, payload),
@@ -556,14 +564,13 @@ class ResearchStore:
     def list_consortiums(self, project_id: str) -> list[sqlite3.Row]:
         return list(
             self._db.execute(
-                "SELECT * FROM rs_consortium_projects WHERE project_id=? ORDER BY record_id",
+                "SELECT * FROM rs_consortium_projects WHERE project_id=? ORDER BY record_id, version",
                 (project_id,),
             )
         )
 
     def _insert_model(self, sql: str, values: tuple) -> None:
-        with self._db:
-            self._db.execute("BEGIN IMMEDIATE")
+        with self.atomic():
             self._db.execute(sql, values)
 
     def _load_capture(

@@ -41,7 +41,7 @@ def test_workbook_caches_formula_results_and_points_checks_at_customer_value(tmp
     assert write_workbook(path, _customer(), _vendor(), True) == "passed"
     formulas = load_workbook(path, data_only=False)
     assert formulas["Checks"]["A4"].value == '=IF(\'Customer Value\'!B4<=0,"no_payback","check")'
-    assert formulas["Customer Value"]["B3"].value == "=B2*Inputs!B5"
+    assert formulas["Customer Value"]["B3"].value == "=ROUND(B2*Inputs!B5,2)"
     assert formulas["Sales"]["B5"].value.startswith("=")
     cached = load_workbook(path, data_only=True)
     assert cached["Customer Value"]["B3"].value == float(CUSTOMER_GROSS)
@@ -72,7 +72,7 @@ def test_perturbing_an_input_leaves_the_dependent_formula(tmp_path: Path) -> Non
     book["Inputs"]["B5"] = Decimal("0.10")
     book.save(path)
     again = load_workbook(path)
-    assert again["Customer Value"]["B3"].value == "=B2*Inputs!B5"
+    assert again["Customer Value"]["B3"].value == "=ROUND(B2*Inputs!B5,2)"
     assert "14400" not in again["Customer Value"]["B3"].value
 
 

@@ -1,8 +1,8 @@
 """IP behaviour: application versus grant, ownership, and refused clearance."""
 
 import pytest
-from procedure_support import load_script
 
+from tests.procedure_support import load_script
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 

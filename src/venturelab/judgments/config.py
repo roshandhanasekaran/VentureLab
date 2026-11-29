@@ -94,8 +94,8 @@ class JudgmentSettings:
             raise ValueError("timeout must be between 0 and 120 seconds")
         if not 1 <= self.max_concurrent <= 32:
             raise ValueError("max_concurrent must be from 1 to 32")
-        if not 0 <= self.max_retries <= 5:
-            raise ValueError("max_retries must be from 0 to 5")
+        if self.max_retries != 0:
+            raise ValueError("Jev automatic retries must be zero")
         if self.max_calls_per_task < 1:
             raise ValueError("max_calls_per_task must be positive")
         if not self.ledger_path or not self.log_path:
@@ -132,10 +132,8 @@ class JudgmentSettings:
         if requested and requested != PINNED_MODEL:
             raise ValueError(f"VENTURELAB_JEV_MODEL must stay pinned to {PINNED_MODEL}")
         retries = _text(source, "VENTURELAB_JEV_MAX_RETRIES")
-        if retries in {"", "0"}:
-            max_retries = 0 if retries == "0" else 2
-        else:
-            max_retries = _count(source, "VENTURELAB_JEV_MAX_RETRIES", 2, upper=5)
+        if retries not in {"", "0"}:
+            raise ValueError("VENTURELAB_JEV_MAX_RETRIES must be zero")
         return cls(
             mode=mode,
             model=PINNED_MODEL,
@@ -143,7 +141,7 @@ class JudgmentSettings:
             month_budget_usd=_usd(source, "VENTURELAB_JEV_MONTH_BUDGET_USD", DEFAULT_MONTH_BUDGET_USD),
             timeout_seconds=_number(source, "VENTURELAB_JEV_TIMEOUT_SECONDS", 3),
             max_concurrent=_count(source, "VENTURELAB_JEV_MAX_CONCURRENT", 4, upper=32),
-            max_retries=max_retries,
+            max_retries=0,
             max_calls_per_task=_count(source, "VENTURELAB_JEV_MAX_CALLS_PER_TASK", 20_000, upper=100_000),
             ledger_path=_text(source, "VENTURELAB_JUDGMENTS_LEDGER") or "data/judgments-ledger.sqlite",
             log_path=_text(source, "VENTURELAB_JUDGMENTS_LOG") or "data/judgments.sqlite",

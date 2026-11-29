@@ -12,7 +12,7 @@ def test_mutation_without_origin_is_rejected(settings) -> None:
 
     from venturelab.api.app import create_app
 
-    with TestClient(create_app(settings)) as raw:
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as raw:
         response = raw.post("/api/projects", json={"name": "No origin"})
         assert response.status_code == 403
         assert response.json()["error_code"] == "origin_rejected"
@@ -32,10 +32,10 @@ def test_create_project_and_import_brief(client) -> None:
         json={"filename": "brief.md", "text": "A fictional practice brief."},
     )
     assert uploaded.status_code == 201
-    assert uploaded.json()["record_status"] == "provisional"
-    assert uploaded.json()["canonical_store"] == "pr2_pending"
+    assert uploaded.json()["record_status"] == "canonical"
+    assert uploaded.json()["canonical_store"] == "pr2_document_store"
     from venturelab.services.operations import canonical_document_store
 
-    assert canonical_document_store() == "provisional_dashboard_source"
+    assert canonical_document_store() == "pr2_document_store"
     sources = client.get(f"/api/projects/{project['id']}/sources")
     assert sources.json()["sources"][0]["title"] == "brief.md"

@@ -70,6 +70,12 @@ def _waiting_task(base: str) -> dict:
     client = _client(base)
     project = client.post("/api/projects", json={"name": "Concurrency"}).json()
     client.post(f"/api/projects/{project['id']}/assumptions", json={"customer": CUSTOMER, "vendor": VENDOR})
+    assert (
+        client.put(
+            f"/api/projects/{project['id']}/research/policy", json={"destinations": ["local", "native_grok"]}
+        ).status_code
+        == 200
+    )
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": "assisted", "workflow": "example"}
     ).json()
@@ -100,7 +106,7 @@ def test_concurrent_conflicting_results_never_report_a_lost_commit(server, setti
             "status": "succeeded",
             "summary": f"variant {i}",
             "claims": [],
-            "usage": {},
+            "usage": {"billing_kind": "native_subscription", "actual_cost_usd": None},
         }
         barrier.wait()
         response = client.post(f"/api/tasks/{task['id']}/results", json=body)
@@ -112,7 +118,7 @@ def test_concurrent_conflicting_results_never_report_a_lost_commit(server, setti
     stored = [
         row[0]
         for row in sqlite3.connect(settings.app_db).execute(
-            "SELECT summary FROM task_results WHERE task_id=? AND status='accepted'", (task["id"],)
+            "SELECT json_extract(body,'$.summary') FROM wf_results WHERE task_id=?", (task["id"],)
         )
     ]
     assert len(stored) == 1 and told == stored, f"clients told committed: {sorted(told)}; persisted: {stored}"

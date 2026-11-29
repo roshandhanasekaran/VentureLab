@@ -32,7 +32,7 @@ settings = Settings(
 )
 application = create_app(settings)
 origin = {"Origin": "http://127.0.0.1:5173"}
-with TestClient(application) as client:
+with TestClient(application, base_url="http://127.0.0.1") as client:
     assert client.get("/api/session", headers=origin).status_code == 200
     client.headers.update(origin)
     if sys.argv[1] == "create":
@@ -83,7 +83,7 @@ def test_event_stream_reconnect_does_not_repeat_the_cursor(client) -> None:
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": "fixture", "workflow": "example"}
     ).json()
-    assert run["core_run"] == "synced"
+    assert run["runtime"] == "workflow-v1"
     assert run["core_snapshot"]["status"] == run["status"]
     history = client.get(f"/api/runs/{run['id']}/events/history").json()
     assert isinstance(history["core_events"], list)
@@ -130,7 +130,7 @@ def test_dashboard_run_does_not_leave_an_unadvanced_core_run(settings) -> None:
     application = create_app(settings)
     from fastapi.testclient import TestClient
 
-    with TestClient(application) as test_client:
+    with TestClient(application, base_url="http://127.0.0.1") as test_client:
         assert test_client.get("/api/session", headers=ORIGIN).status_code == 200
         test_client.headers.update(ORIGIN)
         project = test_client.post("/api/projects", json={"name": "Core"}).json()

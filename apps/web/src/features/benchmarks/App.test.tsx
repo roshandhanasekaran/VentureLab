@@ -7,8 +7,18 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import raw from "../public/benchmarks.json";
-import App from "./App";
+import raw from "../../../../../dashboard/public/benchmarks.json";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import Benchmarks from "./Benchmarks";
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/benchmarks/*" element={<Benchmarks />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
 import { csv, display, readDataset } from "./model";
 
 const recorded = readDataset(raw);
@@ -17,12 +27,12 @@ function json(value: unknown, status = 200) {
 }
 async function go(route: string) {
   await act(async () => {
-    location.hash = route;
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    history.pushState(null, "", "/benchmarks" + route);
+    window.dispatchEvent(new PopStateEvent("popstate"));
   });
 }
 beforeEach(() => {
-  location.hash = "/overview";
+  history.replaceState(null, "", "/benchmarks");
   localStorage.clear();
   vi.stubGlobal("scrollTo", vi.fn());
 });
@@ -40,22 +50,14 @@ function saved() {
 }
 
 describe("saved benchmark dashboard", () => {
-  it("keeps mobile keyboard focus inside navigation and persists the appearance choice", async () => {
+  it("opens the historical benchmark library without a project session", async () => {
     saved();
     render(<App />);
     await screen.findByRole("heading", { name: "Benchmark overview" });
-    const open = screen.getByRole("button", { name: "Open navigation" });
-    fireEvent.click(open);
-    expect(document.activeElement).toBe(
-      screen.getByRole("link", { name: "VentureLab overview" }),
-    );
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    const theme = screen.getByRole("button", { name: "Dark appearance" });
-    expect(document.activeElement).toBe(theme);
-    fireEvent.click(theme);
-    expect(localStorage.getItem("venturelab-theme")).toBe("dark");
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(document.activeElement).toBe(open);
+    expect(
+      screen.getByRole("navigation", { name: "Benchmark sections" }),
+    ).toBeVisible();
+    expect(fetch).not.toHaveBeenCalledWith("/api/session", expect.anything());
   });
   it("opens a real product, shows raw evidence and preserves long decimals", async () => {
     saved();
@@ -72,7 +74,7 @@ describe("saved benchmark dashboard", () => {
     expect(screen.getAllByRole("row")).toHaveLength(2);
     expect(
       screen.getByRole("link", { name: "Apple iPhone" }).getAttribute("href"),
-    ).toBe("#/products/apple-iphone");
+    ).toBe("/benchmarks/products/apple-iphone");
     fireEvent.click(screen.getByRole("link", { name: "Apple iPhone" }));
     await screen.findByRole("heading", { name: "Apple iPhone" });
     screen.getByRole("heading", { name: "Forecast record" });
@@ -118,6 +120,17 @@ describe("saved benchmark dashboard", () => {
       { target: { value: "missing-title-111" } },
     );
     screen.getByText("No matching source documents.");
+  });
+  it("reports service failure without presenting a saved snapshot as current", async () => {
+    const fetcher = vi.fn(async () => json({ detail: "unavailable" }, 503));
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await screen.findByRole("alert");
+    expect(screen.getByRole("alert")).toHaveTextContent("503");
+    expect(
+      screen.queryByRole("heading", { name: "Benchmark overview" }),
+    ).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it("recovers from an invalid snapshot after retry", async () => {
     let count = 0;
@@ -170,7 +183,9 @@ describe("local service", () => {
     });
     await act(async () => {});
     expect(
-      calls.mock.calls.filter(([url]) => url === "/api/benchmarks/v1/runs/run-1").length,
+      calls.mock.calls.filter(
+        ([url]) => url === "/api/benchmarks/v1/runs/run-1",
+      ).length,
     ).toBe(2);
     expect(
       calls.mock.calls.filter(([, init]) => init?.method === "POST"),

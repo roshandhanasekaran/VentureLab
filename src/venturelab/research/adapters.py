@@ -1,23 +1,23 @@
-"""Research adapters. Live calls stay off until credentials and the opt-in flag.
-
-PROVISIONAL access rules. Codex Astra owns source-permission design. See VL-005.
-YouTube and Hacker News are included because Roshan asked for those platforms
-in addition to the plan's source list.
-
-The Hacker News, GitHub, Crossref and OpenAlex live clients are temporary.
-They duplicate PR #4. POST /api/projects/{id}/signals/search keeps the
-VENTURELAB_RESEARCH_LIVE flag and should call PR #4's adapters after that
-branch lands. Do not add another fetch here.
-"""
+"""Portal capability views and bounded official research adapters."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-
-import httpx
+from datetime import UTC, datetime
+from pathlib import Path
 
 from venturelab.errors import AdapterDisabled, BudgetRejected
 from venturelab.finance.presentation import DEMO_LABEL
+from venturelab.research.catalog import execute, read_json
+from venturelab.research.config import ResearchConfig
+from venturelab.research.errors import ResearchError
+from venturelab.research.http import UrllibTransport
+from venturelab.research.public_data import PARSERS as PUBLIC_PARSERS
+from venturelab.research.public_data import ingest_public_payload
+from venturelab.research.safety import socket_resolver
+from venturelab.research.social import PARSERS as SOCIAL_PARSERS
+from venturelab.research.social import record_posts
+from venturelab.research.store import ResearchStore
 from venturelab.settings import Settings
 
 
@@ -85,93 +85,72 @@ class Adapter:
             }
         ]
 
-    def live_search(self, settings: Settings, query: str) -> list[dict]:
+    def live_search(self, settings: Settings, query: str, *, project_id: str, fictional: bool) -> list[dict]:
+        """Fetch only through the registered adapter and store its canonical source records."""
         capability = self.capability(settings)
         if not capability["enabled"]:
             raise AdapterDisabled(self.id, capability["failure_reason"] or "disabled")
         if self.paid:
-            raise BudgetRejected(
-                "X search stays undispatched until a reviewed per-request cost bound exists."
-            )
-        url = _LIVE_URLS.get(self.id)
-        if url is None:
-            raise AdapterDisabled(
-                self.id,
-                "The live client is scaffolded. Fixture results are available; "
-                "this build does not send the request.",
-            )
-        from venturelab.research.http_guard import assert_public_url
-
-        assert_public_url(url)
-        headers: dict[str, str] = {}
-        if self.id == "github" and settings.github_token:
-            headers["Authorization"] = f"Bearer {settings.github_token}"
-            headers["Accept"] = "application/vnd.github+json"
-        with httpx.Client(timeout=settings.request_timeout_seconds) as client:
-            response = client.get(url, params=_live_params(self.id, query, settings), headers=headers)
-            response.raise_for_status()
-            payload = response.json()
-        return _live_records(self.id, payload)
-
-
-_LIVE_URLS = {
-    "hackernews": "https://hn.algolia.com/api/v1/search",
-    "github": "https://api.github.com/search/issues",
-    "crossref": "https://api.crossref.org/works",
-    "openalex": "https://api.openalex.org/works",
-}
-
-
-def _live_params(adapter_id: str, query: str, settings: Settings) -> dict:
-    if adapter_id == "hackernews":
-        return {"query": query, "hitsPerPage": 5}
-    if adapter_id == "github":
-        return {"q": query, "per_page": 5}
-    if adapter_id == "crossref":
-        params = {"query": query, "rows": 5}
-        if settings.crossref_mailto:
-            params["mailto"] = settings.crossref_mailto
-        return params
-    return {"search": query, "per-page": 5}
-
-
-def _live_records(adapter_id: str, payload: dict) -> list[dict]:
-    if adapter_id == "hackernews":
-        hits = payload.get("hits") or []
-    elif adapter_id == "github":
-        hits = payload.get("items") or []
-    elif adapter_id == "crossref":
-        hits = (payload.get("message") or {}).get("items") or []
-    else:
-        hits = payload.get("results") or []
-    records = []
-    for hit in hits[:5]:
-        if not isinstance(hit, dict):
-            continue
-        identifier = str(hit.get("objectID") or hit.get("id") or hit.get("DOI") or hit.get("number") or "")
-        title = str(hit.get("title") or hit.get("name") or "")
-        if isinstance(hit.get("title"), list):
-            title = " ".join(str(part) for part in hit["title"])
-        link = hit.get("url") or hit.get("html_url") or hit.get("URL")
-        if adapter_id == "hackernews" and hit.get("objectID"):
-            link = link or f"https://news.ycombinator.com/item?id={hit['objectID']}"
-        if not link or not identifier:
-            continue
-        records.append(
-            {
-                "platform": adapter_id,
-                "permalink": str(link),
-                "author": str(hit.get("author") or ""),
-                "classification": "opinion",
-                "independent_origin_id": f"{adapter_id}-{identifier}",
-                "excerpt": title[:500],
-                "fictional": False,
-                "data_class": "external",
-                "demo_label": None,
-                "presented_as_research": False,
-            }
+            raise BudgetRejected("Paid search requires a verified per-request cost bound.")
+        if self.id not in SOCIAL_PARSERS and self.id not in PUBLIC_PARSERS:
+            raise AdapterDisabled(self.id, "Use the permitted curated import for this platform.")
+        config = ResearchConfig(
+            live=settings.research_live,
+            timeout_seconds=settings.request_timeout_seconds,
+            github_token=settings.github_token,
+            openalex_api_key=settings.openalex_api_key,
+            crossref_mailto=settings.crossref_mailto,
+            youtube_api_key=settings.youtube_api_key,
+            reddit_client_id=settings.reddit_client_id,
+            reddit_client_secret=settings.reddit_client_secret,
+            reddit_user_agent=settings.reddit_user_agent,
         )
-    return records
+        transport = UrllibTransport(
+            timeout=config.timeout_seconds, max_bytes=config.max_bytes, resolver=socket_resolver
+        )
+        try:
+            result = execute(self.id, query, config, transport, socket_resolver)
+            if result.truncated:
+                raise ResearchError("The response exceeded its byte limit.")
+            payload = read_json(self.id, result)
+        except (ResearchError, OSError, ValueError) as exc:
+            raise AdapterDisabled(self.id, "The permitted API did not return a usable response.") from exc
+        with ResearchStore(settings.app_db) as store, store.atomic():
+            now = datetime.now(UTC)
+            if self.id in PUBLIC_PARSERS:
+                ingest_public_payload(
+                    store,
+                    Path(settings.data_root),
+                    project_id=project_id,
+                    adapter_id=self.id,
+                    payload=payload,
+                    retrieved_at=now,
+                    data_label="fixture" if fictional else "real",
+                )
+                return []
+            saved = record_posts(
+                store,
+                Path(settings.data_root),
+                project_id=project_id,
+                posts=SOCIAL_PARSERS[self.id](payload),
+                hypothesis=query,
+                retrieved_at=now,
+                route="live",
+                fictional=fictional,
+            )
+        return [
+            {
+                "platform": s.platform,
+                "permalink": str(s.original_url),
+                "author": s.author_or_organisation,
+                "classification": s.classification,
+                "independent_origin_id": s.independent_origin_id,
+                "excerpt": s.excerpt_or_paraphrase,
+                "fictional": fictional,
+                "data_class": "fixture" if fictional else "external",
+            }
+            for s in saved
+        ]
 
 
 def _env_value(settings: Settings, name: str) -> str:
@@ -221,14 +200,14 @@ ADAPTERS: tuple[Adapter, ...] = (
         "Hacker News",
         (),
         public_opt_in=True,
-        notes="Temporary duplicate of PR #4. Public Algolia API. No key. Still requires VENTURELAB_RESEARCH_LIVE=true.",
+        notes="Public Algolia API. No key. Still requires VENTURELAB_RESEARCH_LIVE=true.",
     ),
     Adapter(
         "github",
         "GitHub",
         (),
         public_opt_in=True,
-        notes="Temporary duplicate of PR #4. Public issue search. GITHUB_TOKEN is optional and not required to describe the adapter.",
+        notes="Public issue search. GITHUB_TOKEN is optional and not required to describe the adapter.",
     ),
     Adapter("ukri", "UKRI Gateway to Research", (), public_opt_in=True),
     Adapter("cordis", "CORDIS", (), public_opt_in=True),
@@ -237,14 +216,14 @@ ADAPTERS: tuple[Adapter, ...] = (
         "Crossref",
         (),
         public_opt_in=True,
-        notes="Temporary duplicate of PR #4. CROSSREF_MAILTO is optional and identifies the client. It does not prove full text.",
+        notes="CROSSREF_MAILTO is optional and identifies the client. It does not prove full text.",
     ),
     Adapter(
         "openalex",
         "OpenAlex",
         (),
         public_opt_in=True,
-        notes="Temporary duplicate of PR #4. OPENALEX_API_KEY is optional.",
+        notes="OPENALEX_API_KEY is optional.",
     ),
 )
 
@@ -258,9 +237,3 @@ def adapter_by_id(adapter_id: str) -> Adapter:
 
 def all_capabilities(settings: Settings) -> list[dict]:
     return [adapter.capability(settings) for adapter in ADAPTERS]
-
-
-def assert_no_live_client_constructed_for_fixtures() -> None:
-    """Importing adapters must not open a network client."""
-    if getattr(httpx, "_venturelab_opened", False):
-        raise RuntimeError("An HTTP client was opened while importing adapters.")

@@ -1,28 +1,28 @@
 # VentureLab
 
-VentureLab is a commercialisation research workbench. Its product dashboard compares 15 real products against public filings, field measurements, fuel-economy ratings, shipment guidance and crowdfunding records. The Python core also runs twelve versioned skills in a separate fictional building-controls exercise. A second React app under `apps/web` reads that core through a local FastAPI service. Paid model APIs stay off. [Documentation and repository map](docs/README.md)
-
-The fictional case is not Cambridge's Smarter Thermostats project and it is not a real venture. The project workbench marks it **DEMO / FIXTURE**.
+VentureLab is a local commercialisation research workbench. One React dashboard connects project briefs, research evidence, commercial assumptions, financial scenarios, reports and saved runs. It also includes a benchmark lab with 15 real products. The fictional building-controls project is labelled **DEMO / FIXTURE** throughout. Paid model calls are disabled by default.
 
 ## Open the product dashboard
 
-Install uv and pnpm, then run these commands from the repository root.
+Install Python 3.11 or newer, uv, Node.js 22.23 or newer and pnpm 10.33.4. From the repository root run:
 
 ```sh
-uv sync --locked --extra dashboard
-pnpm --dir dashboard install --frozen-lockfile
-pnpm --dir dashboard build
-uv run --frozen venturelab dashboard
+uv sync --locked --extra graph
+pnpm install --frozen-lockfile
+pnpm --dir apps/web build
+uv run --locked venturelab serve
 ```
 
-Open **http://127.0.0.1:8765**. The local dashboard saves completed runs to SQLite so you can rerun the calculations and reopen a previous result. The Products, Financials, Evidence and Checks pages use the same figures as the command line. Read the [15-product report](docs/product-benchmarks.md) for the sources, field conditions and forecast cutoffs.
+Open [Projects](http://127.0.0.1:8000/projects) to create a project or load the fictional case. The [benchmark lab](http://127.0.0.1:8000/benchmarks) shows the published figures, assumptions, calculation differences and saved evaluations. Install LibreOffice Calc, Writer and Impress plus Poppler to verify actual spreadsheet calculation and document previews.
 
-To run every comparison and its controlled trials, or inspect just one case:
+To run the comparisons and controlled trials from the command line:
 
 ```sh
-uv run --frozen venturelab benchmarks
-uv run --frozen venturelab benchmarks --case dropbox
+uv run --locked venturelab benchmarks
+uv run --locked venturelab benchmarks --case dropbox
 ```
+
+See the [15-product report](docs/product-benchmarks.md), [folder map](docs/README.md) and [release acceptance record](BUILD_STATUS.md).
 
 ## Collaboration
 
@@ -54,15 +54,7 @@ To run an individual skill with your own JSON, use the [skills guide](docs/skill
 
 ## Dashboard
 
-The project workbench also needs Node.js 22.23 and pnpm 10.33.4. It lives in `apps/web` and does not replace the product dashboard under `dashboard/`.
-
-```sh
-pnpm install --frozen-lockfile
-uv run venturelab serve
-pnpm --dir apps/web dev
-```
-
-Open http://127.0.0.1:5173 and choose **Load fictional case**. `venturelab serve` binds to loopback and does not call a paid API.
+For frontend development, leave the API running and start `pnpm --dir apps/web dev` in a second terminal. The [operating guide](docs/operations.md) covers local history, recovery and backups. The [integration acceptance record](BUILD_STATUS.md) distinguishes local, mocked and live capabilities.
 
 Frontend checks, in this order:
 

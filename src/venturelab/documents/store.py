@@ -18,7 +18,7 @@ from typing import Callable
 
 from venturelab.fixture_mark import fixture_mark
 
-from .extract import ChunkDraft, DocumentRejected, extract_document
+from .extract import ChunkDraft, DocumentRejected, extract_bounded_pdf, extract_document
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS doc_schema(version INTEGER PRIMARY KEY);
@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS doc_documents(
     capability_note TEXT NOT NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (project_id, document_id, version)
+);
+CREATE TABLE IF NOT EXISTS doc_originals(
+    project_id TEXT NOT NULL, content_hash TEXT NOT NULL, original BLOB NOT NULL,
+    PRIMARY KEY(project_id, content_hash)
 );
 CREATE TABLE IF NOT EXISTS doc_chunks(
     project_id TEXT NOT NULL,
@@ -75,6 +79,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS doc_fts USING fts5(
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 CATEGORIES = {
+    "customer_interview",
+    "paid_pilot",
     "course_requirements",
     "academic_methods",
     "project_inventor",
@@ -82,7 +88,6 @@ CATEGORIES = {
     "working_assumptions",
 }
 DESTINATIONS = {"local", "native_grok", "xai_api"}
-_CHUNK_BATCH = 400
 _MAX_CHUNK_CHARS = 8_000
 
 
@@ -202,7 +207,11 @@ class DocumentStore:
         identity = document_id or f"doc-{digest[:16]}"
         _require_id(identity, "document_id")
         safe_name = None if filename is None else _metadata_name(filename)
-        extraction = extract_document(data, media_type)
+        extraction = (
+            extract_bounded_pdf(data)
+            if media_type == "application/pdf"
+            else extract_document(data, media_type)
+        )
         chunks = _cap_chunks(extraction.chunks, len(data))
         created = _stamp(self._clock)
         try:
@@ -210,7 +219,7 @@ class DocumentStore:
                 project_id,
                 identity,
                 digest,
-                data_len=len(data),
+                original=data,
                 media_type=media_type,
                 category=category,
                 fictional=fictional,
@@ -230,7 +239,7 @@ class DocumentStore:
         identity,
         digest,
         *,
-        data_len,
+        original,
         media_type,
         category,
         fictional,
@@ -242,6 +251,7 @@ class DocumentStore:
         created,
     ) -> StoredDocument:
         with self._transaction(write=True) as db:
+            db.execute("INSERT OR IGNORE INTO doc_originals VALUES (?,?,?)", (project_id, digest, original))
             current = db.execute(
                 """SELECT version, content_hash, category, media_type, fictional, extraction_status, capability_note
                    FROM doc_documents
@@ -253,6 +263,7 @@ class DocumentStore:
                 fictional = True
             if (
                 current is not None
+                and current["extraction_status"] != "indexing"
                 and current["content_hash"] == digest
                 and _same_policy(db, project_id, identity, current, category, media_type, fictional, grants)
             ):
@@ -276,7 +287,6 @@ class DocumentStore:
                     True,
                 )
             version = 1 if current is None else current["version"] + 1
-            visible = extraction_status if not chunks else "indexing"
             db.execute(
                 """INSERT INTO doc_documents(
                     project_id, document_id, version, category, content_hash, media_type, byte_size,
@@ -289,10 +299,10 @@ class DocumentStore:
                     category,
                     digest,
                     media_type,
-                    data_len,
+                    len(original),
                     filename,
                     int(fictional),
-                    visible,
+                    extraction_status,
                     capability_note,
                     created,
                 ),
@@ -302,23 +312,9 @@ class DocumentStore:
                     "INSERT INTO doc_grants(project_id, document_id, version, destination) VALUES (?,?,?,?)",
                     (project_id, identity, version, grant),
                 )
-        for start in range(0, len(chunks), _CHUNK_BATCH):
-            with self._transaction(write=True) as db:
-                for draft in chunks[start : start + _CHUNK_BATCH]:
-                    _insert_chunk(
-                        db,
-                        project_id,
-                        identity,
-                        version,
-                        _chunk_id(project_id, identity, version, draft),
-                        draft,
-                    )
-        if chunks:
-            with self._transaction(write=True) as db:
-                db.execute(
-                    """UPDATE doc_documents SET extraction_status=?
-                       WHERE project_id=? AND document_id=? AND version=?""",
-                    (extraction_status, project_id, identity, version),
+            for draft in chunks:
+                _insert_chunk(
+                    db, project_id, identity, version, _chunk_id(project_id, identity, version, draft), draft
                 )
         return StoredDocument(
             project_id,
@@ -393,6 +389,25 @@ class DocumentStore:
         match = _match_query(query)
         try:
             with self._transaction(write=False) as db:
+                tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                effective = {}
+                if "app_passage_grants" in tables:
+                    effective = {
+                        (r["source_id"], r["version"]): set(json.loads(r["destinations"]))
+                        for r in db.execute(
+                            "SELECT source_id,version,destinations FROM app_passage_grants WHERE project_id=?",
+                            (project_id,),
+                        )
+                    }
+                project_destinations = DESTINATIONS
+                if "projects" in tables:
+                    project = db.execute(
+                        "SELECT source_policy_json FROM projects WHERE id=?", (project_id,)
+                    ).fetchone()
+                    if project:
+                        project_destinations = set(
+                            json.loads(project[0] or "{}").get("permitted_processing", ["local"])
+                        )
                 rows = db.execute(
                     """SELECT c.project_id, c.document_id, c.version, c.chunk_id, c.locator, c.page,
                           c.text, c.extraction_quality, d.category, d.fictional,
@@ -434,7 +449,11 @@ class DocumentStore:
         allowed: list[Hit] = []
         withheld: list[WithheldHit] = []
         for row in rows:
-            if row["allowed"]:
+            override = effective.get((row["document_id"], row["version"]))
+            permitted = row["allowed"] if override is None else destination in override
+            if row["category"] in {"customer_interview", "paid_pilot"} and destination != "local":
+                permitted = False
+            if permitted and destination in project_destinations:
                 if len(allowed) < k:
                     allowed.append(
                         Hit(

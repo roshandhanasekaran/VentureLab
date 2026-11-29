@@ -15,6 +15,10 @@ import {
   Download,
   FileText,
   FolderKanban,
+  BookOpen,
+  Building2,
+  Users,
+  Radio,
   History,
   Inbox,
   LayoutDashboard,
@@ -32,11 +36,14 @@ import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 
+const benchmarkDistribution = import.meta.env.VITE_BENCHMARK_HOME === "true" || import.meta.env.VITE_BENCHMARK_SNAPSHOT_ONLY === "true";
 const GLOBAL = [
   { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/skills", label: "Skill library", icon: BookOpen },
+  { to: "/benchmarks", label: "Product benchmarks", icon: LineChart },
   { to: "/history", label: "History", icon: History },
   { to: "/settings", label: "Settings", icon: Settings },
-];
+].filter(item => !benchmarkDistribution || item.to === "/benchmarks");
 
 function projectLinks(id: string) {
   return [
@@ -47,6 +54,10 @@ function projectLinks(id: string) {
     { to: `/p/${id}/evidence`, label: "Evidence", icon: Scale, end: false },
     { to: `/p/${id}/scenarios`, label: "Scenarios", icon: LineChart, end: false },
     { to: `/p/${id}/review`, label: "Review", icon: Inbox, end: false },
+    { to: `/p/${id}/discovery`, label: "Customer discovery", icon: Users, end: false },
+    { to: `/p/${id}/signals`, label: "Industry signals", icon: Radio, end: false },
+    { to: `/p/${id}/organisations`, label: "Organisations", icon: Building2, end: false },
+    { to: `/p/${id}/learning`, label: "Learning", icon: BookOpen, end: false },
     { to: `/p/${id}/downloads`, label: "Downloads", icon: Download, end: false },
   ];
 }
@@ -91,6 +102,7 @@ export function Shell() {
   const storedId = localStorage.getItem("venturelab-project");
   const activeId = projectId || storedId || undefined;
   const location = useLocation();
+  const benchmark = location.pathname.startsWith("/benchmarks");
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
@@ -100,15 +112,17 @@ export function Shell() {
   const [commandIndex, setCommandIndex] = useState(0);
   const projects = useQuery({
     queryKey: ["projects"],
+    enabled: !benchmark,
     queryFn: () => api<{ projects: Project[] }>("/api/projects"),
   });
   const capabilities = useQuery({
     queryKey: ["capabilities"],
+    enabled: !benchmark,
     queryFn: () => api<Capabilities>("/api/capabilities"),
   });
   const list = useMemo(() => projects.data?.projects ?? [], [projects.data]);
   const project = list.find((item) => item.id === activeId);
-  const fixture = Boolean(project?.data_class === "fixture" || project?.fictional || capabilities.data?.fixture_mode);
+  const fixture = !benchmark && Boolean(project?.data_class === "fixture" || project?.fictional || capabilities.data?.fixture_mode);
   const onProjectRoute = location.pathname.startsWith("/p/");
   const page = location.pathname.split("/").filter(Boolean).slice(onProjectRoute ? 2 : 0)[0] || "Overview";
 
@@ -130,7 +144,11 @@ export function Shell() {
   }, []);
 
   const commands = useMemo(() => {
-    const pages = [
+    const pages = benchmarkDistribution ? [
+      { id: "overview", label: "Benchmark overview", to: "/benchmarks" },
+      ...["Products", "Financials", "Evidence", "Checks"].map(label => ({ id: label, label, to: "/benchmarks/" + label.toLowerCase() })),
+    ] : [
+      { id: "benchmarks", label: "Go to product benchmarks", to: "/benchmarks" },
       { id: "projects", label: "Go to Projects", to: "/projects" },
       { id: "history", label: "Go to History", to: "/history" },
       { id: "settings", label: "Go to Settings", to: "/settings" },
@@ -159,7 +177,7 @@ export function Shell() {
 
   function chooseTheme(next: string) {
     setTheme(next);
-    void api("/api/preferences", { method: "PATCH", body: JSON.stringify({ theme: next }) });
+    if (!benchmark) void api("/api/preferences", { method: "PATCH", body: JSON.stringify({ theme: next }) });
   }
 
   function nav(compact: boolean) {
@@ -187,12 +205,7 @@ export function Shell() {
             </div>
           )}
         </div>
-        <NavLink to="/release-2" className="shrink-0 px-2 text-xs text-muted-foreground" onClick={() => setOpen(false)}>
-          <span className={compact ? "sr-only xl:not-sr-only" : undefined}>
-            Release 2: Signals, Organisations, Customer discovery, Learning
-          </span>
-          {compact && <span className="xl:hidden">R2</span>}
-        </NavLink>
+
       </div>
     );
   }
@@ -224,6 +237,7 @@ export function Shell() {
               <div className="px-4">{nav(false)}</div>
             </SheetContent>
           </Sheet>
+          {benchmark && <span className="text-sm font-semibold md:hidden">VentureLab</span>}
           {list.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -243,7 +257,7 @@ export function Shell() {
             </DropdownMenu>
           )}
           <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-2 text-sm md:flex">
-            <span className="text-muted-foreground">Projects</span>
+            <span className="text-muted-foreground">{benchmark ? "Workspace" : "Projects"}</span>
             {onProjectRoute && project ? (
               <>
                 <span aria-hidden className="text-muted-foreground">/</span>
@@ -268,16 +282,16 @@ export function Shell() {
               </>
             ) : null}
           </nav>
-          <div className="ml-auto flex basis-full flex-wrap items-center justify-end gap-2 sm:basis-auto">
+          <div className={`ml-auto flex flex-wrap items-center justify-end gap-2 ${benchmark ? "" : "basis-full sm:basis-auto"}`}>
             <Button ref={searchButton} variant="outline" aria-label="Search" onClick={() => setSearchOpen(true)}>
               <Search className="size-4" />
               <span className="hidden lg:inline">Search</span>
             </Button>
-            <span className="hidden sm:inline-flex">
+            {!benchmark && <span className="hidden sm:inline-flex">
               <ModePill mode={capabilities.data?.execution_mode || "assisted"} />
-            </span>
+            </span>}
             <DemoBadge show={fixture} />
-            <PaidApiBadge enabled={Boolean(capabilities.data?.paid_api_enabled)} />
+            {!benchmark && <PaidApiBadge enabled={Boolean(capabilities.data?.paid_api_enabled)} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" aria-label="Colour theme">

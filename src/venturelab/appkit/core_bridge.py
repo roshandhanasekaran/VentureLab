@@ -15,7 +15,7 @@ from venturelab.errors import AppError, NotFound
 from venturelab.finance.presentation import DEMO_LABEL
 from venturelab.graph_worker import run_graph_fixture
 from venturelab.settings import Settings
-from venturelab.skill_tools import execute_skill
+from venturelab.skill_tools import run_local_skill, skill_input_example
 from venturelab.skills import SkillRegistry
 
 CLI_CHECKPOINT_NAME = "checkpoints.sqlite"
@@ -48,68 +48,57 @@ def skill_catalog() -> list[dict]:
     return catalog
 
 
+def describe_installed_skill(skill_id: str) -> dict:
+    registry = SkillRegistry.load()
+    try:
+        definition = registry.describe(skill_id)
+    except KeyError as exc:
+        raise NotFound(skill_id) from exc
+    return {
+        "pin": asdict(definition.pin),
+        "procedure": definition.instructions,
+        "example": skill_input_example(skill_id),
+    }
+
+
 def run_installed_skill(skill_id: str, payload: dict) -> dict:
     registry = SkillRegistry.load()
     try:
         pin = registry.pin(skill_id)
     except KeyError as exc:
         raise NotFound(skill_id) from exc
+    try:
+        execution = run_local_skill(registry, pin, payload)
+    except (ValueError, TypeError) as exc:
+        raise AppError(
+            "invalid_skill_inputs", f"Check the inputs against the installed {skill_id} procedure.", 422
+        ) from exc
     return {
         "skill": asdict(pin),
-        "output": execute_skill(skill_id, payload),
+        "result": execution["result"],
+        "output": execution["output"],
         "demo_label": DEMO_LABEL if payload.get("fixture") else None,
         "presented_as_research": False,
     }
 
 
-# PR #2's nine concepts and their Astra skill ids. This list is the catalog
-# until venturelab.curriculum is on this branch. It is not a mastery table.
-_CURRICULUM = (
-    ("entrepreneurship", "venturelab-intake"),
-    ("team-dynamics", "venturelab-learning"),
-    ("opportunity-evaluation", "venturelab-market-sizing"),
-    ("intellectual-property", "venturelab-ip"),
-    ("business-models", "venturelab-strategy"),
-    ("routes-to-market", "venturelab-strategy"),
-    ("investor-readiness", "venturelab-funding"),
-    ("venture-progression", "venturelab-review"),
-    ("supplemental-finance", "venturelab-finance"),
-)
-
-
 def learning_catalog() -> dict:
-    """Name PR #2's lessons. Do not store understands or grant mastery here."""
-    concepts = [{"concept_id": concept_id, "skill_id": skill_id} for concept_id, skill_id in _CURRICULUM]
-    lessons_available = False
-    try:
-        from venturelab.curriculum.public import CONCEPTS
-    except ImportError:
-        CONCEPTS = ()
-    if CONCEPTS:
-        concepts = [
-            {
-                "concept_id": spec[0] if isinstance(spec, tuple) else spec.concept_id,
-                "skill_id": spec[2] if isinstance(spec, tuple) else spec.workflow_id,
-                "title": spec[1] if isinstance(spec, tuple) else spec.title,
-            }
-            for spec in CONCEPTS
-        ]
-        lessons_available = True
+    """List available lessons; project attempts and assessment decisions live in CurriculumStore."""
+    from venturelab.curriculum.public import CONCEPTS
+
     return {
         "source": "pr-2-curriculum",
-        "lessons_available": lessons_available,
+        "lessons_available": True,
         "mastery_store": "cur_mastery",
         "understands_accepted": False,
         "lesson_route": "/api/projects/{project_id}/learning/{concept_id}",
         "demo_label": DEMO_LABEL,
         "presented_as_research": False,
-        "note": (
-            "PR #2 owns the nine concepts, the cur_mastery table, and the Astra skill ids. "
-            "This route does not accept understands and does not mark a concept mastered. "
-            "When venturelab.curriculum is installed, the concept list is read from that module. "
-            "Explanations and assessments belong on the project lesson route."
-        ),
-        "concepts": concepts,
+        "note": "Open a project lesson to save an explanation and see assessment history.",
+        "concepts": [
+            {"concept_id": item.concept_id, "skill_id": item.workflow_id, "title": item.title}
+            for item in CONCEPTS
+        ],
     }
 
 

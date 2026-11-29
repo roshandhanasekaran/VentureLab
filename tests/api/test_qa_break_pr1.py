@@ -48,7 +48,7 @@ def _vendor(fictional: bool = False) -> dict:
 def lenient(settings):
     """Client that returns 500s instead of raising, so status codes can be asserted."""
     application = create_app(settings)
-    with TestClient(application, raise_server_exceptions=False) as test_client:
+    with TestClient(application, base_url="http://127.0.0.1", raise_server_exceptions=False) as test_client:
         assert test_client.get("/api/session", headers=ORIGIN).status_code == 200
         test_client.headers.update(ORIGIN)
         yield test_client
@@ -62,6 +62,12 @@ def _user_project_with_waiting_task(client, mode: str = "assisted"):
             json={"customer": _customer(), "vendor": _vendor()},
         ).status_code
         == 201
+    )
+    assert (
+        client.put(
+            f"/api/projects/{project['id']}/research/policy", json={"destinations": ["local", "native_grok"]}
+        ).status_code
+        == 200
     )
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": mode, "workflow": "example"}
@@ -121,9 +127,19 @@ def test_failed_branch_run_does_not_stay_running_forever(client) -> None:
 
 
 def test_failed_branch_is_independently_retryable(client) -> None:
-    paths = {route.path for route in client.app.routes}
-    retry = [p for p in paths if "retry" in p]
-    assert retry, "no retry endpoint for a failed task/branch (plan section 23)"
+    project = client.post("/api/projects", json={"name": "Retry branch"}).json()
+    run = client.post(
+        f"/api/projects/{project['id']}/runs", json={"mode": "fixture", "workflow": "branch-test"}
+    ).json()
+    client.post("/api/worker/tick")
+    failed = next(t for t in client.get(f"/api/runs/{run['id']}").json()["tasks"] if t["status"] == "failed")
+    replacement = client.post(f"/api/tasks/{failed['id']}/retry")
+    assert replacement.status_code == 200 and replacement.json()["task_id"] != failed["id"]
+    client.post("/api/worker/tick")
+    after = client.get(f"/api/runs/{run['id']}").json()
+    assert after["status"] == "succeeded"
+    original = next(t for t in after["tasks"] if t["id"] == failed["id"])
+    assert original["status"] == "failed" and original["replaced_by"] == replacement.json()["task_id"]
 
 
 # --- Result import ----------------------------------------------------------
@@ -138,15 +154,13 @@ def test_import_rejects_unknown_task_status(client) -> None:
 
 def test_import_into_cancelled_run_does_not_revive_the_task(client) -> None:
     _, run, task = _user_project_with_waiting_task(client)
-    assert client.post(f"/api/runs/{run['id']}/cancel").json()["status"] == "cancelled"
+    assert client.post(f"/api/runs/{run['id']}/cancel").json()["status"] == "cancel_requested"
     response = client.post(f"/api/tasks/{task['id']}/results", json=_result(task))
     detail = client.get(f"/api/runs/{run['id']}").json()
     stored = next(t for t in detail["tasks"] if t["id"] == task["id"])
-    assert response.status_code in {409, 422} or stored["status"] == "cancelled", (
-        response.status_code,
-        stored["status"],
-        detail["status"],
-    )
+    assert response.status_code == 200
+    assert stored["status"] == "partial" and detail["status"] == "cancelled"
+    assert all(t["status"] in {"cancelled", "partial"} for t in detail["tasks"])
 
 
 def test_imported_supported_claim_without_a_source_is_rejected(client) -> None:

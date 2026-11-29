@@ -102,6 +102,7 @@ class ClaimSourceRow(Base):
 
 class RunRow(Base):
     __tablename__ = "runs"
+    runtime: Mapped[str] = mapped_column(String(24), default="legacy-v1", server_default="legacy-v1")
     __table_args__ = (Index("ix_runs_project", "project_id", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True)

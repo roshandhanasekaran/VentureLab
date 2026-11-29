@@ -110,7 +110,9 @@ def test_late_award_and_delayed_scenario_receipt_do_not_fund_the_default_gap(tmp
     assert Decimal(late["peak_unfunded_need"]) == Decimal(3000)
     assert Decimal(late["scenario_path"]["peak_unfunded_need"]) == Decimal(3000)
     assert late["schedule"][0]["closing_cash"] == "-3000"
-    assert late["schedule"][1]["closing_cash"] == "7000"
+    assert late["schedule"][1]["closing_cash"] == "-3000"
+    assert late["unverified_committed"] == "10000"
+    assert late["evidence_outcome"] == "insufficient_evidence"
     delayed = _run(
         store,
         "delayed-scenario",

@@ -6,7 +6,9 @@ data/session.secret and is never returned by the API.
 
 from __future__ import annotations
 
+import os
 import secrets
+import tempfile
 from pathlib import Path
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -21,8 +23,17 @@ def secret_path(settings: Settings) -> Path:
     path = Path(settings.session_secret_file)
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
-        path.write_bytes(secrets.token_hex(32).encode("ascii"))
-        path.chmod(0o600)
+        # Publish a complete owner-only secret exactly once across server processes.
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+            candidate = Path(handle.name)
+            try:
+                handle.write(secrets.token_hex(32).encode("ascii"))
+                handle.flush()
+                os.link(candidate, path)
+            except FileExistsError:
+                pass
+            finally:
+                candidate.unlink(missing_ok=True)
     return path
 
 

@@ -52,6 +52,8 @@ jobs:
           GROK_ROUTINE_WEBHOOK_SECRET: vl-canary-webhook-secret
           CROSSREF_MAILTO: vl-canary-mailto@example.com
         run: pnpm --dir apps/web build
+      - name: Install workbook recalculation and preview tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc libreoffice-writer libreoffice-impress poppler-utils
       - name: Backend tests
         env:
           VENTURELAB_REQUIRE_DIST: "1"
@@ -63,6 +65,6 @@ jobs:
       - name: Install Playwright Chromium
         run: pnpm --dir apps/web exec playwright install --with-deps chromium
       - name: Check Jev types
-        run: uv run --locked mypy --strict --follow-imports=silent src/venturelab/judgments
+        run: uv run --locked mypy --python-version 3.12 --strict --follow-imports=silent src/venturelab/judgments
       - name: Browser and accessibility checks
         run: pnpm --dir apps/web exec playwright test

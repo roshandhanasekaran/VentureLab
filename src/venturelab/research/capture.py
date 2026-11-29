@@ -10,8 +10,7 @@ from urllib.parse import urlsplit
 
 from venturelab.contracts import Source, SourceChunk
 from venturelab.contracts.base import SourceRef
-from venturelab.pdfread import EXTRACTOR_VERSION
-from venturelab.research.extract import Extraction, extract_visible_evidence
+from venturelab.research.extract import EXTRACTOR_VERSION, Extraction, extract_visible_evidence
 from venturelab.research.http import FetchedPage
 from venturelab.research.identity import canonical_url, safe_id, sha256_hex
 from venturelab.research.store import ResearchStore, write_blob

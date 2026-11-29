@@ -11,9 +11,10 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
+
+from venturelab.spa import WorkbenchFiles
 
 Runner = Callable[[], dict]
 _LOG = logging.getLogger(__name__)
@@ -116,12 +117,17 @@ def _loopback_endpoint(url: str) -> tuple[str, str, int] | None:
     )
 
 
-def _routes(history: _History, *, legacy: bool = False) -> APIRouter:
+def _routes(history: _History, *, legacy: bool = False, session_required: bool = False) -> APIRouter:
     router = APIRouter(prefix="/api" if legacy else "/api/benchmarks/v1", tags=["benchmarks"])
 
     @router.get("/health")
     def health():
-        return {"service": "venturelab-benchmarks", "status": "ok", "schema_version": 1}
+        return {
+            "service": "venturelab-benchmarks",
+            "status": "ok",
+            "schema_version": 1,
+            **({"session_required": True} if session_required else {}),
+        }
 
     @router.get("/benchmarks" if legacy else "/latest")
     def latest():
@@ -151,14 +157,16 @@ def _routes(history: _History, *, legacy: bool = False) -> APIRouter:
     return router
 
 
-def benchmark_router(database: str | Path, *, runner: Runner | None = None) -> APIRouter:
+def benchmark_router(
+    database: str | Path, *, runner: Runner | None = None, session_required: bool = False
+) -> APIRouter:
     """Build the /api/benchmarks/v1 router for a host with its own session and origin controls.
 
     The database is the existing benchmark snapshot file. Including the router does
     not seed, rerun or migrate project data. Attach the host's authorization dependencies
     via include_router and register API routes before mounting a static frontend.
     """
-    return _routes(_History(database, runner))
+    return _routes(_History(database, runner), session_required=session_required)
 
 
 def create_app(
@@ -196,5 +204,10 @@ def create_app(
     app.include_router(_routes(history))
     app.include_router(_routes(history, legacy=True))
     if frontend is not None:
-        app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
+
+        @app.get("/", include_in_schema=False)
+        def benchmark_home():
+            return RedirectResponse("/benchmarks")
+
+        app.mount("/", WorkbenchFiles(directory=dist, html=True), name="dashboard")
     return app

@@ -39,6 +39,10 @@ class RawJudgment:
 
 
 class JudgmentTransport(Protocol):
+    def input_token_ceiling(self) -> int | None:
+        """Maximum billable input tokens in one submission, including provider framing."""
+        ...
+
     def ask(
         self,
         *,
@@ -65,6 +69,10 @@ class FakeJevTransport:
         self.fail = fail
         self.input_tokens = input_tokens
         self.calls: list[dict[str, object]] = []
+
+    def input_token_ceiling(self) -> int:
+        # This in-process transport generates its own usage and makes zero paid calls.
+        return max(1, self.input_tokens or 1)
 
     def ask(
         self,
@@ -146,6 +154,11 @@ def _sdk_question(
 class SdkJevTransport:
     """Official TypeSafe SDK. The key is an argument, never read from a file or a log."""
 
+    def input_token_ceiling(self) -> int | None:
+        # SDK 0.7.6 reports usage after completion. SystemOneRequest exposes no
+        # enforced limit on total billable input or spend (including server framing).
+        return None
+
     def ask(
         self,
         *,
@@ -156,6 +169,10 @@ class SdkJevTransport:
         api_key: str,
         max_retries: int,
     ) -> RawJudgment:
+        if self.input_token_ceiling() is None:
+            raise TransportFailure("unbounded_provider_cost", ambiguous=False)
+        if max_retries != 0:
+            raise TransportFailure("automatic_retries_disabled", ambiguous=False)
         if model != PINNED_MODEL:
             raise TransportFailure("model_not_pinned", ambiguous=False)
         if not api_key.strip():
@@ -188,8 +205,8 @@ class SdkJevTransport:
                 model=model,
                 timeout=timeout_seconds,
                 retry=RetryPolicy(
-                    max_retries=max_retries,
-                    timeout=timeout_seconds * (max_retries + 1),
+                    max_retries=0,
+                    timeout=timeout_seconds,
                 ),
             ) as client:
                 response = client.system_one(
@@ -200,18 +217,14 @@ class SdkJevTransport:
         except TypeSafeAPITimeoutError as exc:
             raise TransportFailure("timeout", ambiguous=True) from exc
         except TypeSafeRateLimitError as exc:
-            raise TransportFailure(
-                "http_429", ambiguous=False, retryable=True, request_id=exc.request_id
-            ) from exc
+            raise TransportFailure("http_429", ambiguous=True, request_id=exc.request_id) from exc
         except TypeSafeAPIConnectionError as exc:
             raise TransportFailure("connection", ambiguous=True) from exc
         except TypeSafeAPIError as exc:
             status = int(exc.status)
-            ambiguous = status >= 500 and status != 529
             raise TransportFailure(
                 f"http_{status}",
-                ambiguous=ambiguous,
-                retryable=status == 529,
+                ambiguous=True,
                 request_id=exc.request_id,
             ) from exc
         elapsed = int((time.perf_counter() - started) * 1000)

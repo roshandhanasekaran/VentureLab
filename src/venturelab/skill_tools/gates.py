@@ -117,18 +117,6 @@ def programme_cash(record: dict) -> dict:
     }
 
 
-def evidenced_receipt_total(programmes: list[dict], *, project_id: str | None = None) -> Decimal:
-    """Sum received amounts scoped to one project. Other projects and bad records add nothing."""
-    if not project_id:
-        return Decimal(0)
-    total = Decimal(0)
-    for programme in programmes:
-        cash = programme_cash(programme)
-        if cash["classification"] == "receipt" and programme.get("project_id") == project_id:
-            total += Decimal(cash["cash_amount"])
-    return total
-
-
 def _result(outcome: str, issues: list[dict] | None = None, questions: list[str] | None = None) -> dict:
     return {
         "outcome": outcome,
@@ -289,26 +277,15 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
                 ["Which dated costs and receipts fund the plan?"],
             )
         issues = []
-        for programme in payload.get("programmes") or []:
-            cash = programme_cash(programme)
-            if cash["slot"] is None and programme.get("amount"):
-                issues.append(
-                    {
-                        "code": "not_cash",
-                        "severity": "critical",
-                        "message": (
-                            f"A {cash['classification']} is not an accessible dated receipt "
-                            "and does not fund the cash balance."
-                        ),
-                    }
-                )
-        committed = sum(
-            (Decimal(str(item.get("committed_receipts") or 0)) for item in payload.get("milestones") or []),
-            Decimal(0),
-        )
-        if committed > evidenced_receipt_total(
-            payload.get("programmes") or [], project_id=payload.get("project_id")
-        ):
+        for code in output.get("receipt_issues", []):
+            issues.append(
+                {
+                    "code": code,
+                    "severity": "critical",
+                    "message": "A requested receipt could not be verified for this schedule.",
+                }
+            )
+        if Decimal(str(output["unverified_committed"])) > 0:
             issues.append(
                 {
                     "code": "unverified_cash",

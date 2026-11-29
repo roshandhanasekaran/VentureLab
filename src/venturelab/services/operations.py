@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import sqlite3
 import threading
 import zipfile
 from pathlib import Path
@@ -20,12 +19,12 @@ from venturelab.appkit.rules import (
     reject_if_fixture_presented_as_research,
     require_real_source_for_support,
 )
+from venturelab.artifacts.office import check_workbook, render_previews
 from venturelab.artifacts.render import (
     converter_capability,
     extract_docx_text,
     extract_pptx_text,
     format_gbp,
-    inspect_workbook_formulas,
     write_deck,
     write_monthly_csv,
     write_report,
@@ -37,10 +36,10 @@ from venturelab.errors import (
     ConflictError,
     FixtureResearchRejected,
     NotFound,
-    PaidApiDisabled,
     PreconditionRequired,
 )
 from venturelab.finance.presentation import DEMO_LABEL, SCHEMA_VERSION, present_case
+from venturelab.services import project_runtime
 from venturelab.settings import Settings
 from venturelab.storage.orm import (
     ArtifactDependencyRow,
@@ -66,7 +65,6 @@ from venturelab.storage.orm import (
     TaskRow,
 )
 from venturelab.util import new_id, sha256_bytes, sha256_json, utcnow
-from venturelab.workflow.planner import WORKFLOWS
 
 MAX_UPLOAD = 10 * 1024 * 1024
 MAX_ARCHIVE = 20 * 1024 * 1024
@@ -141,6 +139,7 @@ def public_project(row: ProjectRow) -> dict:
         "geography": _scrub(row.geography),
         "reporting_currency": row.reporting_currency,
         "requirements_version": row.requirements_version,
+        "source_policy": row.source_policy_json,
         "archived": row.archived,
         "version": row.version,
         "created_at": row.created_at,
@@ -243,13 +242,7 @@ def list_projects(
 
 
 def canonical_document_store() -> str:
-    """PR #2 owns the document record once its package is installed."""
-    try:
-        from venturelab.curriculum.backend import upload_document
-        from venturelab.documents import DocumentStore
-    except ImportError:
-        return "provisional_dashboard_source"
-    del upload_document, DocumentStore
+    """Canonical document owner used by the portal."""
     return "pr2_document_store"
 
 
@@ -261,25 +254,14 @@ def accept_project_document(
     content: bytes,
     *,
     text: str | None = None,
+    document_id: str | None = None,
 ) -> dict:
-    """Store an upload. Use PR #2's store when it is importable; otherwise keep a provisional source."""
+    """Keep the immutable upload and its citations in the canonical document store."""
+    from venturelab.curriculum.backend import upload_document
+    from venturelab.documents import DocumentStore
+
     project = get_project(session, project_id)
-    delegated = _store_with_pr2(
-        settings, project, filename, content if content else (text or "").encode("utf-8")
-    )
-    if delegated is not None:
-        return delegated
-    stored = add_document(session, settings, project_id, filename, content, text=text)
-    stored["canonical_store"] = "pr2_pending"
-    return stored
-
-
-def _store_with_pr2(settings: Settings, project: ProjectRow, filename: str, content: bytes) -> dict | None:
-    try:
-        from venturelab.curriculum.backend import upload_document
-        from venturelab.documents import DocumentStore
-    except ImportError:
-        return None
+    content = content or (text or "").encode("utf-8")
     if not content:
         raise AppError("empty_document", "Provide a file or text.", 422)
     lower = filename.lower()
@@ -287,6 +269,8 @@ def _store_with_pr2(settings: Settings, project: ProjectRow, filename: str, cont
         media_type = "application/pdf"
     elif lower.endswith(".md"):
         media_type = "text/markdown"
+    elif lower.endswith(".csv"):
+        media_type = "text/csv"
     else:
         media_type = "text/plain"
     stored = upload_document(
@@ -295,6 +279,7 @@ def _store_with_pr2(settings: Settings, project: ProjectRow, filename: str, cont
         data=content,
         body={
             "media_type": media_type,
+            "document_id": document_id,
             "category": "working_assumptions",
             "fictional": bool(project.fictional),
             "permitted_processing": ["local"],
@@ -356,13 +341,10 @@ def add_document(
 
 
 def _extract(filename: str, content: bytes) -> str:
-    # Temporary. PR #2 owns the bounded shared PDF parser for uploads.
-    # Switch this path to that parser after it lands. Do not add another parser.
-    if filename.lower().endswith(".pdf"):
-        from pypdf import PdfReader
+    if filename.lower().endswith(".pdf") or content.startswith(b"%PDF-"):
+        from venturelab.documents.extract import extract_bounded_pdf
 
-        reader = PdfReader(io.BytesIO(content))
-        return "\n".join((page.extract_text() or "") for page in reader.pages)
+        return "\n".join(chunk.text for chunk in extract_bounded_pdf(content).chunks)
     return content.decode("utf-8", errors="replace")
 
 
@@ -406,9 +388,34 @@ def public_source(row: SourceRow) -> dict:
 
 
 def list_sources(session: Session, project_id: str) -> list[dict]:
-    get_project(session, project_id)
+    from venturelab.services.project_sources import catalog, passages, version_grants
+
+    project = get_project(session, project_id)
     rows = session.scalars(select(SourceRow).where(SourceRow.project_id == project_id)).all()
-    return [public_source(row) for row in rows]
+    older = [public_source(row) for row in rows]
+    latest = {s.source_id: s for s in catalog(session, project_id)}
+    result = []
+    for source in latest.values():
+        grants = version_grants(session, project, source)
+        excerpt = ""
+        if "local" in grants:
+            readable = passages(session, project, source)
+            if readable:
+                excerpt = readable[0].text[:600]
+        label = "fixture" if source.data_label == "fixture" else "user"
+        result.append(
+            {
+                **source.model_dump(mode="json"),
+                "id": source.source_id,
+                "canonical_store": "project_evidence",
+                "record_status": "canonical",
+                "excerpt": excerpt,
+                "created_at": source.retrieved_at.isoformat(),
+                "permitted_processing": grants,
+                **project_labels(label, label == "fixture"),
+            }
+        )
+    return result + [r for r in older if r["id"] not in latest]
 
 
 def public_claim(row: ClaimRow) -> dict:
@@ -432,7 +439,14 @@ def public_claim(row: ClaimRow) -> dict:
 def list_claims(session: Session, project_id: str) -> list[dict]:
     get_project(session, project_id)
     rows = session.scalars(select(ClaimRow).where(ClaimRow.project_id == project_id)).all()
-    return [public_claim(row) for row in rows]
+    refs = {}
+    for claim, source, version, locator in session.connection().exec_driver_sql(
+        "SELECT r.claim_id,r.source_id,r.version,r.locator FROM app_native_claim_refs r "
+        "JOIN claims c ON c.id=r.claim_id WHERE c.project_id=? ORDER BY r.claim_id,r.source_id,r.version,r.locator",
+        (project_id,),
+    ):
+        refs.setdefault(claim, []).append({"source_id": source, "version": version, "locator": locator})
+    return [dict(public_claim(row), citations=refs.get(row.id, [])) for row in rows]
 
 
 def create_assumption(session: Session, project_id: str, payload: dict) -> AssumptionRow:
@@ -530,20 +544,18 @@ def build_model(customer, vendor, labels: dict) -> dict:
     }
 
 
-def write_model_artifacts(
-    session: Session,
+def prepare_model_artifacts(
     settings: Settings,
     project: ProjectRow,
     run: RunRow | None,
     assumption: AssumptionRow,
     model: dict,
-) -> list[dict]:
+) -> list[ArtifactRow]:
     labels = project_labels(model["data_class"], model["fictional"])
     pack = new_id("pack")
     base = f"projects/{project.id}/artifacts/{pack}"
     customer = model["customer"]
     vendor = {**model["vendor"], "cash_increased_while_loss": model["cash_increased_while_loss"]}
-    converter = converter_capability()
     files: list[tuple[str, str, str, bytes, str]] = []
 
     json_bytes = json.dumps(model, indent=2, sort_keys=True).encode("utf-8") + b"\n"
@@ -553,6 +565,7 @@ def write_model_artifacts(
     xlsx_path.parent.mkdir(parents=True, exist_ok=True)
     customer_inputs = assumption.customer_json
     formula_status = write_workbook(xlsx_path, customer_inputs, assumption.vendor_json, labels["fictional"])
+    workbook_check = check_workbook(xlsx_path, customer_inputs, assumption.vendor_json)
     files.append(
         (
             "model.xlsx",
@@ -587,6 +600,42 @@ def write_model_artifacts(
         )
     )
 
+    pdf_check = render_previews(docx_path, pptx_path, model)
+    if pdf_check["status"] == "passed":
+        for source, kind in ((docx_path, "report_preview"), (pptx_path, "deck_preview")):
+            pdf = source.with_suffix(".pdf")
+            files.append((pdf.name, "application/pdf", kind, pdf.read_bytes(), "not_run"))
+    receipt = {
+        "assumption_version_id": assumption.id,
+        "assumption_version": assumption.version,
+        "workbook": workbook_check,
+        "pdf_previews": pdf_check,
+        **labels,
+    }
+    files.append(
+        (
+            "export-checks.json",
+            "application/json",
+            "export_checks",
+            json.dumps(receipt, indent=2).encode(),
+            "not_run",
+        )
+    )
+    script = "\n".join(
+        [
+            project.name,
+            "Video script",
+            labels.get("demo_label") or "Conditional model",
+            "",
+            "Opening · State the customer problem and the assumptions behind the model.",
+            f"Customer economics · The assumed saving is {format_gbp(customer['gross_annual_saving_gbp'])} per year before costs. After the first year's solution costs, the benefit is {format_gbp(customer['first_year_net_benefit_gbp'])}.",
+            f"Venture economics · The forecast operating result is {format_gbp(vendor['operating_result_gbp'])} and operating cash movement is {format_gbp(vendor['operating_cash_movement_gbp'])}. Prepaid subscriptions affect when cash arrives.",
+            "Close · Explain how a metered pilot and customer interviews would test the assumptions.",
+            f"Assumption version {assumption.version}",
+            "",
+        ]
+    )
+    files.append(("video-script.txt", "text/plain", "video_script", script.encode(), "not_run"))
     csv_path = xlsx_path.parent / "months.csv"
     write_monthly_csv(csv_path, model["vendor_months"])
     files.append(("months.csv", "text/csv", "monthly_csv", csv_path.read_bytes(), "not_run"))
@@ -599,7 +648,7 @@ def write_model_artifacts(
     if labels["fictional"] and (DEMO_LABEL not in docx_text or DEMO_LABEL not in pptx_text):
         raise AppError("fixture_label_missing", "Fixture artifacts must show DEMO / FIXTURE.", 500)
 
-    created = []
+    prepared = []
     for filename, mime, kind, data, formula_status in files:
         key = f"{base}/{filename}"
         if filename != "model.xlsx":
@@ -612,21 +661,37 @@ def write_model_artifacts(
             filename=filename,
             mime=mime,
             storage_key=key,
-            content_hash=sha256_bytes(data if filename != "model.xlsx" else xlsx_path.read_bytes()),
+            content_hash=sha256_bytes(data),
             assumption_version_id=assumption.id,
             review_status="generated",
             freshness="fresh",
-            validation_status="not_run",
+            validation_status=workbook_check["status"]
+            if kind == "workbook"
+            else pdf_check["status"]
+            if kind in {"report", "deck", "report_preview", "deck_preview"}
+            else "not_run",
             formula_inspection_status=formula_status if kind == "workbook" else "not_run",
-            recalculation_status=str(converter["recalculation_status"]),
-            pdf_preview_status=str(converter["pdf_preview_status"]),
+            recalculation_status=workbook_check["status"] if kind == "workbook" else "not_run",
+            pdf_preview_status=pdf_check["status"] if kind in {"report", "deck"} else "not_run",
             created_at=utcnow(),
             **labels,
         )
-        if kind == "workbook":
-            artifact.content_hash = sha256_bytes(xlsx_path.read_bytes())
+        prepared.append(artifact)
+    return prepared
+
+
+def commit_model_artifacts(
+    session: Session, project: ProjectRow, assumption: AssumptionRow, prepared: list[ArtifactRow]
+) -> list[dict]:
+    """Register checked files and their frozen input dependency within the caller's transaction."""
+    freshness = "fresh" if latest_assumption(session, project.id).id == assumption.id else "stale"
+    for artifact in prepared:
+        if artifact.project_id != project.id or artifact.assumption_version_id != assumption.id:
+            raise ValueError("Prepared artifacts belong to a different assumption version or project")
+        artifact.freshness = freshness
         session.add(artifact)
-        session.flush()
+    session.flush()
+    for artifact in prepared:
         session.add(
             ArtifactDependencyRow(
                 id=new_id("dep"),
@@ -635,9 +700,33 @@ def write_model_artifacts(
                 dependency_id=assumption.id,
             )
         )
-        created.append(public_artifact(artifact))
-    # Drop the on-disk xlsx duplicate write: write_workbook already wrote it at the key path.
-    return created
+    return [public_artifact(artifact) for artifact in prepared]
+
+
+def discard_prepared_artifacts(settings: Settings, prepared: list[ArtifactRow]) -> None:
+    """Delete only the caller's uniquely staged files after losing a publication fence."""
+    parents = set()
+    for artifact in prepared:
+        path = data_path(_root(settings), *artifact.storage_key.split("/"))
+        path.unlink(missing_ok=True)
+        parents.add(path.parent)
+    for parent in parents:
+        try:
+            parent.rmdir()
+        except FileNotFoundError:
+            pass
+
+
+def write_model_artifacts(
+    session: Session,
+    settings: Settings,
+    project: ProjectRow,
+    run: RunRow | None,
+    assumption: AssumptionRow,
+    model: dict,
+) -> list[dict]:
+    prepared = prepare_model_artifacts(settings, project, run, assumption, model)
+    return commit_model_artifacts(session, project, assumption, prepared)
 
 
 def public_artifact(row: ArtifactRow) -> dict:
@@ -662,6 +751,7 @@ def public_artifact(row: ArtifactRow) -> dict:
         "pdf_preview_status": row.pdf_preview_status,
         "created_at": row.created_at,
         "download_path": f"/api/artifacts/{row.id}/download",
+        "pdf_path": f"/api/artifacts/{row.id}/preview/pdf" if row.pdf_preview_status == "passed" else None,
         **labels,
     }
 
@@ -679,20 +769,27 @@ def calculate_for_assumption(
     VendorAssumptions.model_validate(assumption.vendor_json)
     labels = project_labels(project.data_class, project.fictional)
     model = present_case(assumption.customer_json, assumption.vendor_json, labels)
-    run = _open_run(
-        session,
-        settings,
-        project,
-        mode="fixture" if labels["data_class"] == "fixture" else "assisted",
-        workflow="finance-calculate",
-        title="Scenario calculation",
-        assumption_id=assumption.id,
-    )
-    run.status = "succeeded"
-    run.summary = "Deterministic calculation. Not observed research."
-    run.finished_at = utcnow()
-    add_event(session, run, "calculation_completed", "finance", {"assumption_version_id": assumption.id})
-    artifacts = write_model_artifacts(session, settings, project, run, assumption, model)
+    prepared = prepare_model_artifacts(settings, project, None, assumption, model)
+    try:
+        run = _open_run(
+            session,
+            settings,
+            project,
+            mode="fixture" if labels["data_class"] == "fixture" else "assisted",
+            workflow="finance-calculate",
+            title="Scenario calculation",
+            assumption_id=assumption.id,
+        )
+        run.status = "succeeded"
+        run.summary = "Deterministic calculation. Not observed research."
+        run.finished_at = utcnow()
+        add_event(session, run, "calculation_completed", "finance", {"assumption_version_id": assumption.id})
+        for row in prepared:
+            row.run_id = run.id
+        artifacts = commit_model_artifacts(session, project, assumption, prepared)
+    except Exception:
+        discard_prepared_artifacts(settings, prepared)
+        raise
     return {"run": public_run(session, run), "model": model, "artifacts": artifacts}
 
 
@@ -734,122 +831,10 @@ def _open_run(
     return run
 
 
-def create_workflow_run(session: Session, settings: Settings, project_id: str, payload: dict) -> dict:
-    project = get_project(session, project_id)
-    mode = payload.get("mode") or "fixture"
-    workflow = payload.get("workflow") or "example"
-    if mode == "api":
-        raise PaidApiDisabled()
-    if mode not in {"fixture", "assisted"}:
-        raise AppError("unsupported_mode", f"Mode {mode} is not available.", 409)
-    if workflow not in WORKFLOWS:
-        raise AppError("unknown_workflow", f"Unknown workflow {workflow}.", 404)
-    assumption = None
-    if workflow == "example":
-        assumption = latest_assumption(session, project.id)
-    labels = project_labels(
-        "fixture" if mode == "fixture" else project.data_class,
-        mode == "fixture" or project.fictional,
-    )
-    run = _open_run(
-        session,
-        settings,
-        project,
-        mode=mode,
-        workflow=workflow,
-        title=payload.get("title") or workflow,
-        assumption_id=None if assumption is None else assumption.id,
-    )
-    run.data_class = labels["data_class"]
-    run.demo_label = labels["demo_label"]
-    run.fictional = labels["fictional"]
-    run.presented_as_research = False
-    files = _input_files(session, settings, project, assumption)
-    manifest_hash, entries = _manifest(files)
-    key_to_id: dict[str, str] = {}
-    for spec in WORKFLOWS[workflow]:
-        task_id = new_id("task")
-        key_to_id[spec["key"]] = task_id
-    for spec in WORKFLOWS[workflow]:
-        native = bool(spec["native"])
-        task = TaskRow(
-            id=key_to_id[spec["key"]],
-            run_id=run.id,
-            project_id=project.id,
-            role=spec["role"],
-            skill=spec["skill"],
-            skill_version="1.0.0",
-            objective=spec["objective"],
-            status="waiting_native" if native else "queued",
-            input_manifest_hash=manifest_hash,
-            dependencies_json=[key_to_id[item] for item in spec["deps"]],
-            allowed_tools_json=["read_project_sources"] if native else ["local_calculation"],
-            limits_json={"max_model_calls": 0 if not native else settings.max_model_calls_per_task},
-            dispatch_state="none",
-            bundle_json={"files": entries},
-            created_at=utcnow(),
-            updated_at=utcnow(),
-            **labels,
-        )
-        session.add(task)
-        _store_inputs(settings, project.id, run.id, task.id, files)
-        if not native:
-            from venturelab.storage.orm import JobRow
-
-            session.add(
-                JobRow(
-                    id=new_id("job"),
-                    kind="execute_task",
-                    payload_json={"task_id": task.id},
-                    status="queued",
-                    run_id=run.id,
-                    task_id=task.id,
-                    lease_owner=None,
-                    lease_expires_at=None,
-                    attempts=0,
-                    last_error=None,
-                    created_at=utcnow(),
-                    updated_at=utcnow(),
-                )
-            )
-    session.flush()
-    add_event(session, run, "tasks_planned", "planner", {"tasks": list(key_to_id.values())})
-    session.commit()
-    body = public_run(session, run)
-    _sync_core_run(session, run)
-    from venturelab.workflow.engine import Workflow
-
-    body["core_snapshot"] = Workflow(settings.app_db).snapshot(run.id)
-    body["core_run"] = "synced"
-    return body
-
-
-def _input_files(
-    session: Session, settings: Settings, project: ProjectRow, assumption: AssumptionRow | None
-) -> list[tuple[str, bytes]]:
-    sources = session.scalars(select(SourceRow).where(SourceRow.project_id == project.id)).all()
-    brief = "\n\n".join(source.extracted_text for source in sources) or "No brief has been imported."
-    files = [("inputs/brief.md", brief.encode("utf-8"))]
-    if assumption is not None:
-        files.append(
-            (
-                "inputs/assumptions.json",
-                json.dumps(public_assumption(assumption), sort_keys=True).encode("utf-8"),
-            )
-        )
-    return files
-
-
-def _manifest(files: list[tuple[str, bytes]]) -> tuple[str, list[dict]]:
-    entries = [{"path": path, "sha256": sha256_bytes(data)} for path, data in sorted(files)]
-    return sha256_json({"schema_version": SCHEMA_VERSION, "files": entries}), entries
-
-
-def _store_inputs(
-    settings: Settings, project_id: str, run_id: str, task_id: str, files: list[tuple[str, bytes]]
-) -> None:
-    for path, data in files:
-        _write(settings, f"projects/{project_id}/runs/{run_id}/tasks/{task_id}/{path}", data)
+def create_workflow_run(
+    session: Session, settings: Settings, project_id: str, payload: dict, idempotency_key=None
+) -> dict:
+    return project_runtime.admit(session, settings, project_id, payload, idempotency_key)
 
 
 def public_task(row: TaskRow) -> dict:
@@ -877,12 +862,15 @@ def public_task(row: TaskRow) -> dict:
 
 
 def public_run(session: Session, row: RunRow) -> dict:
+    if row.runtime == project_runtime.RUNTIME:
+        return project_runtime.public_run(session, row)
     labels = presented_flag(
         project_labels(row.data_class, row.fictional),
         getattr(row, "presented_as_research", False),
     )
     tasks = session.scalars(select(TaskRow).where(TaskRow.run_id == row.id)).all()
     return {
+        "runtime": row.runtime,
         "id": row.id,
         "project_id": row.project_id,
         "parent_run_id": row.parent_run_id,
@@ -912,30 +900,16 @@ def get_run(session: Session, run_id: str) -> RunRow:
 
 def list_events(session: Session, run_id: str, after_seq: int, limit: int = 200) -> dict:
     run = get_run(session, run_id)
+    if run.runtime == project_runtime.RUNTIME:
+        return project_runtime.events(session, run, after_seq, limit)
+    if after_seq < 0:
+        raise AppError("invalid_cursor", "An event cursor must be nonnegative.", 400)
     rows = session.scalars(
         select(RunEventRow)
         .where(RunEventRow.run_id == run_id, RunEventRow.seq > after_seq)
         .order_by(RunEventRow.seq)
         .limit(limit)
     ).all()
-    core_events: list[dict] = []
-    database = session.get_bind().url.database
-    if database:
-        from venturelab.workflow.engine import Workflow
-
-        try:
-            core_events = [
-                {
-                    "seq": int(item["seq"]),
-                    "kind": item["kind"],
-                    "task_id": item["task_id"],
-                    "actor": item["actor"],
-                    "at": str(item["at"]),
-                }
-                for item in Workflow(database).events(run_id, 0)
-            ]
-        except (KeyError, ValueError):
-            core_events = []
     return {
         "run_id": run_id,
         "current_seq": run.event_seq,
@@ -950,53 +924,9 @@ def list_events(session: Session, run_id: str, after_seq: int, limit: int = 200)
             }
             for row in rows
         ],
-        "core_events": core_events,
-        "core_event_source": "workflow.Workflow.events",
+        "core_events": [],
+        "core_event_source": "legacy",
     }
-
-
-def _sync_core_run(session: Session, run: RunRow) -> None:
-    """Keep Astra's snapshot status equal to the dashboard run. Do not leave it queued."""
-    session.commit()
-    database = session.get_bind().url.database
-    if not database:
-        return
-    from venturelab.workflow.engine import Workflow
-
-    workflow = Workflow(database)
-    mode = run.mode if run.mode in {"fixture", "assisted", "native_webhook", "api"} else "assisted"
-    try:
-        workflow.snapshot(run.id)
-    except KeyError:
-        workflow.admit(run.project_id, run.id, run.config_hash, mode, max_parallel=1)
-    connection = sqlite3.connect(database)
-    try:
-        if run.status == "waiting_native":
-            connection.execute(
-                "UPDATE wf_tasks SET status='waiting_native' WHERE task_id="
-                "(SELECT task_id FROM wf_tasks WHERE run_id=? ORDER BY rowid LIMIT 1)",
-                (run.id,),
-            )
-        elif run.status == "paused":
-            connection.execute("UPDATE wf_runs SET control='paused' WHERE run_id=?", (run.id,))
-        elif run.status in {"cancelled", "cancel_requested"}:
-            connection.execute("UPDATE wf_runs SET control='cancel_requested' WHERE run_id=?", (run.id,))
-        elif run.status == "succeeded":
-            connection.execute(
-                "UPDATE wf_tasks SET status='succeeded' WHERE run_id=? AND stage='publish'", (run.id,)
-            )
-        elif run.status in {"partial", "failed"}:
-            connection.execute(
-                "UPDATE wf_tasks SET status='cancelled' WHERE run_id=? AND status='queued'", (run.id,)
-            )
-            connection.execute(
-                "UPDATE wf_tasks SET status=? WHERE task_id="
-                "(SELECT task_id FROM wf_tasks WHERE run_id=? ORDER BY rowid LIMIT 1)",
-                (run.status, run.id),
-            )
-        connection.commit()
-    finally:
-        connection.close()
 
 
 def refresh_run_status(session: Session, run: RunRow) -> None:
@@ -1032,7 +962,6 @@ def refresh_run_status(session: Session, run: RunRow) -> None:
         run.status = "cancelled"
         run.finished_at = utcnow()
     run.updated_at = utcnow()
-    _sync_core_run(session, run)
 
 
 def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
@@ -1096,47 +1025,47 @@ def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
     refresh_run_status(session, run)
 
 
-def _claim(session, project, run, task, assertion: str, provenance: str) -> None:
+def _claim(session, project, run, task, assertion: str, provenance: str) -> str:
     labels = project_labels(project.data_class, project.fictional)
-    session.add(
-        ClaimRow(
-            id=new_id("clm"),
-            project_id=project.id,
-            run_id=run.id,
-            task_id=task.id,
-            assertion=assertion,
-            provenance_kind=provenance,
-            support_status="unreviewed",
-            scope="fictional scenario" if labels["fictional"] else "",
-            units="GBP",
-            caveats="Not observed commercial performance." if labels["fictional"] else "",
-            created_at=utcnow(),
-            **labels,
-        )
+    row = ClaimRow(
+        id=new_id("clm"),
+        project_id=project.id,
+        run_id=run.id,
+        task_id=task.id,
+        assertion=assertion,
+        provenance_kind=provenance,
+        support_status="unreviewed",
+        scope="fictional scenario" if labels["fictional"] else "",
+        units="GBP",
+        caveats="Not observed commercial performance." if labels["fictional"] else "",
+        created_at=utcnow(),
+        **labels,
     )
+    session.add(row)
+    return row.id
 
 
-def _finding(session, project, run, severity: str, explanation: str, reproduction: str) -> None:
+def _finding(session, project, run, severity: str, explanation: str, reproduction: str) -> str:
     labels = project_labels(project.data_class, project.fictional)
-    session.add(
-        FindingRow(
-            id=new_id("fnd"),
-            project_id=project.id,
-            run_id=run.id,
-            severity=severity,
-            explanation=explanation,
-            reproduction=reproduction,
-            responsible_role="reviewer",
-            status="open",
-            affected_version=run.assumption_version_id,
-            resolution=None,
-            resolved_by=None,
-            resolved_reason=None,
-            created_at=utcnow(),
-            resolved_at=None,
-            **labels,
-        )
+    row = FindingRow(
+        id=new_id("fnd"),
+        project_id=project.id,
+        run_id=run.id,
+        severity=severity,
+        explanation=explanation,
+        reproduction=reproduction,
+        responsible_role="reviewer",
+        status="open",
+        affected_version=run.assumption_version_id,
+        resolution=None,
+        resolved_by=None,
+        resolved_reason=None,
+        created_at=utcnow(),
+        resolved_at=None,
+        **labels,
     )
+    session.add(row)
+    return row.id
 
 
 def set_support(session: Session, claim_id: str, support_status: str) -> dict:
@@ -1163,11 +1092,19 @@ def set_support(session: Session, claim_id: str, support_status: str) -> dict:
         linked_source_ids=linked,
         known_source_ids=known,
     )
+    if support_status != "unreviewed" or claim.support_status != "unreviewed":
+        raise AppError(
+            "review_required", "Review an exact passage with the authenticated review service.", 409
+        )
     claim.support_status = support_status
     return public_claim(claim)
 
 
 def export_task_bundle(session: Session, settings: Settings, task_id: str) -> tuple[bytes, dict]:
+    if run_id := project_runtime.from_task(session, task_id):
+        from .project_results import export
+
+        return export(session, settings, run_id, task_id)
     task = session.get(TaskRow, task_id)
     if task is None:
         raise NotFound("task")
@@ -1208,6 +1145,10 @@ def export_task_bundle(session: Session, settings: Settings, task_id: str) -> tu
 def import_result(
     session: Session, settings: Settings, task_id: str, payload: dict, idempotency_key: str | None
 ) -> dict:
+    if run_id := project_runtime.from_task(session, task_id):
+        from .project_results import receive
+
+        return receive(session, settings, run_id, task_id, payload)
     with _WRITE_LOCK:
         return _import_result_locked(session, settings, task_id, payload, idempotency_key)
 
@@ -1316,6 +1257,8 @@ def _import_result_locked(
         if "assertion" not in claim:
             raise AppError("missing_assertion", "Each claim needs an assertion.", 422)
         support = claim.get("support_status") or "unreviewed"
+        if support != "unreviewed":
+            raise BundleRejected("Imported claims must begin unreviewed.", "review_required")
         known_sources = set(
             session.scalars(select(SourceRow.id).where(SourceRow.project_id == task.project_id)).all()
         )
@@ -1406,6 +1349,27 @@ def _remember_idempotency(session, key, payload_hash, body) -> None:
     )
 
 
+def decode_result_json(raw):
+    def distinct(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate result field")
+            result[key] = value
+        return result
+
+    def invalid_constant(_):
+        raise ValueError("invalid numeric constant")
+
+    try:
+        result = json.loads(raw.decode("utf-8"), object_pairs_hook=distinct, parse_constant=invalid_constant)
+    except (ValueError, UnicodeError, RecursionError):
+        raise BundleRejected("A valid UTF-8 result JSON object with unique fields is required.") from None
+    if not isinstance(result, dict):
+        raise BundleRejected("A result object is required.")
+    return result
+
+
 def read_result_zip(data: bytes) -> dict:
     if len(data) > MAX_ARCHIVE:
         raise BundleRejected("Archive is too large.", "bundle_too_large")
@@ -1424,12 +1388,12 @@ def read_result_zip(data: bytes) -> dict:
             raise BundleRejected("Archive expands too far.", "decompression_bomb")
         if Path(name).suffix.lower() in {".exe", ".sh", ".so", ".dll", ".command"}:
             raise BundleRejected("Executable files are not allowed.", "executable_rejected")
-    if "result.json" not in archive.namelist():
-        raise BundleRejected("result.json is missing.")
+    if archive.namelist().count("result.json") != 1:
+        raise BundleRejected("The archive must contain one result.json.")
     raw = archive.read("result.json")
     if len(raw) > MAX_UPLOAD:
         raise BundleRejected("result.json is too large.")
-    return json.loads(raw.decode("utf-8"))
+    return decode_result_json(raw)
 
 
 def list_artifacts(session: Session, project_id: str) -> list[dict]:
@@ -1462,41 +1426,55 @@ def preview_artifact(settings: Settings, row: ArtifactRow) -> dict:
         project_labels(row.data_class, row.fictional),
         getattr(row, "presented_as_research", False),
     )
-    path = data_path(_root(settings), *row.storage_key.split("/"))
-    text = ""
+    data = io.BytesIO(artifact_bytes(settings, row))
     sheets: list[str] = []
-    if row.filename.endswith(".docx"):
-        text = extract_docx_text(path)
-    elif row.filename.endswith(".pptx"):
-        text = extract_pptx_text(path)
-    elif row.filename.endswith(".xlsx"):
+    if row.kind == "report":
+        text = extract_docx_text(data)
+    elif row.kind == "deck":
+        text = extract_pptx_text(data)
+    elif row.kind == "workbook":
         from openpyxl import load_workbook
 
-        book = load_workbook(path, data_only=False)
-        sheets = book.sheetnames
+        book = load_workbook(data, read_only=True)
+        try:
+            sheets = book.sheetnames
+        finally:
+            book.close()
         text = "\n".join(sheets)
-        formula = inspect_workbook_formulas(path)
+    elif row.mime == "application/pdf":
+        from pypdf import PdfReader
+
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(data).pages)
     else:
-        formula = "not_run"
-        text = path.read_text(encoding="utf-8", errors="replace")[:4000]
-    if row.filename.endswith(".xlsx"):
-        pass
-    else:
-        formula = "not_run"
+        text = data.read(4000).decode("utf-8", errors="replace")
     return {
         "artifact": public_artifact(row),
-        "preview_kind": "text_extract",
-        "pdf_rendered": False,
-        "pdf_preview_status": "not_run",
+        "preview_kind": "pdf" if row.pdf_preview_status == "passed" else "text_extract",
+        "pdf_rendered": row.pdf_preview_status == "passed",
+        "pdf_path": f"/api/artifacts/{row.id}/preview/pdf" if row.pdf_preview_status == "passed" else None,
+        "pdf_preview_status": row.pdf_preview_status,
         "recalculation_status": row.recalculation_status,
-        "formula_inspection_status": formula
-        if row.filename.endswith(".xlsx")
-        else row.formula_inspection_status,
+        "formula_inspection_status": row.formula_inspection_status,
         "sheets": sheets,
         "text": text[:5000],
         "converter": converter_capability(),
         **labels,
     }
+
+
+def get_preview_pdf(session: Session, row: ArtifactRow) -> ArtifactRow:
+    if row.kind not in {"report", "deck"} or row.pdf_preview_status != "passed":
+        raise NotFound("PDF preview")
+    preview = session.scalars(
+        select(ArtifactRow).where(
+            ArtifactRow.project_id == row.project_id,
+            ArtifactRow.storage_key == str(Path(row.storage_key).with_suffix(".pdf")),
+            ArtifactRow.kind == f"{row.kind}_preview",
+        )
+    ).one_or_none()
+    if preview is None:
+        raise NotFound("PDF preview")
+    return preview
 
 
 def resolve_finding(session: Session, finding_id: str, payload: dict) -> dict:
@@ -1569,6 +1547,8 @@ def history(session: Session, project_id: str | None) -> dict:
 
 
 def search_records(session: Session, query: str) -> dict:
+    from venturelab.services.project_sources import search_titles
+
     projects = session.scalars(select(ProjectRow).where(ProjectRow.name.contains(query)).limit(20)).all()
     claims = session.scalars(select(ClaimRow).where(ClaimRow.assertion.contains(query)).limit(20)).all()
     sources = session.scalars(select(SourceRow).where(SourceRow.title.contains(query)).limit(20)).all()
@@ -1576,7 +1556,7 @@ def search_records(session: Session, query: str) -> dict:
         "query": query,
         "projects": [public_project(row) for row in projects],
         "claims": [public_claim(row) for row in claims],
-        "sources": [public_source(row) for row in sources],
+        "sources": (search_titles(session, query) + [public_source(row) for row in sources])[:20],
     }
 
 
@@ -1661,9 +1641,12 @@ def import_signals(session: Session, project_id: str, signals: list[dict]) -> di
 
 
 def list_signals(session: Session, project_id: str) -> list[dict]:
-    get_project(session, project_id)
+    from venturelab.services.project_sources import signal_views
+
+    project = get_project(session, project_id)
+    canonical, owned = signal_views(session, project)
     rows = session.scalars(select(SignalRow).where(SignalRow.project_id == project_id)).all()
-    return [
+    return canonical + [
         {
             "id": row.id,
             "platform": row.platform,
@@ -1676,6 +1659,7 @@ def list_signals(session: Session, project_id: str) -> list[dict]:
             **project_labels(row.data_class, row.fictional),
         }
         for row in rows
+        if row.permalink not in owned
     ]
 
 
@@ -1709,6 +1693,8 @@ def list_relationships(session: Session, project_id: str) -> dict:
 
 
 def retry_task(session: Session, task_id: str) -> dict:
+    if run_id := project_runtime.from_task(session, task_id):
+        return project_runtime.command(session, run_id, "retry", task_id)
     task = session.get(TaskRow, task_id)
     if task is None:
         raise NotFound("task")
@@ -1735,15 +1721,15 @@ def retry_task(session: Session, task_id: str) -> dict:
     run = get_run(session, task.run_id)
     run.status = "queued"
     add_event(session, run, "task_retried", "user", {"task_id": task.id})
-    _sync_core_run(session, run)
     return {"status": "queued", "task_id": task.id}
 
 
 def pause_run(session: Session, run_id: str) -> dict:
     run = get_run(session, run_id)
+    if run.runtime == project_runtime.RUNTIME:
+        return project_runtime.command(session, run_id, "pause")
     run.status = "paused"
     add_event(session, run, "pause_requested", "user", {"remote_pause_supported": False})
-    _sync_core_run(session, run)
     return {
         "status": "paused",
         "remote_pause_supported": False,
@@ -1753,6 +1739,8 @@ def pause_run(session: Session, run_id: str) -> dict:
 
 def resume_run(session: Session, run_id: str) -> dict:
     run = get_run(session, run_id)
+    if run.runtime == project_runtime.RUNTIME:
+        return project_runtime.command(session, run_id, "resume")
     refresh_run_status(session, run)
     if run.status == "paused":
         run.status = "queued"
@@ -1764,6 +1752,8 @@ def cancel_run(session: Session, run_id: str) -> dict:
     from venturelab.storage.orm import JobRow
 
     run = get_run(session, run_id)
+    if run.runtime == project_runtime.RUNTIME:
+        return project_runtime.command(session, run_id, "cancel")
     tasks = list(session.scalars(select(TaskRow).where(TaskRow.run_id == run.id)).all())
     remote = any(task.dispatch_state == "dispatched" for task in tasks)
     if remote:
@@ -1783,7 +1773,6 @@ def cancel_run(session: Session, run_id: str) -> dict:
         job.status = "cancelled"
     run.status = "cancelled"
     run.finished_at = utcnow()
-    _sync_core_run(session, run)
     add_event(
         session,
         run,

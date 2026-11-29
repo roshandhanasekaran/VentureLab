@@ -25,21 +25,21 @@ def test_flate_decompress_is_called_with_a_size_cap(monkeypatch):
     decompress must be called with max_length (or an equivalent cap) at or below
     the default fetch limit of 2_000_000 bytes.
     """
-    calls: list[tuple] = []
-    real = zlib.decompress
+    caps = []
+    make_decoder = zlib.decompressobj
 
-    def wrapped(*args, **kwargs):
-        calls.append((args, kwargs))
-        return real(*args, **kwargs)
+    class MeasuredDecoder:
+        def __init__(self):
+            self.decoder = make_decoder()
 
-    monkeypatch.setattr(zlib, "decompress", wrapped)
-    pdf = _flate_pdf(b"\x00" * (1 * 1024 * 1024))
+        def decompress(self, data, max_length=0):
+            caps.append(max_length)
+            return self.decoder.decompress(data, max_length)
+
+        def __getattr__(self, field):
+            return getattr(self.decoder, field)
+
+    monkeypatch.setattr(zlib, "decompressobj", MeasuredDecoder)
+    pdf = _flate_pdf(b"\x00" * (1024 * 1024))
     extract_visible_evidence(pdf, "application/pdf")
-    assert calls, "FlateDecode stream was not decompressed"
-    for args, kwargs in calls:
-        cap = kwargs.get("max_length")
-        if cap is None and len(args) >= 2:
-            cap = args[1]
-        assert cap is not None and 0 < cap <= 2_000_000, (
-            f"uncapped zlib.decompress args={args} kwargs={kwargs}"
-        )
+    assert caps and all(0 < cap <= 2_000_000 for cap in caps)

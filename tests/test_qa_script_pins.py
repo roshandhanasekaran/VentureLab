@@ -5,8 +5,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from procedure_support import load_script
-
+from tests.procedure_support import load_script
 from venturelab.skills.registry import SkillRegistry
 
 ROOT = Path(__file__).resolve().parents[1]

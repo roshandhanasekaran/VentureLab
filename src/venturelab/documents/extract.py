@@ -1,7 +1,8 @@
 """Extract text and tables without claiming structure the parser did not see.
 
 Plain text, Markdown, and CSV keep page, heading, and table-cell locators.
-PDF reading prefers Docling, then pypdf, when that library is already installed.
+Uploads and fetched PDFs use extract_bounded_pdf. Offline callers of extract_document
+can use an installed Docling or pypdf backend.
 Neither library is downloaded here. The bounded FlateDecode reader is the fallback.
 It does not recover PDF tables, scans, or encrypted files.
 """
@@ -61,12 +62,12 @@ def extraction_capability() -> dict[str, object]:
     return {
         "pypdf_installed": pypdf,
         "docling_installed": docling,
-        "active_pdf_extractor": _active_pdf_backend(),
+        "active_pdf_extractor": "limited_text",
         "pdf_fallback": "limited_text",
         "plain_text": True,
         "markdown_tables": True,
         "csv_tables": True,
-        "pdf_tables": docling,
+        "pdf_tables": False,
         "scanned_documents": False,
         "embeddings": False,
         "index": "sqlite_fts5",
@@ -319,6 +320,15 @@ _LIMITED_PDF_NOTE = (
     "Limited PDF text reader. Tables, scans, and encrypted files are not extracted. "
     "This is the fallback when pypdf and Docling are absent or return no text."
 )
+
+
+def extract_bounded_pdf(data: bytes) -> Extraction:
+    """Read untrusted uploads using the bounded local parser, without external engines."""
+    if not data.startswith(b"%PDF-") or len(data) > 8 * 1024 * 1024:
+        raise DocumentRejected("Expected a PDF of at most 8 MiB")
+    if b"/Encrypt" in data:
+        return Extraction("application/pdf", "unsupported", "Encrypted PDF content is unavailable.", ())
+    return _read_pdf_limited(data)
 
 
 def _extract_pdf(data: bytes) -> Extraction:

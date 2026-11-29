@@ -177,7 +177,7 @@ function ScenarioChart({ rows }: { rows: CashYear[] }) {
     const theme = new MutationObserver(draw);
     theme.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["class"],
     });
     return () => {
       resize?.disconnect();

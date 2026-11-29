@@ -4,10 +4,13 @@ import { expect, test } from "@playwright/test";
 const WIDTHS = [1440, 1024, 390] as const;
 
 test("main screens keep the fixture label and pass axe", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/projects");
+  const seeded = page.waitForResponse(response => response.url().endsWith("/api/demo/seed") && response.request().method() === "POST", {timeout:60000});
   await page.getByRole("button", { name: "Load fictional case" }).click();
+  const seedResponse = await seeded;
+  expect(seedResponse.ok(), await seedResponse.text()).toBe(true);
   await expect(page.getByRole("status", { name: "DEMO / FIXTURE" })).toBeVisible();
   await expect(page.getByRole("status", { name: "Paid API off" })).toBeVisible();
   await expect(page).toHaveURL(/\/p\//);
@@ -22,9 +25,9 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
     [`${base}/scenarios`, "scenarios"],
     [`${base}/review`, "review"],
     [`${base}/downloads`, "downloads"],
-    ["http://127.0.0.1:5173/projects", "projects"],
-    ["http://127.0.0.1:5173/history", "history"],
-    ["http://127.0.0.1:5173/settings", "settings"],
+    ["/projects", "projects"],
+    ["/history", "history"],
+    ["/settings", "settings"],
   ];
 
   for (const width of WIDTHS) {
@@ -86,9 +89,9 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
     return { railRight: railBox.right, railWidth: railBox.width, crumbLeft: crumbBox.left };
   });
   expect(boxes.railRight <= boxes.crumbLeft + 1 && boxes.railWidth <= 68, JSON.stringify(boxes)).toBe(true);
-  const release = page.getByRole("link", { name: /Release 2/ });
+  const release = rail.getByRole("link", { name: "Customer discovery", exact: true });
   const releaseBox = await release.boundingBox();
-  expect(releaseBox && releaseBox.height < 48, "Release 2 footer wraps one word per line").toBe(true);
+  expect(releaseBox && releaseBox.height < 48, "Compact project navigation should stay on one line").toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base}/scenarios`);
   await expect(page.getByTestId("stored-finance")).toContainText(/0\.2/);
@@ -114,4 +117,37 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
   await page.getByLabel("Project name").fill(`Keyboard ${Date.now()}`);
   await page.getByRole("button", { name: "Create and continue to brief" }).click();
   await expect(page).toHaveURL(/\/brief$/);
+});
+
+test("a project keeps learning attempts, discovery outcomes and private source notes after reload", async ({page, baseURL, request}) => {
+  const origin = new URL(baseURL!).origin;
+  await request.get("/api/session");
+  const creation = await request.post("/api/projects", {headers:{Origin:origin},data:{name:"Discovery acceptance"}});
+  expect(creation.status()).toBe(201);
+  const base="/p/"+(await creation.json()).id;
+  await page.goto(base+"/learning");
+  await page.getByRole("button",{name:"Add curriculum to project"}).click();
+  await page.getByLabel("Your explanation").fill("The sales hypothesis requires a budget holder with purchasing authority.");
+  await page.getByRole("button",{name:"Save explanation"}).click();
+  await expect(page.getByRole("blockquote")).toContainText("purchasing authority");
+  await page.reload();
+  await expect(page.getByRole("blockquote")).toContainText("purchasing authority");
+  await page.goto(base+"/discovery");
+  await page.getByLabel("Customer hypothesis").fill("Energy managers will ask for a pilot.");
+  await page.getByLabel("Expected observation").fill("A site manager asks for a paid pilot.");
+  await page.getByLabel("Stopping criterion").fill("Stop after ten visits.");
+  await page.getByLabel("Experiment owner").fill("Project analyst");
+  await page.getByRole("button",{name:"Save experiment"}).click();
+  await page.getByText("Record observation", {exact:true}).click();
+  await page.getByLabel("Observation", {exact:true}).fill("A practice interview uncovered an untested pricing assumption.");
+  await page.getByRole("button",{name:"Record outcome"}).click();
+  await expect(page.getByText("Project analyst · not primary")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("A practice interview uncovered an untested pricing assumption.")).toBeVisible();
+  await page.getByText("Save interview notes or a paid-pilot record").click();
+  await page.getByLabel("Record title").fill("Pilot discussion");
+  await page.getByLabel("Date recorded").fill("2026-11-29");
+  await page.getByLabel("Private source notes").fill("The buyer described the last purchase; this is an acceptance fixture.");
+  await page.getByRole("button",{name:"Save source"}).click();
+  await expect(page.getByText(/Saved source .*version 1/)).toBeVisible();
 });

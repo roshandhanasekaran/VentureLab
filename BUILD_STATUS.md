@@ -1,5 +1,19 @@
 # VentureLab build status
 
+## Integrated workbench · PR #8
+
+The release branch brings PRs #1–#7 together. Open the project and benchmark workspaces in the same React application. Project runs share a persistent workflow and a single task history. Each run pins the project brief, assumptions and permitted source versions. The original plans and earlier branch results are preserved below. [Integration PR](https://github.com/roshandhanasekaran/VentureLab/pull/8)
+
+| Area | Where to inspect the implementation and verification |
+| --- | --- |
+| Runs, skills, research branches, recovery and history | [Canonical workflow integration](docs/dashboard-convergence.md), [HTTP and concurrency tests](tests/api/test_project_runtime.py), [worker kill and restart](tests/test_local_worker_recovery.py) |
+| Research sources, review and permissions | [Project evidence](docs/project-evidence.md), [research API tests](tests/api/test_project_evidence.py) |
+| Curriculum, discovery and skill advice | [Project learning and interview tests](tests/api/test_project_learning.py), [skill advice tests](tests/api/test_skill_advice.py) |
+| Financial models and checked editable outputs | [Reference cases](docs/finance-reference-cases.md), [Office verification](docs/office-exports.md), [download the verified fictional example](docs/examples/fictional-building-controls.zip) |
+| Fifteen real-product studies, hidden outcomes and missing figures | [Case results, sources and limitations](docs/product-benchmarks.md), [desktop](docs/screenshots/portal-benchmarks-1440.png) and [mobile](docs/screenshots/portal-benchmarks-390.png) views |
+| Provider execution and cost accounting | [Bounded xAI worker](docs/xai-worker.md), [Jev replay and pricing limits](docs/JEV.md). External provider transports are replaced in automated tests. |
+| Local installation, backup and restore | [Startup](README.md#open-the-product-dashboard), [operations](docs/operations.md), [backup integrity tests](tests/test_data_backup.py) |
+
 ## Workbench integration and worker recovery · PR #5
 
 Builder owns the single product shell in `apps/web/`. The 15-product lab moves into its global Benchmarks section. Astra supplies a mountable benchmark API that preserves existing snapshot IDs. At cutover the project planner will submit a frozen plan to the core workflow, which owns execution and run status. The portal migration and skills corrections are still open on their respective PRs. [Integration decisions](docs/astra-integration-decisions.md) · [Dashboard cutover](docs/dashboard-convergence.md) · [Skills review at c4fd41b](https://github.com/roshandhanasekaran/VentureLab/pull/3#pullrequestreview-6102237085)

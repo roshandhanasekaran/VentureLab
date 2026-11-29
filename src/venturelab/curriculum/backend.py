@@ -8,6 +8,7 @@ service can call them after it has checked the project ACL.
 from venturelab.appraisal import DiscountInputs, Terminal, discount_cash_flows, internal_rate_of_return
 from venturelab.documents import DocumentStore, evaluate_fictional_retrieval
 from venturelab.fixture_mark import DEMO_FIXTURE_LABEL
+from venturelab.skill_tools.decisions import ReceiptLedger
 
 from .experiments import experiment_summary, open_experiment, record_outcome
 from .funding import run_funding_scenario
@@ -159,7 +160,9 @@ def read_experiments(store: CurriculumStore, project_id: str) -> dict:
     return experiment_summary(store, project_id)
 
 
-def submit_funding_scenario(store: CurriculumStore, project_id: str, body: dict) -> dict:
+def submit_funding_scenario(
+    store: CurriculumStore, project_id: str, body: dict, *, receipt_ledger: ReceiptLedger | None = None
+) -> dict:
     try:
         return run_funding_scenario(
             store,
@@ -170,6 +173,8 @@ def submit_funding_scenario(store: CurriculumStore, project_id: str, body: dict)
             minimum_buffer=body["minimum_buffer"],
             milestones=body["milestones"],
             candidates=body.get("candidates", []),
+            schedule_start=body.get("schedule_start"),
+            receipt_ledger=receipt_ledger,
             fictional=body["fictional"],
         )
     except (KeyError, TypeError, ValueError) as exc:

@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     )
 
     execution_mode: str = "assisted"
+    receipt_ledger: str = ""
+    assessor_id: str = ""
     fixture_mode: bool = False
     paid_api_enabled: bool = False
     api_run_budget_usd: Decimal = Decimal("0")
@@ -51,9 +53,18 @@ class Settings(BaseSettings):
 
     xai_base_url: str = Field(default="https://api.x.ai/v1", validation_alias="XAI_BASE_URL")
     xai_model: str = Field(default="", validation_alias="XAI_MODEL")
-    xai_api_key: str = Field(default="", validation_alias="XAI_API_KEY")
-    grok_routine_webhook_url: str = Field(default="", validation_alias="GROK_ROUTINE_WEBHOOK_URL")
-    grok_routine_webhook_secret: str = Field(default="", validation_alias="GROK_ROUTINE_WEBHOOK_SECRET")
+    xai_api_key: str = Field(default="", validation_alias="XAI_API_KEY", repr=False)
+    xai_limits_verified: bool = False
+    xai_context_tokens: int = 0
+    xai_output_tokens: int = 0
+    xai_input_usd_per_million: Decimal = Decimal("0")
+    xai_output_usd_per_million: Decimal = Decimal("0")
+    grok_routine_webhook_url: str = Field(default="", validation_alias="GROK_ROUTINE_WEBHOOK_URL", repr=False)
+    grok_routine_webhook_secret: str = Field(
+        default="", validation_alias="GROK_ROUTINE_WEBHOOK_SECRET", repr=False
+    )
+    grok_routine_verified_url_sha256: str = ""
+    grok_routine_manual_return_verified: bool = False
     github_token: str = Field(default="", validation_alias="GITHUB_TOKEN")
     openalex_api_key: str = Field(default="", validation_alias="OPENALEX_API_KEY")
     crossref_mailto: str = Field(default="", validation_alias="CROSSREF_MAILTO")
@@ -78,10 +89,9 @@ class Settings(BaseSettings):
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
 
     def assert_safe_bind(self) -> None:
-        if self.bind_host not in LOOPBACK_HOSTS and not self.allow_non_loopback:
+        if self.bind_host not in LOOPBACK_HOSTS:
             raise ValueError(
-                f"Refusing bind host {self.bind_host}. "
-                "The local app binds to loopback unless VENTURELAB_ALLOW_NON_LOOPBACK=true."
+                f"Refusing bind host {self.bind_host}. The single-user service requires a loopback bind."
             )
 
     def secret_values(self) -> list[str]:

@@ -1,8 +1,8 @@
 """Market-sizing behaviour: bottom-up SOM, headline rejection, and source gaps."""
 
 import pytest
-from procedure_support import load_script
 
+from tests.procedure_support import load_script
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 

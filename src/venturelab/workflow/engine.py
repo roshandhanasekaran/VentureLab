@@ -37,6 +37,7 @@ BRANCHES = ("technology", "market", "signals")
 DOWNSTREAM = ("evidence_review", "strategy", "finance", "independent_review")
 PROFILES = {
     "core-v1": (BRANCHES, DOWNSTREAM),
+    "branch-test-v1": (("ok-branch", "bad-branch"), ("join",)),
     "commercial-v1": (
         (*BRANCHES, "ip"),
         ("evidence_review", "discovery", "strategy", "finance", "funding", "independent_review"),
@@ -73,6 +74,7 @@ class Workflow:
         self.path = Path(db_path)
         self.clock = clock
         self.operations = operations
+        self._bound = None
         db = self._connect()
         try:
             # An initial WAL transition can return BUSY immediately despite busy_timeout.
@@ -99,8 +101,29 @@ class Workflow:
         db.execute("PRAGMA foreign_keys=ON")
         return db
 
+    @classmethod
+    @contextmanager
+    def in_transaction(cls, path, db):
+        """Participate in a caller-owned, initialized SQLite write transaction."""
+        if not db.in_transaction:
+            raise ValueError("an existing SQLite transaction is required")
+        bound = cls.__new__(cls)
+        bound.path, bound.clock, bound.operations, bound._bound = Path(path), time.time, None, db
+        previous_factory = db.row_factory
+        db.row_factory = sqlite3.Row
+        try:
+            yield bound
+        finally:
+            bound._bound = None
+            db.row_factory = previous_factory
+
     @contextmanager
     def _tx(self, *, write=True):
+        if self._bound is not None:
+            if not self._bound.in_transaction:
+                raise RuntimeError("outer transaction has ended")
+            yield self._bound
+            return
         db = self._connect()
         operations = self.operations if write else None
         try:
@@ -179,9 +202,11 @@ class Workflow:
                 "INSERT INTO wf_runs(run_id,project_id,seed,mode,max_parallel,max_reviews,profile) VALUES(?,?,?,?,?,?,?)",
                 (run_id, *settings),
             )
-            intake = self._add(db, run_id, "intake", 0)
-            scope = self._add(db, run_id, "scope", 0, [intake])
-            branches = [self._add(db, run_id, stage, 0, [scope]) for stage in PROFILES[profile][0]]
+            parents = []
+            if profile != "branch-test-v1":
+                intake = self._add(db, run_id, "intake", 0)
+                parents = [self._add(db, run_id, "scope", 0, [intake])]
+            branches = [self._add(db, run_id, stage, 0, parents) for stage in PROFILES[profile][0]]
             self._tail(db, run_id, 0, branches, profile)
             self._event(db, run_id, "admitted")
 
@@ -551,21 +576,41 @@ class Workflow:
                     self._event(db, run_id, "review_budget_exhausted", task_id)
             return True
 
+    @staticmethod
+    def can_retry(run, task):
+        return (
+            run["control"] == "active"
+            and task["status"] in ("partial", "failed")
+            and not task["replaced_by"]
+            and task["stage"] in PROFILES[run["profile"]][0]
+            and task["round"] < 2
+        )
+
+    def abandon_fixture_attempt(self, lease):
+        """Release retryable local work after its transaction rolled back, bounded by attempts."""
+        with self._tx() as db:
+            run = self._run(db, lease.run_id)
+            task = self._fence(db, lease)
+            if run["mode"] != "fixture" or task["dispatch_id"]:
+                raise Conflict("only a local fixture may release an uncommitted attempt")
+            state = (
+                "cancelled"
+                if run["control"] == "cancel_requested"
+                else ("queued" if task["attempts"] < 3 else "failed")
+            )
+            db.execute(
+                "UPDATE wf_tasks SET status=?,token=NULL,expires=NULL,owner=NULL,local_owner=NULL WHERE task_id=?",
+                (state, lease.task_id),
+            )
+            self._event(db, lease.run_id, "local_execution_" + state, lease.task_id, lease.owner)
+
     def retry(self, run_id, task_id):
         """Retry an isolated branch while preserving its accepted failure and siblings."""
         with self._tx() as db:
             task = self._task(db, run_id, task_id)
-            if (
-                self._run(db, run_id)["control"] != "active"
-                or task["status"] not in ("partial", "failed")
-                or task["replaced_by"]
-            ):
+            if not self.can_retry(self._run(db, run_id), task):
                 raise Conflict("task cannot be retried")
-            if task["stage"] not in PROFILES[self._run(db, run_id)["profile"]][0]:
-                raise Conflict("retry a non-branch failure in a new run")
             attempt = task["round"] + 1
-            if attempt > 2:
-                raise Conflict("branch retry budget exhausted")
             parents = [r[0] for r in db.execute("SELECT parent FROM wf_edges WHERE child=?", (task_id,))]
             replacement = self._add(db, run_id, task["stage"], attempt, parents)
             db.execute("UPDATE wf_edges SET parent=? WHERE parent=?", (replacement, task_id))
@@ -632,7 +677,11 @@ class Workflow:
             status = "partial"
         elif run["control"] == "paused":
             status = "pausing" if running else "paused"
-        elif any(t["stage"] == "publish" and t["status"] == "succeeded" for t in tasks):
+        elif any(
+            t["stage"] == ("join" if run["profile"] == "branch-test-v1" else "publish")
+            and t["status"] == "succeeded"
+            for t in tasks
+        ):
             status = "succeeded"
         elif "running" in states:
             status = "running"

@@ -2,10 +2,11 @@
 
 import re
 from dataclasses import asdict
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from venturelab.contracts.base import Amount, DecimalString, Id, StrictModel, Text
 from venturelab.finance import (
@@ -99,12 +100,45 @@ class Finance(Exercise):
         return output
 
 
+class ReceiptRef(StrictModel):
+    evidence_id: Id
+    version: Id
+
+
+class ReceivedPayment(ReceiptRef):
+    """Current, accessible cash receipt in an operator-approved ledger snapshot."""
+
+    project_id: Id
+    currency: Id
+    received_on: date
+    amount: Amount
+    status: Literal["received"]
+    access_status: Literal["accessible"]
+
+
+class ReceiptLedger(StrictModel):
+    """A separately supplied lookup. One current version per economic receipt."""
+
+    receipts: tuple[ReceivedPayment, ...] = Field(max_length=5000)
+
+    @model_validator(mode="after")
+    def consistent_identities(self):
+        seen = {}
+        for receipt in self.receipts:
+            key = (receipt.project_id, receipt.evidence_id)
+            if key in seen and seen[key] != receipt:
+                raise ValueError("Conflicting current records for one receipt")
+            seen[key] = receipt
+        return self
+
+
 class Milestone(StrictModel):
     month: int = Field(ge=1, le=600)
     objective: Text
     cost: Amount
     committed_receipts: Amount = Decimal(0)
     scenario_receipts: Amount = Decimal(0)
+    receipt_refs: list[ReceiptRef] = Field(default_factory=list)
 
 
 class Programme(StrictModel):
@@ -126,33 +160,94 @@ class Funding(Exercise):
     milestones: list[Milestone]
     programmes: list[Programme] = Field(default_factory=list)
 
-    def evaluate(self):
-        from venturelab.skill_tools.gates import evidenced_receipt_total
+    schedule_start: date | None = None
 
-        evidenced = evidenced_receipt_total(
-            [programme.model_dump() for programme in self.programmes], project_id=self.project_id
-        )
-        remaining = evidenced
-        unverified_total = Decimal(0)
+    @field_validator("schedule_start")
+    @classmethod
+    def first_day_of_month(cls, value):
+        if value is not None and value.day != 1:
+            raise ValueError("schedule_start must be the first day of the first calendar month")
+        return value
+
+    def evaluate(self, *, assigned_project: str, receipt_ledger: ReceiptLedger | None = None):
+        def empty_month():
+            return {
+                "milestones": [],
+                "uses": Decimal(0),
+                "committed_claim": Decimal(0),
+                "scenario_receipts": Decimal(0),
+                "verified_receipts": Decimal(0),
+                "receipt_refs": [],
+            }
+
         by_month = {}
-        for milestone in self.milestones:
-            backed = min(milestone.committed_receipts, remaining)
-            remaining -= backed
-            unverified = milestone.committed_receipts - backed
-            unverified_total += unverified
-            entry = by_month.setdefault(
-                milestone.month,
-                {
-                    "milestones": [],
-                    "uses": Decimal(0),
-                    "receipts": Decimal(0),
-                    "unverified_committed": Decimal(0),
-                },
+        refs = {(ref.evidence_id, ref.version) for m in self.milestones for ref in m.receipt_refs}
+        for m in self.milestones:
+            entry = by_month.setdefault(m.month, empty_month())
+            entry["uses"] += m.cost
+            entry["committed_claim"] += m.committed_receipts
+            entry["scenario_receipts"] += m.scenario_receipts
+            entry["milestones"].append(m.objective)
+
+        # Old programme-shaped inputs can nominate a reference. Only the
+        # separate, project-scoped ledger establishes its amount, date and currency.
+        discrepancies = set()
+        for programme in self.programmes:
+            if programme.status != "received":
+                continue
+            if programme.project_id not in (None, assigned_project):
+                discrepancies.add("receipt_scope_mismatch")
+            elif programme.evidence_id and programme.version:
+                refs.add((programme.evidence_id, programme.version))
+            else:
+                discrepancies.add("missing_receipt_reference")
+
+        scoped = {}
+        if self.project_id not in (None, assigned_project):
+            discrepancies.add("receipt_scope_mismatch")
+        elif receipt_ledger is not None:
+            scoped = {
+                (r.evidence_id, r.version): r
+                for r in receipt_ledger.receipts
+                if r.project_id == assigned_project
+            }
+
+        horizon = max(by_month, default=0)
+        for ref in sorted(refs):
+            receipt = scoped.get(ref)
+            if receipt is None or receipt.currency != self.currency:
+                discrepancies.add("unverified_receipt_reference")
+                continue
+            if self.schedule_start is None:
+                discrepancies.add("missing_schedule_start")
+                continue
+            month = (
+                (receipt.received_on.year - self.schedule_start.year) * 12
+                + receipt.received_on.month
+                - self.schedule_start.month
+                + 1
             )
-            entry["uses"] += milestone.cost
-            entry["receipts"] += backed + milestone.scenario_receipts
-            entry["unverified_committed"] += unverified
-            entry["milestones"].append(milestone.objective)
+            if not 1 <= month <= horizon:
+                discrepancies.add("receipt_outside_schedule")
+                continue
+            entry = by_month.setdefault(month, empty_month())
+            entry["verified_receipts"] += receipt.amount
+            entry["receipt_refs"].append(
+                {
+                    "evidence_id": receipt.evidence_id,
+                    "version": receipt.version,
+                    "received_on": receipt.received_on.isoformat(),
+                    "amount": receipt.amount,
+                }
+            )
+
+        unverified_total = Decimal(0)
+        for entry in by_month.values():
+            entry["unverified_committed"] = max(
+                Decimal(0), entry["committed_claim"] - entry["verified_receipts"]
+            )
+            unverified_total += entry["unverified_committed"]
+            entry["receipts"] = entry["verified_receipts"] + entry["scenario_receipts"]
         cash, lowest, rows = self.opening_cash, self.opening_cash, []
         for month in sorted(by_month):
             entry = by_month[month]
@@ -161,7 +256,7 @@ class Funding(Exercise):
             rows.append({"month": month, **entry, "closing_cash": cash})
         if any(milestone.scenario_receipts for milestone in self.milestones):
             basis = "scenario"
-        elif unverified_total:
+        elif unverified_total or discrepancies:
             basis = "unverified"
         else:
             basis = "committed"
@@ -171,6 +266,7 @@ class Funding(Exercise):
             "peak_unfunded_need": max(0, -lowest),
             "minimum_buffer": self.minimum_buffer,
             "capital_to_maintain_buffer": max(0, self.minimum_buffer - lowest),
+            "receipt_issues": sorted(discrepancies),
             "unverified_committed": unverified_total,
             "receipt_basis": basis,
             "timing": "Month-end cash balances.",

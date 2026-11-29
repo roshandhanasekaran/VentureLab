@@ -69,39 +69,35 @@ def test_fixture_signal_is_labelled_and_live_search_does_not_connect(client, mon
 
 def test_opted_in_hacker_news_uses_the_mocked_client(client, settings, monkeypatch) -> None:
     settings.research_live = True
-    monkeypatch.setattr("venturelab.research.http_guard.assert_public_url", lambda url: None)
+    import json
 
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
+    from venturelab.research.http import FetchExchange
 
-        def json(self) -> dict:
-            return {
-                "hits": [
+    class FakeTransport:
+        def __init__(self, **kwargs):
+            assert kwargs["max_bytes"] <= 2_000_000
+
+        def exchange(self, request):
+            assert request.url.startswith("https://hn.algolia.com/api/v1/search?")
+            return FetchExchange(
+                200,
+                (("Content-Type", "application/json"),),
+                json.dumps(
                     {
-                        "objectID": "99",
-                        "title": "A mocked public post",
-                        "url": "https://example.com/story",
-                        "author": "ada",
+                        "hits": [
+                            {
+                                "objectID": "99",
+                                "title": "A mocked public post",
+                                "url": "https://example.com/story",
+                                "author": "ada",
+                            }
+                        ]
                     }
-                ]
-            }
+                ).encode(),
+            )
 
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            return None
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def get(self, url, params=None, headers=None):
-            assert "hn.algolia.com" in url
-            return FakeResponse()
-
-    monkeypatch.setattr(httpx, "Client", FakeClient)
+    monkeypatch.setattr("venturelab.research.adapters.socket_resolver", lambda host: ["8.8.8.8"])
+    monkeypatch.setattr("venturelab.research.adapters.UrllibTransport", FakeTransport)
     project = client.post("/api/projects", json={"name": "Live gate"}).json()
     response = client.post(
         f"/api/projects/{project['id']}/signals/search",

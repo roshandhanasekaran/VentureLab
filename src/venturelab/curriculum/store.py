@@ -227,7 +227,7 @@ class CurriculumStore:
                 )
             for field in problems:
                 db.execute(
-            """INSERT OR IGNORE INTO cur_conflicts(project_id, version, deliverable, field_name, detail)
+                    """INSERT OR IGNORE INTO cur_conflicts(project_id, version, deliverable, field_name, detail)
                VALUES (?,?,?,?,?)""",
                     (
                         project_id,

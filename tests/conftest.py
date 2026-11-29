@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +17,11 @@ ORIGIN = "http://127.0.0.1:5173"
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch) -> Settings:
+    # Exercise the portable draft path in ordinary API tests. The Office acceptance
+    # test restores the real converter and checks downloaded files through the API.
+    monkeypatch.setattr(
+        "venturelab.artifacts.office.converter_capability", lambda: {"libreoffice_binary": None}
+    )
     monkeypatch.delenv("VENTURELAB_PAID_API_ENABLED", raising=False)
     monkeypatch.delenv("XAI_API_KEY", raising=False)
     data = tmp_path / "data"
@@ -41,7 +46,7 @@ def settings(tmp_path, monkeypatch) -> Settings:
 @pytest.fixture
 def client(settings: Settings):
     application = create_app(settings)
-    with TestClient(application) as test_client:
+    with TestClient(application, base_url="http://127.0.0.1") as test_client:
         opened = test_client.get("/api/session", headers={"Origin": ORIGIN})
         assert opened.status_code == 200
         test_client.headers.update({"Origin": ORIGIN})

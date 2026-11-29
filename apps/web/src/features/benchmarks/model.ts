@@ -146,7 +146,7 @@ export function httpUrl(s: string): string | undefined {
   }
 }
 export const reportLink = (id: string) =>
-  "#/products/" + encodeURIComponent(id);
+  "/benchmarks/products/" + encodeURIComponent(id);
 export function csv(
   reports: Report[],
   statuses: Status[] = [...categories],

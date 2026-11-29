@@ -1,40 +1,48 @@
-# Dashboard convergence
+# VentureLab dashboard
 
-**Decision.** Use `apps/web` as VentureLab’s single application shell. Add **Benchmarks** to its global navigation at `/benchmarks`. It works without selecting a project. Project evidence and benchmark evidence have different provenance, and their histories use different identities. Preserve both workflows within the portal.
+The project workspace and public product benchmarks use the React application in `apps/web`, the root pnpm lockfile, one router and one theme preference. The project-independent **Product benchmarks** link opens `/benchmarks`. The project selector, workflow history and evidence library continue to use project records.
 
-This resolves the open dashboard question in PR #1’s `docs/DECISIONS_FOR_CODEX.md`. Main `367b547` contains the product benchmark workspace. PR #1 head `88b8685` retains that tree unchanged and adds the React Router workbench. The commit titled “Keep both dashboards” wires neither a benchmark route nor a benchmark sidebar item into the workbench. Its root route opens the stored project or the project list. The existing deep links `/finance`, `/runs`, `/evidence` and `/review` redirect into the selected project. Keep those meanings. In this revision the Python workbench API lives in `src/venturelab/api/app.py`. The `apps/` directory contains only `web/`.
+## Routes and data
 
-## Migration map
-
-| Current source | Destination and behaviour to preserve |
+| Location | Content |
 | --- | --- |
-| PR #1 `apps/web/src/App.tsx`, `components/shell.tsx`, `pages/app-pages.tsx` | Retain the project, brief, inputs, runs/tasks, handoff, scenarios, evidence, review, downloads, history, learning and settings routes. Add a lazy global benchmark route and sidebar item. On benchmark screens, label published observations, historical estimates, trials and hypothetical scenarios according to their own data. A previously selected fictional project’s badge must not classify the benchmark dataset. |
-| Main `dashboard/src/App.tsx`, `model.ts`, `pages.tsx` | Move the feature to `apps/web/src/features/benchmarks/`. Map `#/overview` to `/benchmarks`, `#/products` to `/benchmarks/products`, and `#/products/:id` to `/benchmarks/products/:id`. Map financials, evidence and checks to the corresponding `/benchmarks/{financials,evidence,checks}` paths. Use the host router and one project-independent run selector. Replace all hard-coded hash links, including the detail link builder and back links. Preserve search, sorting, filters, original-unit number formatting and CSV exports. |
-| `dashboard/src/chart.tsx`, `Scenario.tsx`, `scenario.css` | Keep the comparison chart, text/table alternative and the Catalyst scenario with its editable tariff, installation cost and fees. Preserve chart cleanup, mobile resizing and keyboard access. Clearly label the scenario’s assumptions and the conditional customer return alongside the historical energy observation. |
-| `dashboard/src/main.tsx`, `style.css`, `index.html` | Reuse the portal’s React root, shell, theme provider, focus management and title ownership. Scope feature selectors to a benchmark container or CSS modules. Existing benchmark rules style `:root`, `body`, `*` and `button`; their dark theme writes `document.documentElement.dataset.theme`. The portal uses Tailwind/shadcn tokens and a `.dark` class through `next-themes`. Feed its resolved theme to charts, including the scenario observer, and verify contrasts in both themes. |
-| `dashboard/{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,vite.config.ts,tsconfig.json}` | Move feature imports and tests into the PR’s root pnpm workspace. Both locks currently resolve React/ReactDOM 19.3.1 and ECharts 6.1.0. The benchmark uses pnpm 11, Vite 7, Lucide 0.562, DM Sans and IBM Plex Mono. The portal uses pnpm 10.33.4, Vite 6, Lucide 1.x and Geist. Use the host toolchain, verify each icon import and choose shared font tokens or explicitly port the two font imports. Build and test against one lockfile and one React instance. A temporary shared feature package must declare React and ReactDOM as peers. |
-| `dashboard/public/benchmarks.json`, `dashboard/src/data.ts` | Bundle the generated JSON with the new feature. Supply an explicit snapshot-only configuration for static hosting and a service-backed configuration for the local portal. The current `./benchmarks.json` resolves relative to the document and breaks on nested product URLs. Use the configured public deployment base or a bundler-resolved asset URL. Keep packaged public data accessible without bootstrapping a project session. Display service errors and empty live history truthfully. |
-| `src/venturelab/benchmarks/service.py`, `src/venturelab/cli.py` | Keep a single snapshot store and runner, backed by `data/benchmarks.sqlite`. Mount a namespaced router into the workbench API before its static mount. The existing standalone `venturelab dashboard` command and hash bookmarks can continue as compatibility entry points during the migration. Preserve existing snapshot IDs, UTC creation times, ordering and stored JSON. Project jobs and benchmark evaluations remain independently queryable. |
-| `dashboard/src/{App,Scenario}.test.tsx`, `tests/test_benchmark_service.py` | Move component scenarios to the portal’s Vitest setup with a memory router and add combined browser flows to `apps/web/e2e/`. Keep the Python storage/HTTP tests for the standalone aliases and add tests using the workbench factory for the integrated routes. Update README, operations, capability reporting and CI build commands at cutover. |
+| `/projects`, `/p/:projectId/…` | Projects, runs, assumptions, sources and deliverables |
+| `/history` | Saved project runs and comparisons of their original inputs |
+| `/benchmarks` | Benchmark overview, saved run selector and local rerun |
+| `/benchmarks/products`, `/benchmarks/products/:id` | Product search, calculations, source locations and reported outcomes |
+| `/benchmarks/financials` | Original-currency comparisons and an editable CATALYST customer scenario |
+| `/benchmarks/evidence`, `/benchmarks/checks` | Publication references, disagreements, unknowns, controlled trials and CSV export |
 
-## HTTP and hosting contract
+The feature lives in `apps/web/src/features/benchmarks/`. Vite includes the public snapshot from `dashboard/public/benchmarks.json` as a versioned asset. Historical hash bookmarks such as `/#/products/apple-iphone` open the corresponding product in the shared router.
 
-| Existing standalone alias | Canonical benchmark endpoint |
+## Run locally
+
+From the repository root, use the package-manager version in `package.json`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --dir apps/web build
+uv run --frozen venturelab serve
+```
+
+Open `http://127.0.0.1:8000/benchmarks`. **Run benchmarks** executes the fixed cases and saves a completed run in `benchmarks.sqlite` under the configured data directory. Previous runs stay accessible by ID. The host applies its local session and origin checks on writes. The standalone command `venturelab dashboard` also supports its original loopback HTTP aliases. Build its distribution with `pnpm --dir dashboard build`.
+
+| Benchmark endpoint | Response |
 | --- | --- |
-| `GET /api/health` with `service=venturelab-benchmarks` | `GET /api/benchmarks/v1/health` identifies the benchmark service and schema |
-| `GET /api/benchmarks` | `GET /api/benchmarks/v1/latest` returns the most recent completed benchmark dataset |
-| `GET /api/runs`, `POST /api/runs` | `GET /api/benchmarks/v1/runs` lists snapshot metadata. Bodyless `POST` executes the pinned cases and returns the new snapshot ID |
-| `GET /api/runs/{id}` | `GET /api/benchmarks/v1/runs/{id}` reads the exact saved dataset |
+| `GET /api/benchmarks/v1/health` | Service identity and the portal's session requirement |
+| `GET /api/benchmarks/v1/latest` | Latest completed dataset |
+| `GET /api/benchmarks/v1/runs` | Snapshot IDs and UTC creation times |
+| `POST /api/benchmarks/v1/runs` | Metadata for a newly completed snapshot |
+| `GET /api/benchmarks/v1/runs/:id` | Immutable dataset for the requested run |
 
-The workbench already owns `GET /api/health` with its own response shape. Its `GET /api/runs/{id}` returns a project workflow snapshot, and `POST /api/projects/{id}/runs` starts project work. The standalone client’s health probe would silently select packaged data if pointed at workbench health. Use the module-specific health contract and keep the two run representations distinct in the API client, query keys and generated schemas.
+## Distribute a public snapshot
 
-Apply the portal’s session cookie and allowed-origin middleware to benchmark reruns, preserve loopback protection and expose only the fixed public benchmark suite. Generate the integrated OpenAPI snapshot and types from the routed application. Retain the standalone HTTP aliases only on their original server. Do not mount the standalone application’s catch-all static server at the portal root.
+`pnpm --dir dashboard build:snapshot` builds the public viewer into `dashboard/dist/`. It needs no API, credentials or project session. Publish that directory to a static host. The build emits directory indexes for the benchmark sections and each archived product, so direct product links also work on servers without a history rewrite. For deployments beneath a URL prefix, set Vite's base when building the canonical application.
 
-The PR wraps all routes in `ensureSession()`, and the shell queries projects/capabilities. A static benchmark-only build needs a route boundary that can load public assets independently of these calls. The portal server also needs HTML navigation fallback for `/benchmarks/products/:id` and project deep links. FastAPI’s existing `StaticFiles(html=True)` serves directory indexes and does not supply this SPA fallback. API errors and missing asset paths must retain their real HTTP status.
+```sh
+VITE_BENCHMARK_SNAPSHOT_ONLY=true pnpm --dir apps/web exec vite build --base=/research/
+```
 
-## Delivery and acceptance
+## Acceptance checks
 
-1. This change supplies `venturelab.benchmarks.service.benchmark_router(database, *, runner=None)`. The standalone server registers the canonical prefix and old aliases over the same snapshot store. In PR #1, the builder can call `app.include_router(benchmark_router(benchmark_db_path))` before the static mount, using the workbench’s existing cookie/origin middleware. Apply additional host dependencies through `include_router(..., dependencies=[...])` as needed. Use the existing benchmark database file. Register only this public router in the portal.
-2. Move the benchmark components into the portal and verify routes, source inspection and CSV exports against the same archived snapshot. The snapshot in `367b547` contains 15 cases, 34 comparisons (6 exact, 15 consistent with rounding, 9 different, 4 unknown) and eight controlled trials. Require parity for each row’s unit, basis, reported value, signed difference, authority, source date, URL, page or table locator, limitations and unknown reason. Preserve unavailable values as unknown and show each trial’s expected and actual outcome. Future data versions may legitimately change these counts.
-3. Exercise both modes. In static mode, open a nested product link directly with the project API disconnected. In live mode, seed once, rerun twice, restart, reopen both IDs, and verify a failed run preserves the last completed dataset. Switch between a real-product benchmark and a fictional project, a project handoff and a download. Verify independent navigation, permissions, refresh and appropriate labels in each context.
-4. Retire the second application shell, dependency install and build instructions after the combined build, keyboard/mobile flows, legacy hash links, API tests and persisted history all pass. Preserve the static distribution capability and the existing database. These are migration acceptance checks. The integrated portal has not yet been built or exercised by this decision.
+The browser tests in `apps/web/e2e/benchmark-workbench.spec.ts` exercise saved-run selection, reruns, CSV exports, product deep links, a missing project API and mobile navigation. `run-history.spec.ts` exercises explicit project consent, pause/resume, cancellation during a disconnected event stream and frozen-brief comparison. The backend tests in `tests/test_portal_benchmarks.py` and `tests/test_benchmark_service.py` check stored snapshot compatibility, session enforcement, failures, concurrent saves and asset errors.

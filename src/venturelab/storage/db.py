@@ -44,3 +44,6 @@ def upgrade_database(settings: Settings) -> None:
     config.set_main_option("script_location", str(ini.parent))
     config.set_main_option("sqlalchemy.url", sqlite_url(database))
     command.upgrade(config, "head")
+    from venturelab.workflow import Workflow
+
+    Workflow(database)

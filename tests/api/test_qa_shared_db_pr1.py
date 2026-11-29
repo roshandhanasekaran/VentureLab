@@ -40,7 +40,7 @@ def test_migrations_do_not_build_schema_from_the_live_orm() -> None:
 
 def test_dashboard_run_and_core_workflow_agree_on_one_run_id(settings) -> None:
     origin = {"Origin": "http://127.0.0.1:5173"}
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
         client.get("/api/session", headers=origin)
         client.headers.update(origin)
         seeded = client.post("/api/demo/seed").json()

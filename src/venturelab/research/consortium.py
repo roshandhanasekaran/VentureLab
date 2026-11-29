@@ -107,8 +107,7 @@ def materialise(
                 )
             ],
         )
-        store.save_organisation(organisation)
-        organisations.append(organisation)
+        organisations.append(store.save_organisation(organisation))
     relationships: list[Relationship] = []
     for organisation_id, role in role_by_id.items():
         if role == "funder":
@@ -141,8 +140,7 @@ def materialise(
             sources=[SourceRef(source_id=source.source_id, version=source.version, locator=edge_locator)],
             confidence_rationale=f"{rationale} The supporting field is {edge_locator}.",
         )
-        store.save_relationship(relationship)
-        relationships.append(relationship)
+        relationships.append(store.save_relationship(relationship))
     payload = {
         "provider": draft.provider,
         "external_id": draft.external_id,
@@ -166,7 +164,7 @@ def materialise(
     store.save_consortium(
         project_id=project_id,
         record_id=record_id,
-        version=1,
+        version=source.version,
         external_id=draft.external_id,
         grant_contribution=_money(draft.grant_contribution),
         total_cost=_money(draft.total_cost),

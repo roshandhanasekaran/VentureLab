@@ -115,7 +115,7 @@ class JudgmentLog:
                     judgment_id, project_id, run_id, entity_ref, question_set_pin, question_id,
                     model, request_id, input_hash, answers_json, latency_ms, input_tokens,
                     cost_usd, status, reason, demo, created_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(judgment_id) DO NOTHING""",
                 [
                     (
                         row.judgment_id,

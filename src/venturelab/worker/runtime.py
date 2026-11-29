@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from venturelab.services.operations import add_event, execute_task, refresh_run_status
 from venturelab.settings import Settings
 from venturelab.storage.orm import JobRow, RunRow, TaskRow
-from venturelab.util import utcnow
+from venturelab.util import new_id, utcnow
 
 
 def _plus(seconds: int) -> str:
@@ -25,7 +25,14 @@ def _plus(seconds: int) -> str:
     )
 
 
+def _lock_legacy_queue(session):
+    connection = session.connection().connection.driver_connection
+    if not connection.in_transaction:
+        connection.execute("BEGIN IMMEDIATE")
+
+
 def recover_expired(session: Session) -> int:
+    _lock_legacy_queue(session)
     now = utcnow()
     recovered = 0
     jobs = session.scalars(select(JobRow).where(JobRow.status == "leased")).all()
@@ -44,18 +51,21 @@ def recover_expired(session: Session) -> int:
 
 
 def lease_one(session: Session) -> JobRow | None:
+    _lock_legacy_queue(session)
     jobs = session.scalars(select(JobRow).where(JobRow.status == "queued").order_by(JobRow.created_at)).all()
     for job in jobs:
         if job.run_id:
             run = session.get(RunRow, job.run_id)
-            if run is not None and run.status in {"paused", "cancelled", "cancel_requested"}:
+            if run is not None and (
+                run.runtime == "workflow-v1" or run.status in {"paused", "cancelled", "cancel_requested"}
+            ):
                 continue
         if job.task_id:
             task = session.get(TaskRow, job.task_id)
             if task is None or not _dependencies_succeeded(session, task):
                 continue
         job.status = "leased"
-        job.lease_owner = "local-worker"
+        job.lease_owner = new_id("worker")
         job.lease_expires_at = _plus(30)
         job.attempts = int(job.attempts or 0) + 1
         job.updated_at = utcnow()
@@ -82,8 +92,16 @@ def process_available(session_factory, settings: Settings, limit: int = 25) -> i
     finally:
         session.close()
 
+    from venturelab.workflow import Workflow
+
+    from .project import step
+
+    workflow = Workflow(settings.app_db)
     processed = 0
     for _ in range(limit):
+        if step(session_factory, settings, workflow):
+            processed += 1
+            continue
         session = session_factory()
         job_id = None
         try:
@@ -92,6 +110,7 @@ def process_available(session_factory, settings: Settings, limit: int = 25) -> i
                 session.rollback()
                 break
             job_id = job.id
+            owner = job.lease_owner
             session.commit()
         except Exception:
             session.rollback()
@@ -101,7 +120,16 @@ def process_available(session_factory, settings: Settings, limit: int = 25) -> i
 
         session = session_factory()
         try:
+            _lock_legacy_queue(session)
             job = session.get(JobRow, job_id)
+            if (
+                job is None
+                or job.status != "leased"
+                or job.lease_owner != owner
+                or job.lease_expires_at <= utcnow()
+            ):
+                session.rollback()
+                continue
             task = session.get(TaskRow, job.task_id) if job and job.task_id else None
             if task is None:
                 raise RuntimeError("Leased job has no task.")
@@ -114,20 +142,21 @@ def process_available(session_factory, settings: Settings, limit: int = 25) -> i
             processed += 1
         except Exception as exc:
             session.rollback()
-            _fail_job(session_factory, job_id, exc)
+            _fail_job(session_factory, job_id, owner, exc)
             processed += 1
         finally:
             session.close()
     return processed
 
 
-def _fail_job(session_factory, job_id: str | None, exc: Exception) -> None:
+def _fail_job(session_factory, job_id: str | None, owner: str, exc: Exception) -> None:
     if job_id is None:
         return
     session = session_factory()
     try:
+        _lock_legacy_queue(session)
         job = session.get(JobRow, job_id)
-        if job is None:
+        if job is None or job.status != "leased" or job.lease_owner != owner:
             return
         job.status = "failed"
         job.last_error = str(exc)[:500]

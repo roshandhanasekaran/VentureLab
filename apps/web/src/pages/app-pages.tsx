@@ -1,3 +1,7 @@
+import { RunStart } from "./run-start";
+import { SourceReader } from "@/pages/source-reader";
+import { SkillAdvice } from "@/features/skill-advice/SkillAdvice";
+import { CompareRunInputs, RetryTask, RunDetails, TaskOutput } from "./run-detail";
 import { api, ApiError, gbp, type Artifact, type Capabilities, type Claim, type Finding, type Project, type Run, type Source } from "@/api/client";
 import { StatusText } from "@/components/status-text";
 import { EmptyState, ErrorAlert, LoadingRows } from "@/components/states";
@@ -90,6 +94,7 @@ export function ProjectsPage({ creating = false }: { creating?: boolean }) {
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       navigate(`/p/${result.project_id}`);
     },
+    onError: (error: Error) => toast.error(error.message),
   });
   const rows = projects.data?.projects ?? [];
   return (
@@ -97,7 +102,7 @@ export function ProjectsPage({ creating = false }: { creating?: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1>Projects</h1>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => seed.mutate()}>
+          <Button variant="outline" disabled={seed.isPending} onClick={() => seed.mutate()}>
             Load fictional case
           </Button>
           <Button onClick={() => navigate("/projects/new")}>Create project</Button>
@@ -308,26 +313,12 @@ export function BriefPage() {
 export function InputsPage() {
   const { projectId = "" } = useParams();
   const detail = useDetail(projectId);
-  const navigate = useNavigate();
-  const start = useMutation({
-    mutationFn: () =>
-      api<Run>(`/api/projects/${projectId}/runs`, {
-        method: "POST",
-        body: JSON.stringify({ mode: detail.data?.project.fictional ? "fixture" : "assisted", workflow: "example" }),
-      }),
-    onSuccess: (run) => navigate(`/p/${projectId}/runs/${run.id}`),
-    onError: (error: Error) => toast.error(error.message),
-  });
   const assumptions = detail.data?.assumptions ?? [];
   const sources = detail.data?.sources ?? [];
   return (
     <Region query={detail} label="inputs">
-      <div className="flex items-center justify-between gap-3">
-        <h1>Sources and assumptions</h1>
-        <Button disabled={!sources.length || start.isPending} title={sources.length ? "" : "Add a source first"} onClick={() => start.mutate()}>
-          Start run
-        </Button>
-      </div>
+      <h1>Sources and assumptions</h1>
+      {detail.data && <RunStart key={projectId} projectId={projectId} fixture={detail.data.project.fictional}/>}
       <h2 className="mt-6 text-section font-semibold">Sources</h2>
       {sources.length === 0 ? (
         <EmptyState title="No sources" body="Import the brief or add a document." />
@@ -389,7 +380,12 @@ export function InputsPage() {
 export function RunsPage() {
   const { projectId = "", runId } = useParams();
   const runs = useRuns(projectId);
-  const selected = runs.data?.runs.find((item) => item.id === runId) ?? runs.data?.runs[0];
+  const requestedId = runId || runs.data?.runs[0]?.id;
+  const details = useQuery({
+    queryKey: ["run", requestedId], enabled: Boolean(requestedId),
+    queryFn: () => api<Run>("/api/runs/" + encodeURIComponent(requestedId!)),
+  });
+  const selected = details.data?.project_id === projectId ? details.data : undefined;
   return (
     <Region query={runs} label="runs">
       <h1>Runs</h1>
@@ -424,7 +420,7 @@ export function RunsPage() {
                 {selected?.tasks.map((task) => (
                   <tr key={task.id} className="h-11 border-t border-border">
                     <td className="pl-6">
-                      {task.status === "waiting_native" ? (
+                      {(["waiting_native", "dispatch_unknown"].includes(task.status) && ["assisted","native_webhook"].includes(selected.mode)) ? (
                         <Link to={`/p/${projectId}/runs/${selected.id}/tasks/${task.id}/handoff`}>{task.skill}</Link>
                       ) : (
                         task.skill
@@ -433,6 +429,8 @@ export function RunsPage() {
                     <td>{task.role}</td>
                     <td>
                       <StatusText value={task.status} />
+                      {["succeeded", "partial", "failed"].includes(task.status) && <TaskOutput task={task} />}
+                      <RetryTask task={task} run={selected}/>
                     </td>
                   </tr>
                 ))}
@@ -451,12 +449,15 @@ export function RunsPage() {
               </div>
               <div>
                 <dt className="micro">Cost</dt>
-                <dd>No live meter is connected. This is not zero.</dd>
+                <dd>{selected.mode === "fixture" ? "No provider charges for this fixture." : "Usage amount unknown."}</dd>
               </div>
             </dl>
           )}
         </div>
       )}
+      {details.isError && <ErrorAlert error={details.error}/>}
+      {details.data && !selected && <p role="alert">This run belongs to a different project.</p>}
+      {selected && <RunDetails key={selected.id} run={selected} />}
     </Region>
   );
 }
@@ -465,6 +466,18 @@ export function HandoffPage() {
   const { projectId = "", runId = "", taskId = "" } = useParams();
   const [outcome, setOutcome] = useState<string>("");
   const [fileName, setFileName] = useState("");
+  const [decision, setDecision] = useState("");
+  const queries = useQueryClient();
+  const detail = useQuery({queryKey:["run",runId],queryFn:()=>api<Run>("/api/runs/"+encodeURIComponent(runId))});
+  const capabilities = useQuery({queryKey:["capabilities"], queryFn:()=>api<Capabilities>("/api/capabilities")});
+  const current = detail.data?.project_id === projectId ? detail.data.tasks.find(t=>t.id===taskId) : undefined;
+  const routine = detail.data?.mode === "native_webhook";
+  const canDispatch = Boolean(current?.can_dispatch && routine && capabilities.data?.modes.webhook?.enabled);
+  const submit = useMutation({
+    mutationFn:()=>api<{dispatch_state:string}>("/api/tasks/"+encodeURIComponent(taskId)+"/dispatch",{method:"POST"}),
+    onSuccess:result=>{ setOutcome(result.dispatch_state==="started" ? "The routine acknowledged the task. Import its result when available." : "Dispatch state: " + result.dispatch_state); },
+    onSettled:()=>{void queries.invalidateQueries({queryKey:["run",runId]});},
+  });
   async function download() {
     const response = await fetch(`/api/tasks/${taskId}/export`, { credentials: "include" });
     if (!response.ok) {
@@ -492,7 +505,8 @@ export function HandoffPage() {
         }
       }
     }
-    const response = await fetch(`/api/tasks/${taskId}/results`, {
+    const suffix = current?.stage === "independent_review" && decision ? "?review_decision=" + encodeURIComponent(decision) : "";
+    const response = await fetch(`/api/tasks/${taskId}/results` + suffix, {
       method: "POST",
       credentials: "include",
       headers: { "Idempotency-Key": crypto.randomUUID() },
@@ -503,16 +517,22 @@ export function HandoffPage() {
       setOutcome(`${body.error_code || "error"}: ${body.message || "Import failed."}`);
       return;
     }
+    void queries.invalidateQueries({queryKey:["run",runId]});
+    void queries.invalidateQueries({queryKey:["history"]});
     setOutcome(body.status === "duplicate" ? "Already imported. Nothing changed." : body.status || "accepted");
   }
+  if (detail.isPending) return <LoadingRows label="handoff" />;
+  if (detail.isError) return <ErrorAlert error={detail.error} />;
+  if (!current) return <p role="alert">This task is unavailable in this project and run.</p>;
   return (
     <div className="max-w-[72ch] space-y-6">
       <h1>Grok handoff</h1>
-      <p className="text-sm text-muted-foreground">Assisted handoff targets native Grok Bot. Nothing is dispatched unless a webhook is configured, and this screen does not show a Dispatch button.</p>
+      <p className="text-sm text-muted-foreground">{routine ? "Native routine dispatch and result receipt are recorded separately." : "Export the task to Grok and return the completed result to this project."}</p>
+      {routine && <section className="space-y-2"><h2 className="text-section font-semibold">Routine dispatch</h2><p>Current state: {current.dispatch_state.replaceAll("_"," ")}</p>{canDispatch && <Button disabled={submit.isPending} onClick={()=>submit.mutate()}>Dispatch to Grok routine</Button>}{submit.isError && <ErrorAlert error={submit.error}/>}</section>}
       <section>
         <h2 className="text-section font-semibold">1. Export the task bundle</h2>
         <p className="mt-1 font-mono text-xs">Task {taskId}</p>
-        <Button className="mt-3" onClick={() => void download()}>
+        <Button className="mt-3" disabled={routine || current.status !== "waiting_native"} onClick={() => void download()}>
           Download bundle (.zip)
         </Button>
       </section>
@@ -522,6 +542,7 @@ export function HandoffPage() {
       </section>
       <section>
         <h2 className="text-section font-semibold">3. Import the result</h2>
+        {current.stage === "independent_review" && <label className="block text-sm">Your review decision<select className="ml-2 rounded border bg-background p-1" value={decision} onChange={e=>setDecision(e.target.value)}><option value="">Select a decision</option><option value="accept">Accept</option><option value="repair">Request repair</option></select></label>}
         <label className="mt-3 inline-flex h-10 cursor-pointer items-center rounded-md border border-dashed border-input px-3 text-sm">
           Choose result JSON or ZIP
           <input
@@ -529,10 +550,11 @@ export function HandoffPage() {
             aria-label="Import Grok result"
             type="file"
             accept=".json,.zip"
+            disabled={current.stage === "independent_review" && !decision || routine && !["started","dispatch_unknown"].includes(current.dispatch_state)}
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) {
-                void importFile(file);
+                void importFile(file).catch(() => setOutcome("Could not read or import this result."));
               }
             }}
           />
@@ -625,6 +647,8 @@ export function EvidencePage() {
           </div>
         </div>
       )}
+    <SourceReader key={projectId} projectId={projectId} claimId={selected?.id} />
+    <SkillAdvice projectId={projectId} />
     </Region>
   );
 }
@@ -810,6 +834,7 @@ export function DownloadsPage() {
               <tr key={artifact.id} className="h-11 border-t border-border">
                 <td data-label="File">
                   <a href={artifact.download_path}>{artifact.filename}</a>
+                  {artifact.pdf_path && <a className="block text-xs underline" href={artifact.pdf_path} target="_blank" rel="noreferrer" aria-label={"Open PDF preview of " + artifact.filename}>Open PDF preview</a>}
                 </td>
                 <td data-label="Freshness">
                   <StatusText value={artifact.freshness} />
@@ -846,7 +871,7 @@ export function HistoryPage() {
   });
   const [picked, setPicked] = useState<string[]>([]);
   const runs = history.data?.runs ?? [];
-  const chosen = runs.filter((run) => picked.includes(run.id));
+  const chosen = picked.map(id => runs.find(run => run.id === id)).filter((run): run is HistoryRun => Boolean(run));
   const sameProject = chosen.length === 2 && chosen[0].project_id && chosen[0].project_id === chosen[1].project_id;
   const compared = useQuery({
     queryKey: ["project", chosen[0]?.project_id, "compare"],
@@ -893,7 +918,7 @@ export function HistoryPage() {
                     }
                   />
                 </td>
-                <td>{run.title || run.id}</td>
+                <td>{run.project_id ? <Link to={`/p/${run.project_id}/runs/${run.id}`}>{run.title || run.id}</Link> : run.title || run.id}</td>
                 <td>{run.mode}</td>
                 <td>
                   <StatusText value={run.status} />
@@ -910,7 +935,8 @@ export function HistoryPage() {
           <p className="mt-2">
             {chosen[0].title || chosen[0].id} ({chosen[0].mode}, {chosen[0].status}) and {chosen[1].title || chosen[1].id} ({chosen[1].mode}, {chosen[1].status}).
           </p>
-          {assumptionDiffs.length === 0 ? (
+          <CompareRunInputs first={chosen[0]} second={chosen[1]} />
+          {sameProject && (chosen[0].runtime !== "workflow-v1" || chosen[1].runtime !== "workflow-v1") && compared.isSuccess && leftAssumption && rightAssumption && (assumptionDiffs.length === 0 ? (
             <p className="mt-2 text-muted-foreground">No differing assumption fields were stored for this pair.</p>
           ) : (
             <table className="mt-3 w-full">
@@ -932,7 +958,7 @@ export function HistoryPage() {
                 ))}
               </tbody>
             </table>
-          )}
+          ))}
         </div>
       )}
     </Region>
@@ -974,44 +1000,5 @@ export function SettingsPage() {
         </tbody>
       </table>
     </Region>
-  );
-}
-
-export function Release2Page() {
-  return (
-    <div className="max-w-[72ch] space-y-3">
-      <h1>Release 2</h1>
-      <p className="text-sm">Signals, Organisations, Customer discovery and Learning stay in the product as later work. Adapters are present and off unless research live mode is set. The learning page lists PR #2's nine concepts. It does not store understands or grant mastery.</p>
-      <Button variant="outline" asChild>
-        <Link to="/learning">Open the learning skill</Link>
-      </Button>
-    </div>
-  );
-}
-
-export function LearningRoute() {
-  const learning = useQuery({
-    queryKey: ["learning"],
-    queryFn: () =>
-      api<{
-        demo_label: string;
-        note: string;
-        concepts: { concept_id: string; skill_id: string; title?: string }[];
-      }>("/api/learning"),
-  });
-  return (
-    <div className="space-y-4">
-      <h1>Learning</h1>
-      <p className="text-sm text-muted-foreground">
-        Release 2. This page lists PR #2's concepts and skill ids. Mastery stays on that curriculum store. {learning.data?.demo_label}. {learning.data?.note} This page does not set understands, and it does not mark a concept mastered.
-      </p>
-      <ul className="space-y-2 text-sm">
-        {(learning.data?.concepts ?? []).map((entry) => (
-          <li key={entry.concept_id}>
-            {entry.title || entry.concept_id}. Skill: {entry.skill_id}. Mastery is recorded on the project lesson route after PR #2 lands.
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
