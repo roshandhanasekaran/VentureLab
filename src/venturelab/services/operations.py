@@ -715,14 +715,11 @@ def create_workflow_run(session: Session, settings: Settings, project_id: str, p
     session.flush()
     add_event(session, run, "tasks_planned", "planner", {"tasks": list(key_to_id.values())})
     session.commit()
-    from venturelab.workflow.engine import Workflow
-
-    try:
-        Workflow(settings.app_db).admit(project.id, run.id, manifest_hash, mode, max_parallel=1)
-    except ValueError as exc:
-        raise AppError("workflow_admit_failed", "The core workflow rejected this run.", 409) from exc
     body = public_run(session, run)
-    body["core_snapshot"] = Workflow(settings.app_db).snapshot(run.id)
+    # A core run is created only by run_graph_fixture, which also advances it.
+    # Admitting here left a wf_run that this queue never claims.
+    body["core_snapshot"] = None
+    body["core_run"] = "not_admitted"
     return body
 
 

@@ -84,9 +84,10 @@ def test_event_stream_reconnect_does_not_repeat_the_cursor(client) -> None:
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": "fixture", "workflow": "example"}
     ).json()
-    assert run["core_snapshot"]["run_id"] == run["id"]
+    assert run["core_run"] == "not_admitted"
+    assert run["core_snapshot"] is None
     history = client.get(f"/api/runs/{run['id']}/events/history").json()
-    assert history["core_events"]
+    assert history["core_events"] == []
     first = history["events"][0]["seq"]
     with client.stream(
         "GET", f"/api/runs/{run['id']}/events", headers={"Last-Event-ID": str(first)}
@@ -126,7 +127,7 @@ def test_expired_job_lease_returns_to_the_queue(settings) -> None:
     session.close()
 
 
-def test_run_admission_is_visible_to_the_core_workflow(settings) -> None:
+def test_dashboard_run_does_not_leave_an_unadvanced_core_run(settings) -> None:
     application = create_app(settings)
     from fastapi.testclient import TestClient
 
@@ -163,8 +164,18 @@ def test_run_admission_is_visible_to_the_core_workflow(settings) -> None:
             f"/api/projects/{project['id']}/runs",
             json={"mode": "fixture", "workflow": "example"},
         ).json()
-    from venturelab.workflow.engine import Workflow
+        from venturelab.worker.runtime import process_available
 
-    snapshot = Workflow(settings.app_db).snapshot(run["id"])
-    assert snapshot["project_id"] == project["id"]
-    assert snapshot["mode"] == "fixture"
+        process_available(application.state.session_factory, settings)
+        import sqlite3
+
+        connection = sqlite3.connect(settings.app_db)
+        row = connection.execute("SELECT run_id FROM wf_runs WHERE run_id=?", (run["id"],)).fetchone()
+        connection.close()
+        assert row is None
+        graph = test_client.post("/api/graph/fixture")
+        assert graph.status_code == 200
+        snapshot = graph.json()["snapshot"]
+        assert snapshot["run_id"] == "dashboard-graph-fixture"
+        assert snapshot["status"] == "succeeded"
+        assert any(task["status"] == "succeeded" for task in snapshot["tasks"])

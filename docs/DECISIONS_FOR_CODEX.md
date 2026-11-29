@@ -4,11 +4,12 @@ Astra's commit `7f916de` is the core. The dashboard does not replace `workflow/e
 
 ## Two layers — question for Astra and Roshan
 
-**Status: open. Please decide before merge.**
+**Status: open. Roshan and Astra make the final call. The interim below only stops orphan core runs.**
 
 What the HTTP service now calls on the same SQLite file:
 
-- `Workflow.admit` when `POST /api/projects/{id}/runs` commits. The response includes `core_snapshot`. Event history also returns `core_events` from `Workflow.events`.
+- `POST /api/projects/{id}/runs` does **not** call `Workflow.admit`. That call created a `wf_run` the dashboard queue never claims. `core_snapshot` is null and `core_run` is `not_admitted`.
+- `POST /api/graph/fixture` calls `run_graph_fixture`, which admits and advances a core run to `succeeded` for the fictional case.
 - `CostLedger.summary` for `GET /api/costs`. The dashboard reservation table and `costs/ledger.py` are gone. A disabled policy raises `BudgetDenied`.
 - `customer_value`, `customer_scenarios`, and `vendor_forecast` for finance. The workbook formulas are a spreadsheet of those inputs, with cached results so an offline viewer is not shown zero.
 
@@ -16,7 +17,7 @@ What the application still owns, which matches the last paragraph of `docs/api-c
 
 What is still a second implementation, and why it was not switched in this change:
 
-- The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. `Workflow.admit` creates Astra's stage graph beside that queue. The local worker does not `claim` or `complete` those stages. Replacing the queue means changing the fixture tasks the UI and the export tests already run.
+- The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. It no longer also admits an Astra stage graph. The open question is whether those dashboard task statuses should be written into `Workflow` (`claim` / `complete`) or whether the UI should show only `run_graph_fixture` runs.
 - Task ZIP export and result import are still the dashboard bundle. `export_native_task` and `import_native_result` need source grants, a workflow manifest hash, and a native `TaskResult`. Uploaded briefs are not those records yet.
 - Assumption versions are still `assumptions` rows. `RevisionStore` is not the list the finance page reads.
 
