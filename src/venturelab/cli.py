@@ -158,7 +158,7 @@ def main():
         from venturelab.api.app import create_app
         from venturelab.settings import Settings
 
-        application = create_app(Settings(_env_file=None))
+        application = create_app(Settings(_env_file=None), serve_frontend=False)
         destination = Path(args.path)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(

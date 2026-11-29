@@ -126,7 +126,7 @@ class PreferenceIn(BaseModel):
     pinned_project_ids: list[str] | None = None
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, serve_frontend: bool = True) -> FastAPI:
     settings = settings or get_settings()
     settings.assert_safe_bind()
 
@@ -649,9 +649,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return result
 
     dist = Path("apps/web/dist")
-    if dist.exists():
+    if serve_frontend and dist.exists():
         app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
-    else:
+    elif serve_frontend:
 
         @app.get("/")
         def root():
