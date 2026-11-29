@@ -36,7 +36,7 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | Route | Release | Core call today |
 | --- | --- | --- |
 | `GET /api/health`, `GET /api/session`, `GET /api/capabilities` | 1 | Application. Capabilities report `paid_api_enabled` from settings. |
-| `GET/POST/PATCH /api/projects`, documents, sources | 1 | Application CRUD and file extraction. `POST /api/projects/{id}/documents` is provisional: PR #2's document store is the proposed main record, and evidence here should link to its chunks after that decision. Responses set `record_status` to `provisional`. |
+| `GET/POST/PATCH /api/projects`, documents, sources | 1 | Application CRUD. `POST /api/projects/{id}/documents` clashes with PR #2. Provisional lead decision, awaiting Roshan and Astra: PR #2's store is the main record. The route delegates there when that package is installed. Until then responses set `record_status` to `provisional` and `canonical_store` to `pr2_pending`. |
 | `POST /api/projects/{id}/runs` | 1 | Dashboard planner and job queue. It calls `Workflow.admit`, then mirrors the dashboard status into that core run so the snapshot agrees. It does not call `claim` or `complete`. `POST /api/graph/fixture` is the call that drives `run_graph_fixture`. |
 | `GET /api/runs/{id}/events/history` | 1 | Dashboard `run_events`, plus `core_events` from `Workflow.events`. The cursors are separate. |
 | `GET /api/runs/{id}/events` | 1 | SSE transport over the dashboard event log. `Last-Event-ID` skips that cursor. It does not replace `Workflow.events`. |

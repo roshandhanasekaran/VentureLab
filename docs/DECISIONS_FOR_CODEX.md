@@ -46,7 +46,7 @@ The published product comparisons and the fictional project case stay different 
 
 Learning keeps PR #2's model: nine concepts (`entrepreneurship`, `team-dynamics`, `opportunity-evaluation`, `intellectual-property`, `business-models`, `routes-to-market`, `investor-readiness`, `venture-progression`, `supplemental-finance`), the `cur_mastery` table, and Astra skill ids. `GET /api/learning` only lists that catalog. The ignored `understands` field and `PUT /api/learning/{concept}` are gone. This service does not mark a concept mastered. When `venturelab.curriculum` is on the branch, the catalog is read from that module. Explanations and assessments stay on `GET/POST /api/projects/{id}/learning/{concept_id}`.
 
-`POST /api/projects/{id}/documents` stays mounted and is marked `record_status: provisional`. Both PRs claim that path. The proposed decision is that PR #2's document store becomes the main record, and claims on this branch link to its chunks. Until you confirm that, the dashboard still stores an extracted source of its own.
+`POST /api/projects/{id}/documents` is a route clash. PR #1 accepts a dashboard file or pasted brief and stores a provisional source. PR #2's `upload_document` takes `media_type`, `category`, `fictional`, and `permitted_processing`, and writes `doc_documents`. Provisional lead decision, awaiting Roshan and Astra: PR #2's document store is the main record. This route calls that store when `venturelab.documents` is installed. Until then the response stays `record_status: provisional` and `canonical_store: pr2_pending`. Evidence on this branch should link to PR #2's chunks after the decision is confirmed.
 
 ## Two layers — Astra's call on the status mirror
 

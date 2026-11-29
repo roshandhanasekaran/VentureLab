@@ -32,5 +32,10 @@ def test_create_project_and_import_brief(client) -> None:
         json={"filename": "brief.md", "text": "A fictional practice brief."},
     )
     assert uploaded.status_code == 201
+    assert uploaded.json()["record_status"] == "provisional"
+    assert uploaded.json()["canonical_store"] == "pr2_pending"
+    from venturelab.services.operations import canonical_document_store
+
+    assert canonical_document_store() == "provisional_dashboard_source"
     sources = client.get(f"/api/projects/{project['id']}/sources")
     assert sources.json()["sources"][0]["title"] == "brief.md"

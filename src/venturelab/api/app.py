@@ -329,20 +329,27 @@ def create_app(settings: Settings | None = None, *, serve_frontend: bool = True)
         text: str | None = Form(default=None),
         filename: str | None = Form(default=None),
     ):
+        # Provisional, awaiting Roshan and Astra. PR #2's document store is the
+        # main record. This handler calls that store when the package is installed.
         if upload is not None:
             content = await upload.read()
             name = upload.filename or "upload.txt"
-            return ops.add_document(session, settings, project_id, name, content)
+            return ops.accept_project_document(session, settings, project_id, name, content)
         if text is None:
             raise AppError("empty_document", "Provide a file or text.", 422)
-        return ops.add_document(
-            session, settings, project_id, filename or "brief.md", text.encode("utf-8"), text=text
+        return ops.accept_project_document(
+            session,
+            settings,
+            project_id,
+            filename or "brief.md",
+            text.encode("utf-8"),
+            text=text,
         )
 
     @app.post("/api/projects/{project_id}/documents/text", status_code=201)
     def documents_text(project_id: str, payload: dict, session: Session = Depends(db)):
         text = payload.get("text") or ""
-        return ops.add_document(
+        return ops.accept_project_document(
             session,
             settings,
             project_id,

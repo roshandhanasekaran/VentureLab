@@ -241,6 +241,70 @@ def list_projects(
     return {"projects": [public_project(row) for row in rows], "next_cursor": next_cursor}
 
 
+def canonical_document_store() -> str:
+    """PR #2 owns the document record once its package is installed."""
+    try:
+        from venturelab.curriculum.backend import upload_document
+        from venturelab.documents import DocumentStore
+    except ImportError:
+        return "provisional_dashboard_source"
+    del upload_document, DocumentStore
+    return "pr2_document_store"
+
+
+def accept_project_document(
+    session: Session,
+    settings: Settings,
+    project_id: str,
+    filename: str,
+    content: bytes,
+    *,
+    text: str | None = None,
+) -> dict:
+    """Store an upload. Use PR #2's store when it is importable; otherwise keep a provisional source."""
+    project = get_project(session, project_id)
+    delegated = _store_with_pr2(
+        settings, project, filename, content if content else (text or "").encode("utf-8")
+    )
+    if delegated is not None:
+        return delegated
+    stored = add_document(session, settings, project_id, filename, content, text=text)
+    stored["canonical_store"] = "pr2_pending"
+    return stored
+
+
+def _store_with_pr2(settings: Settings, project: ProjectRow, filename: str, content: bytes) -> dict | None:
+    try:
+        from venturelab.curriculum.backend import upload_document
+        from venturelab.documents import DocumentStore
+    except ImportError:
+        return None
+    if not content:
+        raise AppError("empty_document", "Provide a file or text.", 422)
+    lower = filename.lower()
+    if lower.endswith(".pdf") or content.startswith(b"%PDF-"):
+        media_type = "application/pdf"
+    elif lower.endswith(".md"):
+        media_type = "text/markdown"
+    else:
+        media_type = "text/plain"
+    stored = upload_document(
+        DocumentStore(settings.app_db),
+        project.id,
+        data=content,
+        body={
+            "media_type": media_type,
+            "category": "working_assumptions",
+            "fictional": bool(project.fictional),
+            "permitted_processing": ["local"],
+            "filename": filename,
+        },
+    )
+    stored["record_status"] = "canonical"
+    stored["canonical_store"] = "pr2_document_store"
+    return stored
+
+
 def add_document(
     session: Session,
     settings: Settings,
@@ -330,9 +394,11 @@ def public_source(row: SourceRow) -> dict:
         "created_at": row.created_at,
         "excerpt": (row.extracted_text or "")[:600],
         "record_status": "provisional",
+        "canonical_store": "pr2_pending",
         "pending_decision": (
-            "PR #2's document store is the proposed main record. "
-            "Evidence on this branch should link to its chunks after that decision."
+            "Provisional lead decision, awaiting Roshan and Astra: "
+            "PR #2's document store is the main record. "
+            "This dashboard source is temporary until that store is mounted."
         ),
         **labels,
     }
