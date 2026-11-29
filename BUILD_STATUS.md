@@ -103,7 +103,7 @@ The cost view now reads `CostLedger`. Document ingestion still does not create A
 
 ## Grok continuation · 29 November 2026
 
-Roshan confirmed assisted handoff targets native Grok Bot (Nico) and that the Cambridge pack is not available yet. Layout restyling is waiting for a design spec. Main had no newer Astra commits. The code for this section is commit `3100342` on `cursor/venturelab-foundation-67b4`.
+Roshan confirmed assisted handoff targets native Grok Bot (Nico) and that the Cambridge pack is not available yet. Layout restyling is waiting for a design spec. This section was written when main was `7f916de`. Main later added `d0e097f`. The current results are in the QA section below.
 
 ### Commands run here
 
@@ -133,7 +133,7 @@ LibreOffice recalculation and live calls to Hacker News or any other provider re
 
 ## QA block on PR #1 · 29 November 2026
 
-This section corrects the earlier status. The dashboard does not replace Astra's workflow engine. Creating a run also calls `Workflow.admit`, cost reads call `CostLedger.summary`, and finance calls `customer_value`, `customer_scenarios`, and `vendor_forecast`. The job queue, task ZIP, and assumption list are still the dashboard's. That split is the open question in `docs/DECISIONS_FOR_CODEX.md`.
+Rebased onto Astra's `d0e097f`, which adds twelve skills and `run_graph_fixture`. Those files were kept. The dashboard does not replace that workflow engine. Creating a run also calls `Workflow.admit`, cost reads call `CostLedger.summary`, and finance calls `customer_value`, `customer_scenarios`, and `vendor_forecast`. The job queue, task ZIP, and assumption list are still the dashboard's. That split is the open question in `docs/DECISIONS_FOR_CODEX.md`.
 
 The dashboard database defaults to `data/venturelab-app.sqlite`. Astra's CLI still defaults to `data/venturelab.sqlite`. The usage table is `app_provider_requests`, so both schemas can be initialised on one file. `tests/api/test_shared_database.py` does that in both orders and selects `provider_requests.month`.
 
@@ -147,12 +147,11 @@ The Paid API badge reads `capabilities.paid_api_enabled`. The header DEMO badge 
 
 | Command | Result |
 | --- | --- |
-| `uv sync --locked` | Default install. `langgraph` does not import. |
+| `uv sync --locked` | Passed. LangGraph is installed because Astra put it in the dev group. The earlier note that it does not import applied before `d0e097f`. |
 | `uv run ruff check src tests` | Passed. |
 | `uv run ruff format --check src tests` | Passed. |
-| `uv run pytest -q` | **169 passed, 1 skipped.** The skip is the LangGraph checkpoint test. The skip is not a pass. |
-| `uv run pytest -q --cov=src/venturelab --cov-report=term-missing` | **87%** line coverage. This is a report, not a failing threshold. |
-| `uv sync --locked --extra api` then `uv run pytest tests/worker/test_langgraph_checkpoint.py -q` | **1 passed.** Not the default install. |
+| `uv run pytest -q` | **221 passed, 0 skipped** after the rebase. This includes Astra's skill and graph tests and the dashboard tests. |
+| `uv run pytest -q --cov=src/venturelab --cov-report=term` | **88%** line coverage. This is a report, not a failing threshold. |
 | `uv run pip-audit` | No known vulnerabilities. The local package name is skipped because it is not on PyPI. |
 | `pnpm --dir apps/web test` | 3 passed. The paid badge is checked both off and on. |
 | `pnpm --dir apps/web lint` | 0 errors, 4 warnings. The warnings are `react-refresh/only-export-components` in existing UI files. |

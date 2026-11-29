@@ -28,7 +28,7 @@ Builder code that used to sit in Astra-owned packages now lives under `src/ventu
 
 **Status: provisional.**
 
-`worker/graph.py` compiles a one-node graph with `SqliteSaver` only when the optional `api` extra is installed. The node writes the fictional gross-saving label `14400` once per thread. It does not call xAI. `run_api_workflow` still refuses while paid APIs are disabled. Default `uv sync --locked` does not install the extra, so the checkpoint test is skipped there. CI installs `--extra api` and runs that test separately.
+Astra's `graph_worker.py` is the skill graph. `worker/graph.py` is a separate one-node dashboard checkpoint that writes the fictional gross-saving label `14400` once per thread. It does not call xAI. `run_api_workflow` still refuses while paid APIs are disabled. Current main installs LangGraph in the dev group, so `uv sync --locked` runs the dashboard checkpoint test. It is not a second copy of `run_graph_fixture`.
 
 
 
@@ -46,7 +46,7 @@ Question for Astra: do task identity, assumption versions, and artifact freshnes
 
 **Status: provisional.**
 
-Workflows are two fixed lists in `workflow/planner.py`: `example` and `branch-test`. A SQLite `jobs` table is the queue. The API-mode function in `worker/api_mode.py` refuses to start while paid APIs are disabled, budgets are zero, the key is empty, or the optional `api` extra is not installed. LangGraph is not imported by the default environment.
+The dashboard planner is still two fixed lists in `workflow/planner.py`: `example` and `branch-test`. A SQLite `jobs` table is that queue. Astra's `Workflow` is the stage graph, including the profiles added in `d0e097f`. The API-mode function in `worker/api_mode.py` refuses to start while paid APIs are disabled, budgets are zero, or the key is empty. LangGraph is installed by the current dev group. Paid execution stays off.
 
 Question for Astra: should the example workflow's market task remain `waiting_native` inside a fixture run, or should fixture mode skip the handoff entirely?
 
