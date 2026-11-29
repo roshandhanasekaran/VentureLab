@@ -9,3 +9,7 @@ This repository is intended for development with human contributors and AI codin
 ## Getting started
 
 Project architecture, setup instructions, and development commands will be added as the workflow is defined.
+
+## Implementation plan
+
+Read the complete [VentureLab implementation plan for Grok](docs/VENTURELAB_IMPLEMENTATION_PLAN.md).
