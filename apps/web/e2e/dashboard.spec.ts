@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 const WIDTHS = [1440, 1024, 390] as const;
 
 test("main screens keep the fixture label and pass axe", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/projects");
   await page.getByRole("button", { name: "Load fictional case" }).click();
@@ -50,6 +51,29 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
     }
   }
 
+  for (const width of [768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base);
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    );
+    expect(overflows, `horizontal overflow on overview at ${width}px`).toBe(false);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(base);
+  await page.getByRole("button", { name: "Colour theme" }).click();
+  await page.getByRole("menuitem", { name: "dark" }).click();
+  await expect(page.locator("html")).toHaveAttribute("class", /dark/);
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = "2";
+  });
+  const zoomed = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+  );
+  expect(zoomed, "horizontal overflow at 200% zoom").toBe(false);
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = "";
+  });
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto(base);
   const rail = page.locator("aside");

@@ -191,3 +191,40 @@
         animation: none;
     }
 }
+
+@media (max-width: 767px) {
+    table.as-list thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+    table.as-list,
+    table.as-list tbody,
+    table.as-list tr,
+    table.as-list td {
+        display: block;
+        width: 100%;
+    }
+    table.as-list tr {
+        margin-bottom: 0.75rem;
+        border: 1px solid var(--border);
+        padding: 0.5rem 0.75rem;
+    }
+    table.as-list td {
+        height: auto;
+        border: 0;
+        padding-top: 0.25rem;
+        padding-bottom: 0.25rem;
+    }
+    table.as-list td::before {
+        content: attr(data-label);
+        display: block;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted-foreground);
+    }
+}

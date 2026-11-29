@@ -112,7 +112,7 @@ export function ProjectsPage({ creating = false }: { creating?: boolean }) {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="as-list w-full text-sm">
               <caption className="sr-only">Projects</caption>
               <thead>
                 <tr className="micro text-left">
@@ -127,14 +127,14 @@ export function ProjectsPage({ creating = false }: { creating?: boolean }) {
               <tbody>
                 {rows.map((project) => (
                   <tr key={project.id} className="h-11 border-t border-border">
-                    <td className="pr-3 font-medium">
+                    <td className="pr-3 font-medium" data-label="Name">
                       <Link to={`/p/${project.id}`}>{project.name}</Link>
                     </td>
-                    <td className="hidden max-w-xs truncate pr-3 text-muted-foreground md:table-cell">{project.objective}</td>
-                    <td className="hidden pr-3 lg:table-cell">{project.geography || "Unknown"}</td>
-                    <td className="pr-3">{project.reporting_currency}</td>
-                    <td className="pr-3 text-muted-foreground">{london(project.updated_at)}</td>
-                    <td>{project.data_class === "fixture" ? "DEMO / FIXTURE" : "User"}</td>
+                    <td className="hidden max-w-xs truncate pr-3 text-muted-foreground md:table-cell" data-label="Objective">{project.objective}</td>
+                    <td className="hidden pr-3 lg:table-cell" data-label="Geography">{project.geography || "Unknown"}</td>
+                    <td className="pr-3" data-label="Currency">{project.reporting_currency}</td>
+                    <td className="pr-3 text-muted-foreground" data-label="Updated">{london(project.updated_at)}</td>
+                    <td data-label="Data">{project.data_class === "fixture" ? "DEMO / FIXTURE" : "User"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -215,7 +215,7 @@ export function OverviewPage() {
           </div>
         ))}
       </dl>
-      <div className="mt-6 flex items-center justify-between gap-3">
+      <div className="mt-6 flex items-center justify-between gap-3 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-background max-md:px-4 max-md:py-3">
         <p className="text-sm">Next step: {next.label}.</p>
         <Button asChild>
           <Link to={next.to}>{next.label}</Link>
@@ -583,7 +583,7 @@ export function EvidencePage() {
       ) : (
         <div className="mt-4 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0 overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="as-list w-full text-sm">
               <caption className="sr-only">Claims</caption>
               <thead>
                 <tr className="text-left">
@@ -595,13 +595,13 @@ export function EvidencePage() {
               <tbody>
                 {claims.map((claim) => (
                   <tr key={claim.id} className={`h-11 border-t border-border ${claim.id === selected?.id ? "bg-accent" : ""}`}>
-                    <td>
+                    <td data-label="Claim">
                       <button className="text-left" onClick={() => setParams({ claim: claim.id })}>
                         {claim.assertion}
                       </button>
                     </td>
-                    <td>{claim.provenance_kind}</td>
-                    <td>
+                    <td data-label="Provenance">{claim.provenance_kind}</td>
+                    <td data-label="Support">
                       <StatusText value={claim.support_status} />
                     </td>
                   </tr>
@@ -794,7 +794,7 @@ export function DownloadsPage() {
           <EmptyState title="Nothing to download yet" body="Generate deliverables from Scenarios." />
         </div>
       ) : (
-        <table className="mt-4 w-full text-sm">
+        <table className="as-list mt-4 w-full text-sm">
           <caption className="sr-only">Downloads</caption>
           <thead>
             <tr className="micro text-left">
@@ -808,19 +808,19 @@ export function DownloadsPage() {
           <tbody>
             {artifacts.map((artifact) => (
               <tr key={artifact.id} className="h-11 border-t border-border">
-                <td>
+                <td data-label="File">
                   <a href={artifact.download_path}>{artifact.filename}</a>
                 </td>
-                <td>
+                <td data-label="Freshness">
                   <StatusText value={artifact.freshness} />
                 </td>
-                <td>
+                <td data-label="Formula">
                   <StatusText value={artifact.formula_inspection_status} />
                 </td>
-                <td>
+                <td data-label="Recalculation">
                   <StatusText value={artifact.recalculation_status} />
                 </td>
-                <td className="font-mono text-xs">{shortHash(artifact.content_hash)}</td>
+                <td className="font-mono text-xs" data-label="Checksum">{shortHash(artifact.content_hash)}</td>
               </tr>
             ))}
           </tbody>

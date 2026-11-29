@@ -202,6 +202,24 @@ export function Shell() {
               <div className="px-4">{nav(false)}</div>
             </SheetContent>
           </Sheet>
+          {list.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="max-w-40 truncate md:hidden">
+                  <span className="sr-only">Switch project </span>
+                  {project?.name || "Projects"}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                {list.map((item) => (
+                  <DropdownMenuItem key={item.id} onClick={() => navigate(`/p/${item.id}`)}>
+                    {item.name}
+                    {item.data_class === "fixture" ? " · DEMO / FIXTURE" : ""}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-2 text-sm md:flex">
             <span className="text-muted-foreground">Projects</span>
             {onProjectRoute && project ? (
