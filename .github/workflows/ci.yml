@@ -34,6 +34,11 @@ jobs:
         run: uv run pip-audit
       - name: Install the frontend from the lockfile
         run: pnpm install --frozen-lockfile
+      - name: OpenAPI and schema drift
+        run: |
+          uv run venturelab export-openapi apps/web/openapi.json
+          pnpm --dir apps/web exec openapi-typescript openapi.json -o src/api/schema.ts
+          git diff --exit-code -- apps/web/openapi.json apps/web/src/api/schema.ts
       - name: Frontend unit tests
         run: pnpm --dir apps/web test
       - name: Frontend lint

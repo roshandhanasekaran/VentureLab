@@ -665,7 +665,7 @@ export function ScenariosPage() {
       {!model ? (
         <div className="mt-4">
           {stored.isLoading ? (
-            <LoadingRows />
+            <LoadingRows label="Loading the stored model" />
           ) : (
             <EmptyState title="No calculation yet" body="Choose a scenario. The server recalculates and stores the result." />
           )}

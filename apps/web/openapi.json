@@ -122,23 +122,6 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
-      "LearningNoteIn": {
-        "additionalProperties": false,
-        "properties": {
-          "explanation": {
-            "default": "",
-            "title": "Explanation",
-            "type": "string"
-          },
-          "understands": {
-            "default": false,
-            "title": "Understands",
-            "type": "boolean"
-          }
-        },
-        "title": "LearningNoteIn",
-        "type": "object"
-      },
       "PreferenceIn": {
         "additionalProperties": false,
         "properties": {
@@ -728,6 +711,22 @@
         "summary": "Resolve"
       }
     },
+    "/api/graph/fixture": {
+      "post": {
+        "operationId": "graph_fixture_api_graph_fixture_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Graph Fixture"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -802,53 +801,6 @@
           }
         },
         "summary": "Learning"
-      }
-    },
-    "/api/learning/{concept}": {
-      "put": {
-        "operationId": "put_learning_api_learning__concept__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "concept",
-            "required": true,
-            "schema": {
-              "title": "Concept",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LearningNoteIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Put Learning"
       }
     },
     "/api/preferences": {
@@ -2010,6 +1962,71 @@
         "summary": "Session Route"
       }
     },
+    "/api/skills": {
+      "get": {
+        "operationId": "skills_api_skills_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Skills"
+      }
+    },
+    "/api/skills/{skill_id}/run": {
+      "post": {
+        "operationId": "run_skill_api_skills__skill_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_id",
+            "required": true,
+            "schema": {
+              "title": "Skill Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Skill"
+      }
+    },
     "/api/tasks/{task_id}/dispatch": {
       "post": {
         "operationId": "dispatch_api_tasks__task_id__dispatch_post",
@@ -2119,6 +2136,43 @@
           }
         },
         "summary": "Results"
+      }
+    },
+    "/api/tasks/{task_id}/retry": {
+      "post": {
+        "operationId": "retry_task_api_tasks__task_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Task"
       }
     },
     "/api/worker/fixture-checkpoint": {
