@@ -3,16 +3,25 @@
 from decimal import Decimal
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 
-def test_procedure_refuses_mastery_and_double_counted_roi():
-    text = assert_procedure("venturelab-learning")
-    assert "mastered" in text
-    assert "already" in text or "already-net" in text or "already has the cost subtracted" in text
-    assert "DEMO/FIXTURE" in text
+def test_zero_cost_roi_is_partial_and_not_infinite():
+    from venturelab.skill_tools import run_local_skill
+    from venturelab.skills import SkillRegistry
+
+    registry = SkillRegistry.load()
+    result = run_local_skill(
+        registry,
+        registry.pin("venturelab-learning"),
+        {"fixture": True, "concept": "roi", "annual_benefit": "2400", "annual_cost": "0"},
+    )
+    assert result["output"]["roi_fraction"] is None
+    assert result["output"]["evidence_outcome"] == "insufficient_evidence"
+    assert result["result"]["status"] == "partial"
+    assert result["output"]["progress"] != "mastered"
 
 
 def test_prepaid_fixture_separates_receipts_from_earned_revenue():

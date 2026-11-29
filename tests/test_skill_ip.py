@@ -1,16 +1,16 @@
 """IP behaviour: application versus grant, ownership, and refused clearance."""
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 
-def test_procedure_refuses_clearance_from_a_filing():
-    text = assert_procedure("venturelab-ip")
-    assert "UK IPO" in text and "Espacenet" in text
-    assert "freedom to operate" in text.lower()
-    assert "granted UK or EPO patent" in text
+def test_an_unknown_venue_is_not_queried_or_cleared():
+    screen = load_script("venturelab-ip", "screen.py")
+    unknown = screen.search_venue("a blog")
+    assert unknown["queried"] is False and unknown["clearance"] is False
+    assert unknown["outcome"] == "insufficient_evidence" and unknown["url"] is None
 
 
 def test_fixture_application_is_not_a_grant_or_an_entitlement():

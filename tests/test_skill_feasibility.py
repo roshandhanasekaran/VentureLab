@@ -1,7 +1,7 @@
 """Feasibility behaviour: field evidence, withheld readiness levels, and fixtures."""
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
@@ -12,10 +12,11 @@ def _trial(**overrides):
     return data
 
 
-def test_procedure_keeps_simulation_distinct_from_deployment():
-    text = assert_procedure("venturelab-feasibility")
-    assert "technology readiness" in text.lower()
-    assert "Do not report 20 percent as measured performance" in text
+def test_simulation_text_does_not_become_a_numeric_saving():
+    output = execute_skill("venturelab-feasibility", skill_input_example("venturelab-feasibility"))
+    assert output["trials"][0]["measurement"] == "20% assumed"
+    assert output["comparable_field_records"] == 0 and output["trl"] is None
+    assert "gross_annual_saving" not in output and "annual_som_run_rate" not in output
 
 
 def test_fixture_simulation_has_no_field_record_and_no_readiness_level():

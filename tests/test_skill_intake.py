@@ -1,7 +1,7 @@
 """Intake behaviour: curriculum alignment, offer letters, and the local exercise."""
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, run_local_skill, skill_input_example
 from venturelab.skills import SkillRegistry
@@ -20,11 +20,13 @@ def _cohort(limit, locator, *, kind=None, applicability="cohort", source="brief"
     return item
 
 
-def test_procedure_requires_a_sourced_constraint_and_labels_the_fixture():
-    text = assert_procedure("venturelab-intake")
-    assert "offer letter" in text.lower()
-    assert "public programme" in text.lower()
-    assert "Do not invent a 2,000-word limit." in text
+def test_public_programme_fixture_stays_a_gap_and_does_not_invent_a_limit():
+    registry = SkillRegistry.load()
+    result = run_local_skill(registry, registry.pin("venturelab-intake"), skill_input_example("venturelab-intake"))
+    row = result["output"]["curriculum_map"][0]
+    assert row["alignment"] == "provisional" and row["word_limit"] is None
+    assert result["output"]["evidence_outcome"] == "gap"
+    assert result["result"]["status"] == "succeeded"
 
 
 def test_public_programme_page_is_not_a_confirmed_marking_rule():

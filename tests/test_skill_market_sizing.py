@@ -1,19 +1,16 @@
 """Market-sizing behaviour: bottom-up SOM, headline rejection, and source gaps."""
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 
-def test_procedure_refuses_a_headline_percentage_as_som():
-    text = assert_procedure("venturelab-market-sizing")
-    assert "bottom-up" in text.lower()
-    assert "An arbitrary percentage of a headline market is not a defensible SOM." in text or (
-        "arbitrary percentage" in text
-    )
-    assert "DEMO/FIXTURE" in text
-    assert "Not a cited UK building stock." in text
+def test_lowercase_currency_does_not_size_a_market():
+    data = skill_input_example("venturelab-market-sizing")
+    data["currency"] = "gbp"
+    with pytest.raises(ValueError):
+        execute_skill("venturelab-market-sizing", data)
 
 
 def test_fixture_som_is_deployment_bound_and_not_a_sourced_market():

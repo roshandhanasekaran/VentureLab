@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import run_local_skill, skill_input_example
 from venturelab.skills import SkillRegistry
@@ -14,11 +14,13 @@ def _run(payload):
     return run_local_skill(registry, pin, payload)
 
 
-def test_procedure_blocks_new_claims_and_labels_the_fixture():
-    text = assert_procedure("venturelab-publish")
-    assert "pitch" in text.lower()
-    assert "not an Office file" in text
-    assert "DEMO/FIXTURE" in text
+def test_a_draft_without_limitations_is_partial():
+    data = skill_input_example("venturelab-publish")
+    data["limitations"] = []
+    result = _run(data)
+    assert result["output"]["status"] == "draft"
+    assert result["output"]["evidence_outcome"] == "insufficient_evidence"
+    assert result["result"]["status"] == "partial"
 
 
 def test_matching_fixture_is_a_draft_packet_not_a_rendered_file():

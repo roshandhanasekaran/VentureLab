@@ -3,7 +3,7 @@
 from decimal import Decimal, localcontext
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
@@ -54,12 +54,11 @@ def test_sixty_site_fixture_and_twelve_site_plan_stay_separate():
     assert Decimal(toy["schedule"][-1]["closing_cash"]) == Decimal("22000")
 
 
-def test_procedure_separates_cash_from_profit_and_labels_the_fixture():
-    text = assert_procedure("venturelab-finance")
-    assert "no_payback" in text
-    assert "not_run" in text
-    assert "addressable" in text
-    assert "DEMO/FIXTURE" in text
+def test_a_negative_operating_result_is_not_profitable():
+    guards = load_script("venturelab-finance", "guards.py")
+    output = execute_skill("venturelab-finance", _finance())
+    assert guards.may_call_profitable(Decimal(output["vendor_years"][0]["flows"]["operating_result"])) is False
+    assert output["workbook_recalculation"] == "not_run"
 
 
 def test_golden_customer_and_vendor_cases_reconcile_through_the_skill():

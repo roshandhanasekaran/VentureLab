@@ -1,17 +1,15 @@
 """Discovery behaviour: interviews, pilots, Mom Test questions, and jobs to be done."""
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 
-def test_procedure_uses_past_behaviour_and_refuses_invented_interviews():
-    text = assert_procedure("venturelab-discovery")
-    assert "Mom Test" in text
-    assert "jobs-to-be-done" in text
-    assert "would you buy" in text
-    assert "zero interviews" in text
+def test_a_guide_without_a_next_step_is_not_usable():
+    screen = load_script("venturelab-discovery", "screen.py")
+    assert screen.guide_outcome(["When did this last happen?", "What did it cost?"]) == "insufficient_evidence"
+    assert screen.guide_steps(["What commitment did you make last time?"])["advancement"] is False
 
 
 def test_fixture_persona_and_social_post_are_not_interviews_or_payments():

@@ -3,17 +3,22 @@
 from decimal import Decimal
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 
-def test_procedure_names_uk_routes_without_inventing_eligibility():
-    text = assert_procedure("venturelab-funding")
-    for name in ("Innovate UK", "SEIS", "EIS", "R&D tax relief"):
-        assert name in text
-    assert "Do not quote a relief rate" in text
-    assert "DEMO/FIXTURE" in text
+def test_an_empty_funding_schedule_is_partial():
+    from venturelab.skill_tools import run_local_skill
+    from venturelab.skills import SkillRegistry
+
+    registry = SkillRegistry.load()
+    data = skill_input_example("venturelab-funding")
+    data["milestones"] = []
+    result = run_local_skill(registry, registry.pin("venturelab-funding"), data)
+    assert result["output"]["schedule"] == []
+    assert result["output"]["evidence_outcome"] == "insufficient_evidence"
+    assert result["result"]["status"] == "partial"
 
 
 def test_fixture_buffer_gap_excludes_the_unawarded_call():

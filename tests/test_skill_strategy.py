@@ -1,7 +1,7 @@
 """Strategy behaviour: capacity ranking, positioning, and assumption-only routes."""
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
@@ -16,11 +16,17 @@ def _route(channel, buyers, conversion, limit, months):
     }
 
 
-def test_procedure_ties_the_route_to_competitor_evidence_and_finance():
-    text = assert_procedure("venturelab-strategy")
-    assert "competitor" in text.lower()
-    assert "assumption_only" in text
-    assert "SWOT" in text
+def test_no_route_inside_the_horizon_is_a_partial_result():
+    from venturelab.skill_tools import run_local_skill
+    from venturelab.skills import SkillRegistry
+
+    registry = SkillRegistry.load()
+    data = skill_input_example("venturelab-strategy")
+    data["horizon_months"] = 4
+    result = run_local_skill(registry, registry.pin("venturelab-strategy"), data)
+    assert result["output"]["provisional_route"] is None
+    assert result["output"]["evidence_outcome"] == "insufficient_evidence"
+    assert result["result"]["status"] == "partial"
 
 
 def test_fixture_ranks_direct_above_partner_and_stays_an_assumption():

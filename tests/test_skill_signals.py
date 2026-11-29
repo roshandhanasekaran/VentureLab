@@ -1,7 +1,7 @@
 """Signal behaviour: one syndicated announcement, blocked sources, and money bases."""
 
 import pytest
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
@@ -17,11 +17,15 @@ def _post(origin, kind, **extra):
     return item
 
 
-def test_procedure_counts_one_announcement_and_separates_grant_from_cost():
-    text = assert_procedure("venturelab-signals")
-    assert "one origin" in text
-    assert "total project cost" in text
-    assert "not a customer interview" in text
+def test_an_empty_collection_is_insufficient_rather_than_zero_demand():
+    from venturelab.skill_tools import run_local_skill
+    from venturelab.skills import SkillRegistry
+
+    registry = SkillRegistry.load()
+    result = run_local_skill(registry, registry.pin("venturelab-signals"), {"fixture": True, "posts": []})
+    assert result["output"]["capture_count"] == 0 and result["output"]["origin_count"] == 0
+    assert result["output"]["evidence_outcome"] == "insufficient_evidence"
+    assert result["result"]["status"] == "partial"
 
 
 def test_shared_origin_counts_once_and_does_not_become_demand():

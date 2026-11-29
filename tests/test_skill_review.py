@@ -1,15 +1,22 @@
 """Review behaviour: mismatches, unreviewed citations, and the repair limit."""
 
-from procedure_support import assert_procedure, load_script
+from procedure_support import load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
 
 
-def test_procedure_stops_repair_and_does_not_treat_accept_as_proceed():
-    text = assert_procedure("venturelab-review")
-    assert "proceed" in text and "validate further" in text
-    assert "two rounds" in text
-    assert "second model" in text.lower()
+def test_an_inferred_claim_stays_unreviewed_and_the_task_still_succeeds():
+    from venturelab.skill_tools import run_local_skill
+    from venturelab.skills import SkillRegistry
+
+    registry = SkillRegistry.load()
+    data = skill_input_example("venturelab-review")
+    data["assertions"] = [{"assertion": "Demand is broad", "provenance": "inferred"}]
+    result = run_local_skill(registry, registry.pin("venturelab-review"), data)
+    assert result["output"]["decision"] == "repair"
+    assert result["output"]["evidence_outcome"] == "repair"
+    assert result["result"]["status"] == "succeeded"
+    assert "citation" in result["output"]["findings"][0]["reason"]
 
 
 def test_matching_assumption_accepts_the_numeric_gate_only():
