@@ -15,6 +15,8 @@ from typing import Literal
 MAX_PDF_STREAM = 2_000_000
 MAX_PDF_INFLATED_TOTAL = 8_000_000
 MAX_PDF_STREAMS = 128
+MAX_PDF_OBJECTS = 2_000
+_OBJ_HEADER = re.compile(rb"(\d+)\s+\d+\s+obj\b")
 
 Category = Literal[
     "course_requirements",
@@ -431,35 +433,39 @@ class _InflateBudget:
 
 
 def _pdf_objects(data: bytes) -> dict[int, tuple[bytes, bytes | None]]:
+    """Scan each object only up to the next header so a missing endobj stays linear."""
+    matches = list(_OBJ_HEADER.finditer(data))
+    if not matches:
+        raise DocumentRejected("PDF has no objects")
+    if len(matches) > MAX_PDF_OBJECTS:
+        raise DocumentRejected("PDF object count exceeds the scan limit")
     found: dict[int, tuple[bytes, bytes | None]] = {}
     budget = _InflateBudget()
-    for match in re.finditer(rb"(\d+)\s+\d+\s+obj\b", data):
+    for index, match in enumerate(matches):
         number = int(match.group(1))
         start = match.end()
-        stream_at = data.find(b"stream", start)
-        endobj = data.find(b"endobj", start)
-        if endobj < 0:
+        stop = matches[index + 1].start() if index + 1 < len(matches) else len(data)
+        region = data[start:stop]
+        stream_at = region.find(b"stream")
+        endobj = region.find(b"endobj")
+        if stream_at < 0 or (endobj >= 0 and stream_at > endobj):
+            found[number] = (region[:endobj] if endobj >= 0 else region, None)
             continue
-        if stream_at < 0 or stream_at > endobj:
-            found[number] = (data[start:endobj], None)
-            continue
-        dictionary = data[start:stream_at]
+        dictionary = region[:stream_at]
         payload_at = stream_at + len(b"stream")
-        if data[payload_at : payload_at + 2] == b"\r\n":
+        if region[payload_at : payload_at + 2] == b"\r\n":
             payload_at += 2
-        elif data[payload_at : payload_at + 1] == b"\n":
+        elif region[payload_at : payload_at + 1] == b"\n":
             payload_at += 1
-        end_stream = data.find(b"endstream", payload_at)
+        end_stream = region.find(b"endstream", payload_at)
         if end_stream < 0:
             raise DocumentRejected("PDF stream is truncated")
-        raw = data[payload_at:end_stream]
+        raw = region[payload_at:end_stream]
         if raw.endswith(b"\r\n"):
             raw = raw[:-2]
         elif raw.endswith(b"\n"):
             raw = raw[:-1]
         found[number] = (dictionary, _inflate(dictionary, raw, budget))
-    if not found:
-        raise DocumentRejected("PDF has no objects")
     return found
 
 
