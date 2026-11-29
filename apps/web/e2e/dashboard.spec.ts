@@ -50,6 +50,21 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
     }
   }
 
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto(base);
+  const rail = page.locator("aside");
+  const crumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(rail).toBeVisible();
+  await expect(crumb).toBeVisible();
+  const boxes = await page.evaluate(() => {
+    const railBox = document.querySelector("aside")!.getBoundingClientRect();
+    const crumbBox = document.querySelector("nav[aria-label='Breadcrumb']")!.getBoundingClientRect();
+    return { railRight: railBox.right, railWidth: railBox.width, crumbLeft: crumbBox.left };
+  });
+  expect(boxes.railRight <= boxes.crumbLeft + 1 && boxes.railWidth <= 68, JSON.stringify(boxes)).toBe(true);
+  const release = page.getByRole("link", { name: /Release 2/ });
+  const releaseBox = await release.boundingBox();
+  expect(releaseBox && releaseBox.height < 48, "Release 2 footer wraps one word per line").toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base}/scenarios`);
   await expect(page.getByTestId("stored-finance")).toContainText(/0\.2/);

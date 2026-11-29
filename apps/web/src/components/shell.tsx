@@ -140,41 +140,49 @@ export function Shell() {
 
   function nav(compact: boolean) {
     return (
-      <div className="flex h-full flex-col gap-5">
-        <div>
-          <p className="micro px-2">Workspace</p>
-          <div className="mt-1 space-y-1">
-            {GLOBAL.map((item) => (
-              <Item key={item.to} {...item} compact={compact} onNavigate={() => setOpen(false)} />
-            ))}
-          </div>
-        </div>
-        {project && (
+      <div className="flex min-h-0 flex-1 flex-col gap-5">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto">
           <div>
-            <p className="micro truncate px-2" title={project.name}>
-              {project.name}
-            </p>
+            <p className="micro px-2 max-xl:sr-only">Workspace</p>
             <div className="mt-1 space-y-1">
-              {projectLinks(project.id).map((item) => (
+              {GLOBAL.map((item) => (
                 <Item key={item.to} {...item} compact={compact} onNavigate={() => setOpen(false)} />
               ))}
             </div>
           </div>
-        )}
-        <NavLink to="/release-2" className="mt-auto px-2 text-xs text-muted-foreground" onClick={() => setOpen(false)}>
-          Release 2: Signals, Organisations, Customer discovery, Learning
+          {project && (
+            <div className="min-w-0">
+              <p className={`micro px-2 ${compact ? "sr-only xl:not-sr-only xl:truncate" : "truncate"}`} title={project.name}>
+                {project.name}
+              </p>
+              <div className="mt-1 space-y-1">
+                {projectLinks(project.id).map((item) => (
+                  <Item key={item.to} {...item} compact={compact} onNavigate={() => setOpen(false)} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <NavLink to="/release-2" className="shrink-0 px-2 text-xs text-muted-foreground" onClick={() => setOpen(false)}>
+          <span className={compact ? "sr-only xl:not-sr-only" : undefined}>
+            Release 2: Signals, Organisations, Customer discovery, Learning
+          </span>
+          {compact && <span className="xl:hidden">R2</span>}
         </NavLink>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background md:grid md:grid-cols-[auto_minmax(0,1fr)]">
+    <div className="min-h-screen bg-background md:grid md:grid-cols-[4rem_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)]">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-2">
         Skip to content
       </a>
-      <aside className="hidden w-16 border-r border-sidebar-border bg-sidebar px-2 py-4 text-sidebar-foreground xl:w-[248px] md:block">
-        <p className="px-2 pb-4 text-sm font-semibold text-sidebar-foreground">VentureLab</p>
+      <aside className="hidden h-screen min-w-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-2 py-4 text-sidebar-foreground md:sticky md:top-0 md:flex">
+        <p className="truncate px-2 pb-4 text-sm font-semibold text-sidebar-foreground">
+          <span className="xl:hidden">VL</span>
+          <span className="hidden xl:inline">VentureLab</span>
+        </p>
         {nav(true)}
       </aside>
       <div className="min-w-0">
