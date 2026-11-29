@@ -271,7 +271,7 @@ def build_request(adapter_id: str, query: str, config: ResearchConfig) -> FetchR
             headers.append(("Authorization", f"Bearer {config.openalex_api_key}"))
         return FetchRequest("GET", url, tuple(headers))
     if adapter_id == "ukri":
-        url = "https://gtr.ukri.org/gtr/api/projects?" + urlencode({"q": terms, "p": 1, "s": 5})
+        url = "https://gtr.ukri.org/gtr/api/projects?" + urlencode({"q": terms, "p": 1, "s": 10})
         return FetchRequest("GET", url, _json_headers())
     if adapter_id == "cordis":
         expression = " AND ".join(search_terms(query))

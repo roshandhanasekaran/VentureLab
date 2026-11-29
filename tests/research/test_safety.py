@@ -94,3 +94,28 @@ def test_config_defaults_are_closed_and_secrets_are_not_in_repr():
     assert "super-secret-token" not in repr(loaded)
     with pytest.raises(ValueError):
         ResearchConfig.from_env({"VENTURELAB_MAX_RESPONSE_BYTES": "0"})
+
+
+def test_only_a_configured_loopback_search_host_is_trusted():
+    def loopback(host):
+        return ["127.0.0.1"]
+
+    accepted = validate_destination(
+        "http://127.0.0.1:8088/search",
+        resolver=loopback,
+        allow_ports=frozenset({8088}),
+        trusted_hosts=frozenset({"127.0.0.1"}),
+    )
+    assert accepted.ip == "127.0.0.1"
+    with pytest.raises(DestinationRejected):
+        validate_destination(
+            "http://127.0.0.1:8088/search",
+            resolver=loopback,
+            allow_ports=frozenset({8088}),
+        )
+    with pytest.raises(DestinationRejected):
+        validate_destination(
+            "http://10.0.0.5/search",
+            resolver=lambda host: ["10.0.0.5"],
+            trusted_hosts=frozenset({"10.0.0.5"}),
+        )

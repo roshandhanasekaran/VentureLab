@@ -103,6 +103,8 @@ def questions(*, compare_repost: bool) -> dict:
                 "false": "They are independent accounts.",
             },
         }
+    if len(body["source_type"]["criteria"]) > 255 or len(body["credibility"]["criteria"]) > 10:
+        raise ValueError("a Choice question allows 255 options and a Score question allows 10 levels")
     return body
 
 
@@ -216,6 +218,7 @@ def jev_enabled(config: ResearchConfig, permitted: tuple[str, ...]) -> bool:
         and config.paid_api_enabled
         and config.live
         and "typesafe_api" in permitted
+        and Decimal(config.search_run_budget_usd or "0") > 0
     )
 
 

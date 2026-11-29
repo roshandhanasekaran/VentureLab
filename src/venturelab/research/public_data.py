@@ -24,6 +24,9 @@ _MAX = 5
 
 
 def parse_ukri(payload: dict) -> tuple[ConsortiumDraft, ...]:
+    projects = payload.get("project")
+    if isinstance(projects, list):
+        return _parse_ukri_projects(projects)
     bean = payload.get("facetedSearchResultBean")
     results = bean.get("results") if isinstance(bean, dict) else payload.get("results")
     drafts = []
@@ -306,6 +309,81 @@ def _store_text(
         storage_key=write_blob(data_root, body),
     )
     return stored, locator
+
+
+def _parse_ukri_projects(projects: list) -> tuple[ConsortiumDraft, ...]:
+    """Parse https://gtr.ukri.org/gtr/api/projects. Page size must be at least 10."""
+    drafts = []
+    for item in _dicts(projects)[:_MAX]:
+        title = _text(item.get("title"))
+        identifiers = item.get("identifiers")
+        if isinstance(identifiers, dict):
+            identifiers = identifiers.get("identifier")
+        external_id = ""
+        for ident in _dicts(identifiers):
+            value = _text(ident.get("value"))
+            if not value:
+                continue
+            external_id = value
+            if _text(ident.get("type")).upper() in {"RCUK", "GRANT_REFERENCE"}:
+                break
+        if not external_id:
+            external_id = _text(item.get("id"))
+        if not title or not external_id:
+            continue
+        participants = item.get("participantValues")
+        if isinstance(participants, dict):
+            participants = participants.get("participant")
+        organisations: list[OrganisationDraft] = []
+        grant = Decimal("0")
+        total = Decimal("0")
+        saw_grant = False
+        saw_total = False
+        for participant in _dicts(participants):
+            name = _text(participant.get("organisationName"))
+            role_code = _text(participant.get("role")).upper()
+            if name:
+                organisations.append(
+                    OrganisationDraft(
+                        name,
+                        _text(participant.get("organisationId")) or None,
+                        "organisation",
+                        None,
+                        "coordinator" if role_code == "LEAD_PARTICIPANT" else "member",
+                    )
+                )
+            offer = _decimal(participant.get("grantOffer"))
+            cost = _decimal(participant.get("projectCost"))
+            if offer is not None:
+                grant += offer
+                saw_grant = True
+            if cost is not None:
+                total += cost
+                saw_total = True
+        funder = _text(item.get("leadFunder"))
+        if funder:
+            organisations.append(OrganisationDraft(funder, None, "funder", None, "funder"))
+        drafts.append(
+            ConsortiumDraft(
+                "ukri",
+                external_id,
+                title,
+                _text(item.get("abstractText")),
+                f"https://gtr.ukri.org/projects/{external_id}",
+                funder or None,
+                None,
+                None,
+                _epoch_date(item.get("start")) or _iso_date(item.get("start")),
+                _epoch_date(item.get("end")) or _iso_date(item.get("end")),
+                grant if saw_grant else None,
+                "GBP" if saw_grant else None,
+                total if saw_total else None,
+                "GBP" if saw_total else None,
+                _text(item.get("grantCategory")) or None,
+                tuple(organisations),
+            )
+        )
+    return tuple(drafts)
 
 
 def _ukri_roles(composition: dict) -> list[OrganisationDraft]:

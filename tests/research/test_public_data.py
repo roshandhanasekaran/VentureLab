@@ -31,6 +31,37 @@ def _load(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text())
 
 
+def test_ukri_projects_api_keeps_grant_offer_apart_from_project_cost():
+    draft = parse_ukri(
+        {
+            "project": [
+                {
+                    "id": "ABC",
+                    "title": "Invisible Heating",
+                    "abstractText": "A heating trial.",
+                    "identifiers": {"identifier": [{"value": "750108", "type": "RCUK"}]},
+                    "leadFunder": "Innovate UK",
+                    "participantValues": {
+                        "participant": [
+                            {
+                                "organisationName": "Example Ltd",
+                                "role": "LEAD_PARTICIPANT",
+                                "projectCost": 5000,
+                                "grantOffer": 4000,
+                            }
+                        ]
+                    },
+                }
+            ]
+        }
+    )[0]
+    assert draft.external_id == "750108"
+    assert draft.grant_contribution == Decimal("4000")
+    assert draft.total_cost == Decimal("5000")
+    assert draft.url == "https://gtr.ukri.org/projects/750108"
+    assert [item.name for item in draft.organisations] == ["Example Ltd", "Innovate UK"]
+
+
 def test_ukri_keeps_the_grant_separate_and_drops_people_and_streets(tmp_path):
     draft = parse_ukri(_load("ukri.json"))[0]
     assert draft.grant_contribution == Decimal("250000")

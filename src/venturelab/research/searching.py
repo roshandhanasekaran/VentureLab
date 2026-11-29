@@ -7,13 +7,16 @@ module is a library until a service route calls it.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from decimal import Decimal
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from venturelab.research.config import ResearchConfig
-from venturelab.research.http import USER_AGENT, FetchRequest
+from venturelab.research.errors import DestinationRejected
+from venturelab.research.http import USER_AGENT, FetchRequest, Transport
 from venturelab.research.identity import canonical_url
+from venturelab.research.safety import Resolver, validate_destination
 
 # Operator estimates, not provider quotes. Unknown prices stay undispatched.
 _PAID_CALL_USD = Decimal("0.005")
@@ -72,8 +75,9 @@ PROVIDERS: tuple[SearchProvider, ...] = (
         "jina_search",
         "Jina Search",
         True,
+        ("JINA_API_KEY",),
         api_hosts=frozenset({"s.jina.ai"}),
-        notes="Optional JINA_API_KEY raises the free limit.",
+        notes="s.jina.ai required a key on 29 November 2026. Reader does not.",
     ),
     SearchProvider(
         "jina_reader",
@@ -163,8 +167,19 @@ def parse_provider_payload(provider_id: str, payload: dict) -> tuple[SearchHit, 
     """Map a fixture or a live JSON document into hits. Unknown fields are skipped."""
     rows: list[dict] = []
     if provider_id == "hackernews":
-        rows = [item for item in payload.get("hits") or [] if isinstance(item, dict)]
-        return _hits(provider_id, rows, "url", "title", "title")
+        hits = []
+        for index, item in enumerate(payload.get("hits") or [], start=1):
+            if not isinstance(item, dict):
+                continue
+            object_id = str(item.get("objectID") or item.get("story_id") or "")
+            url = str(item.get("url") or item.get("story_url") or "")
+            if not url and object_id:
+                url = f"https://news.ycombinator.com/item?id={object_id}"
+            title = str(item.get("title") or item.get("story_title") or "")
+            if url and title:
+                snippet = str(item.get("story_text") or item.get("comment_text") or title)
+                hits.append(SearchHit("hackernews", url, title, snippet[:300], index))
+        return tuple(hits)
     if provider_id in {"brave", "bing"}:
         web = payload.get("web") if isinstance(payload.get("web"), dict) else payload
         rows = [item for item in (web.get("results") or web.get("value") or []) if isinstance(item, dict)]
@@ -250,12 +265,26 @@ def _hits(
 
 def _scholarly_or_known(provider_id: str, payload: dict) -> tuple[SearchHit, ...]:
     if provider_id == "openalex":
-        return _hits(
-            "openalex",
-            [item for item in payload.get("results") or [] if isinstance(item, dict)],
-            "doi",
-            "display_name",
-            "display_name",
+        rows = []
+        for item in payload.get("results") or []:
+            if not isinstance(item, dict):
+                continue
+            rows.append({**item, "url": item.get("doi") or item.get("id")})
+        return _hits("openalex", rows, "url", "display_name", "display_name")
+    if provider_id == "ukri":
+        from venturelab.research.public_data import parse_ukri
+
+        hits = []
+        for index, draft in enumerate(parse_ukri(payload), start=1):
+            url = f"https://gtr.ukri.org/projects/{draft.external_id}" if "ref=" in draft.url else draft.url
+            hits.append(SearchHit("ukri", url, draft.title, (draft.summary or draft.title)[:300], index))
+        return tuple(hits)
+    if provider_id == "cordis":
+        from venturelab.research.public_data import parse_cordis
+
+        return tuple(
+            SearchHit("cordis", draft.url, draft.title, (draft.summary or draft.title)[:300], index)
+            for index, draft in enumerate(parse_cordis(payload), start=1)
         )
     if provider_id == "crossref":
         message = payload.get("message") if isinstance(payload.get("message"), dict) else {}
@@ -306,51 +335,168 @@ def provider_request(provider_id: str, query: str, config: ResearchConfig) -> Fe
         return None
     terms = " ".join(query.split())[:200]
     if provider_id == "hackernews":
-        return FetchRequest(
-            "GET", "https://hn.algolia.com/api/v1/search?" + urlencode({"query": terms, "hitsPerPage": 5})
-        )
+        return _get("https://hn.algolia.com/api/v1/search?" + urlencode({"query": terms, "hitsPerPage": 5}))
     if provider_id == "openalex":
-        return FetchRequest(
-            "GET", "https://api.openalex.org/works?" + urlencode({"search": terms, "per-page": 5})
-        )
+        headers = (("Authorization", f"Bearer {config.openalex_api_key}"),) if config.openalex_api_key else ()
+        return _get("https://api.openalex.org/works?" + urlencode({"search": terms, "per-page": 5}), headers)
     if provider_id == "crossref":
-        return FetchRequest("GET", "https://api.crossref.org/works?" + urlencode({"query": terms, "rows": 5}))
+        params = {"query": terms, "rows": 5}
+        if config.crossref_mailto:
+            params["mailto"] = config.crossref_mailto
+        return _get("https://api.crossref.org/works?" + urlencode(params))
     if provider_id == "ukri":
-        return FetchRequest(
-            "GET", "https://gtr.ukri.org/gtr/api/projects?" + urlencode({"q": terms, "p": 1, "s": 5})
-        )
+        return _get("https://gtr.ukri.org/gtr/api/projects?" + urlencode({"q": terms, "p": 1, "s": 10}))
     if provider_id == "cordis":
-        return FetchRequest(
-            "GET",
+        return _get(
             "https://cordis.europa.eu/search/en?"
-            + urlencode({"q": f"contenttype='project' AND ({terms})", "p": 1, "num": 5, "format": "json"}),
+            + urlencode({"q": f"contenttype='project' AND ({terms})", "p": 1, "num": 5, "format": "json"})
         )
     if provider_id == "github":
-        return FetchRequest(
-            "GET",
+        headers = (("Authorization", f"Bearer {config.github_token}"),) if config.github_token else ()
+        return _get(
             "https://api.github.com/search/issues?" + urlencode({"q": f"{terms} is:issue", "per_page": 5}),
+            headers,
         )
     if provider_id == "reddit_json":
-        return FetchRequest(
-            "GET",
+        return _get(
             "https://www.reddit.com/search.json?" + urlencode({"q": terms, "limit": 5}),
-            (("User-Agent", config.reddit_user_agent or USER_AGENT), ("Accept", "application/json")),
+            (("User-Agent", config.reddit_user_agent or USER_AGENT),),
         )
     if provider_id == "jina_search":
-        headers = [("User-Agent", USER_AGENT), ("Accept", "application/json")]
-        if config.jina_api_key:
-            headers.append(("Authorization", f"Bearer {config.jina_api_key}"))
-        return FetchRequest("GET", "https://s.jina.ai/?" + urlencode({"q": terms}), tuple(headers))
+        headers = (("Authorization", f"Bearer {config.jina_api_key}"),) if config.jina_api_key else ()
+        return _get("https://s.jina.ai/?" + urlencode({"q": terms}), headers)
     if provider_id == "searxng":
         base = config.searxng_url.rstrip("/")
-        return FetchRequest("GET", base + "/search?" + urlencode({"q": terms, "format": "json"}))
+        return _get(base + "/search?" + urlencode({"q": terms, "format": "json"}))
     if provider_id == "brave":
-        return FetchRequest(
-            "GET",
+        return _get(
             "https://api.search.brave.com/res/v1/web/search?" + urlencode({"q": terms, "count": 5}),
-            (("X-Subscription-Token", config.brave_api_key), ("Accept", "application/json")),
+            (("X-Subscription-Token", config.brave_api_key),),
+        )
+    if provider_id == "tavily":
+        return FetchRequest(
+            "POST",
+            "https://api.tavily.com/search",
+            _json_headers(("Authorization", f"Bearer {config.tavily_api_key}")),
+            json.dumps({"query": terms, "max_results": 5}).encode(),
+        )
+    if provider_id == "exa":
+        return FetchRequest(
+            "POST",
+            "https://api.exa.ai/search",
+            _json_headers(("x-api-key", config.exa_api_key)),
+            json.dumps({"query": terms, "numResults": 5}).encode(),
+        )
+    if provider_id == "serpapi":
+        return _get(
+            "https://serpapi.com/search.json?"
+            + urlencode({"engine": "google", "q": terms, "num": 5, "api_key": config.serpapi_api_key})
+        )
+    if provider_id == "bing":
+        return _get(
+            "https://api.bing.microsoft.com/v7.0/search?" + urlencode({"q": terms, "count": 5}),
+            (("Ocp-Apim-Subscription-Key", config.bing_api_key),),
+        )
+    if provider_id == "youtube":
+        return _get(
+            "https://www.googleapis.com/youtube/v3/search?"
+            + urlencode({"part": "snippet", "type": "video", "q": terms, "maxResults": 5}),
+            (("X-Goog-Api-Key", config.youtube_api_key),),
         )
     return None
+
+
+@dataclass(frozen=True)
+class ProviderCall:
+    provider_id: str
+    http_status: int | None
+    hit_count: int
+    error: str
+    estimated_cost_usd: str
+
+
+def search(
+    query: str, config: ResearchConfig, transport: Transport, resolver: Resolver
+) -> tuple[tuple[MergedHit, ...], tuple[ProviderCall, ...]]:
+    """Ask every enabled provider, then merge. One failure does not stop the others."""
+    hits: list[SearchHit] = []
+    calls: list[ProviderCall] = []
+    spent = Decimal("0")
+    budget = Decimal(config.search_run_budget_usd or "0")
+    for provider in PROVIDERS:
+        if provider.provider_id == "jina_reader":
+            continue
+        request = provider_request(provider.provider_id, query, config)
+        if request is None:
+            continue
+        cost = Decimal("0") if provider.free else _PAID_CALL_USD
+        if spent + cost > budget and not provider.free:
+            calls.append(
+                ProviderCall(provider.provider_id, None, 0, "search run budget would be exceeded", "0")
+            )
+            continue
+        try:
+            _check_request(provider, request, config, resolver)
+            exchange = transport.exchange(request)
+            parsed: tuple[SearchHit, ...] = ()
+            error = ""
+            if exchange.status == 200 and exchange.body[:1] in (b"{", b"["):
+                parsed = parse_provider_payload(provider.provider_id, json.loads(exchange.body.decode()))
+            elif exchange.status != 200:
+                error = f"HTTP {exchange.status}"
+            else:
+                error = "response was not JSON"
+            hits.extend(parsed)
+            calls.append(
+                ProviderCall(provider.provider_id, exchange.status, len(parsed), error, format(cost, "f"))
+            )
+            spent += cost
+        except (
+            DestinationRejected,
+            TimeoutError,
+            OSError,
+            ValueError,
+            UnicodeError,
+            json.JSONDecodeError,
+        ) as exc:
+            calls.append(ProviderCall(provider.provider_id, None, 0, type(exc).__name__, "0"))
+    return merge_hits(hits), tuple(calls)
+
+
+def jina_reader_for_public_url(target_url: str, config: ResearchConfig, resolver: Resolver) -> FetchRequest:
+    """Validate the page first, then ask Jina Reader to fetch that same public URL."""
+    validate_destination(target_url, resolver=resolver)
+    return jina_reader_request(target_url, config.jina_api_key)
+
+
+def _get(url: str, extra: tuple[tuple[str, str], ...] = ()) -> FetchRequest:
+    headers = [("User-Agent", USER_AGENT), ("Accept", "application/json"), *extra]
+    return FetchRequest("GET", url, tuple(headers))
+
+
+def _json_headers(*extra: tuple[str, str]) -> tuple[tuple[str, str], ...]:
+    return (
+        ("User-Agent", USER_AGENT),
+        ("Accept", "application/json"),
+        ("Content-Type", "application/json"),
+        *extra,
+    )
+
+
+def _check_request(
+    provider: SearchProvider, request: FetchRequest, config: ResearchConfig, resolver: Resolver
+) -> None:
+    extra: dict = {}
+    if provider.provider_id == "searxng":
+        host = urlsplit(config.searxng_url).hostname or ""
+        extra["allow_ports"] = frozenset({80, 443, 8080, 8088})
+        extra["trusted_hosts"] = frozenset({host}) if host else frozenset()
+    validate_destination(
+        request.url,
+        resolver=resolver,
+        api_hosts=provider.api_hosts or None,
+        **extra,
+    )
 
 
 def estimated_paid_cost(enabled_paid: int) -> Decimal:

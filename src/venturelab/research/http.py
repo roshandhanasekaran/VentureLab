@@ -22,8 +22,8 @@ from venturelab.research.errors import DestinationRejected, ResearchDisabled
 from venturelab.research.identity import canonical_url
 from venturelab.research.safety import (
     Resolver,
-    approved_ip,
     blocked_page_reason,
+    connect_ip,
     socket_resolver,
     validate_destination,
 )
@@ -105,15 +105,23 @@ class GuardedHTTPConnection(http.client.HTTPConnection):
     """Connect to an address that was checked, and send the original Host header."""
 
     def __init__(
-        self, host, port=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, *, resolver: Resolver, **kwargs
+        self,
+        host,
+        port=None,
+        timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+        *,
+        resolver: Resolver,
+        trusted_hosts: frozenset[str] = frozenset(),
+        **kwargs,
     ):
         super().__init__(host, port, timeout, **kwargs)
         self._resolver = resolver
+        self._trusted_hosts = trusted_hosts
 
     def connect(self) -> None:
         if self._tunnel_host:
             raise DestinationRejected(self.host, "proxy tunnels are not used")
-        ip = approved_ip(self.host, self._resolver)
+        ip = connect_ip(self.host, self._resolver, self._trusted_hosts)
         checked = ip
 
         def create(address, timeout, source_address=None):
@@ -125,15 +133,23 @@ class GuardedHTTPConnection(http.client.HTTPConnection):
 
 class GuardedHTTPSConnection(http.client.HTTPSConnection):
     def __init__(
-        self, host, port=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, *, resolver: Resolver, **kwargs
+        self,
+        host,
+        port=None,
+        timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+        *,
+        resolver: Resolver,
+        trusted_hosts: frozenset[str] = frozenset(),
+        **kwargs,
     ):
         super().__init__(host, port, timeout=timeout, **kwargs)
         self._resolver = resolver
+        self._trusted_hosts = trusted_hosts
 
     def connect(self) -> None:
         if self._tunnel_host:
             raise DestinationRejected(self.host, "proxy tunnels are not used")
-        ip = approved_ip(self.host, self._resolver)
+        ip = connect_ip(self.host, self._resolver, self._trusted_hosts)
         checked = ip
 
         def create(address, timeout, source_address=None):
@@ -146,30 +162,34 @@ class GuardedHTTPSConnection(http.client.HTTPSConnection):
 
 
 class _GuardedHTTPHandler(urllib.request.HTTPHandler):
-    def __init__(self, resolver: Resolver) -> None:
+    def __init__(self, resolver: Resolver, trusted_hosts: frozenset[str]) -> None:
         super().__init__()
         self._resolver = resolver
+        self._trusted_hosts = trusted_hosts
 
     def http_open(self, req):
         resolver = self._resolver
+        trusted = self._trusted_hosts
         return self.do_open(
             lambda host, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, **kwargs: GuardedHTTPConnection(
-                host, timeout=timeout, resolver=resolver, **kwargs
+                host, timeout=timeout, resolver=resolver, trusted_hosts=trusted, **kwargs
             ),
             req,
         )
 
 
 class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, resolver: Resolver) -> None:
+    def __init__(self, resolver: Resolver, trusted_hosts: frozenset[str]) -> None:
         super().__init__()
         self._resolver = resolver
+        self._trusted_hosts = trusted_hosts
 
     def https_open(self, req):
         resolver = self._resolver
+        trusted = self._trusted_hosts
         return self.do_open(
             lambda host, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, **kwargs: GuardedHTTPSConnection(
-                host, timeout=timeout, resolver=resolver, **kwargs
+                host, timeout=timeout, resolver=resolver, trusted_hosts=trusted, **kwargs
             ),
             req,
         )
@@ -178,16 +198,24 @@ class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
 class UrllibTransport:
     """Stdlib transport. It does not follow redirects and it does not use proxies."""
 
-    def __init__(self, *, timeout: float, max_bytes: int, resolver: Resolver | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        timeout: float,
+        max_bytes: int,
+        resolver: Resolver | None = None,
+        trusted_hosts: frozenset[str] = frozenset(),
+    ) -> None:
         self.timeout = timeout
         self.max_bytes = max_bytes
         self.resolver = resolver or socket_resolver
+        self.trusted_hosts = trusted_hosts
 
     def _opener(self) -> urllib.request.OpenerDirector:
         opener = urllib.request.OpenerDirector()
         opener.addheaders = []
-        opener.add_handler(_GuardedHTTPHandler(self.resolver))
-        opener.add_handler(_GuardedHTTPSHandler(self.resolver))
+        opener.add_handler(_GuardedHTTPHandler(self.resolver, self.trusted_hosts))
+        opener.add_handler(_GuardedHTTPSHandler(self.resolver, self.trusted_hosts))
         return opener
 
     def exchange(self, request: FetchRequest) -> FetchExchange:
@@ -301,7 +329,9 @@ class FetchSession:
                 access = exc.status if exc.status in {"blocked", "unavailable"} else "blocked"
                 return _closed(url, access, exc.reason, tuple([*hops, current]), depth=depth)
             except (ValueError, UnicodeError, http.client.HTTPException):
-                return _closed(url, "blocked", "destination was rejected", tuple([*hops, current]), depth=depth)
+                return _closed(
+                    url, "blocked", "destination was rejected", tuple([*hops, current]), depth=depth
+                )
             if not self.budget.allow():
                 return _closed(url, "unavailable", "page limit reached", tuple([*hops, current]), depth=depth)
             hops.append(destination.url)
@@ -341,7 +371,14 @@ class FetchSession:
                 holder["value"] = self._transport().exchange(request)
             except DestinationRejected as exc:
                 holder["rejected"] = exc
-            except (TimeoutError, OSError, ValueError, UnicodeError, http.client.HTTPException, urllib.error.HTTPError):
+            except (
+                TimeoutError,
+                OSError,
+                ValueError,
+                UnicodeError,
+                http.client.HTTPException,
+                urllib.error.HTTPError,
+            ):
                 holder["failed"] = True
 
         thread = threading.Thread(target=run, daemon=True)

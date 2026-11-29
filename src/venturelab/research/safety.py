@@ -208,6 +208,21 @@ def approved_ip(host: str, resolver: Resolver) -> str:
     return approved[0]
 
 
+def connect_ip(host: str, resolver: Resolver, trusted_hosts: frozenset[str] | None = None) -> str:
+    """Return a public address, or loopback for one configured local search host."""
+    trusted = {normalize_host(item) for item in trusted_hosts} if trusted_hosts else set()
+    if normalize_host(host) in trusted:
+        addresses = [item for item in resolver(host) if item]
+        if addresses:
+            try:
+                parsed = ipaddress.ip_address(addresses[0])
+            except ValueError:
+                parsed = None
+            if parsed is not None and parsed.is_loopback:
+                return addresses[0]
+    return approved_ip(host, resolver)
+
+
 def socket_resolver(host: str) -> list[str]:
     """Resolve a host with the system resolver. Tests inject their own resolver."""
     try:
@@ -224,6 +239,7 @@ def validate_destination(
     allowed_hosts: frozenset[str] | None = None,
     api_hosts: frozenset[str] | None = None,
     allow_ports: frozenset[int] | None = None,
+    trusted_hosts: frozenset[str] | None = None,
 ) -> Destination:
     """Validate one absolute http(s) URL, including its resolved address.
 
@@ -255,7 +271,7 @@ def validate_destination(
     permitted_ports = allow_ports or frozenset({80, 443})
     if port not in permitted_ports:
         raise DestinationRejected(displayed, "only ports 80 and 443 are permitted")
-    ip = approved_ip(host, resolver)
+    ip = connect_ip(host, resolver, trusted_hosts)
     return Destination(
         url=displayed,
         scheme=parts.scheme,

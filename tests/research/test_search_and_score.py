@@ -15,7 +15,13 @@ from venturelab.research.scoring import (
     score_with_transport,
     system_one_request,
 )
-from venturelab.research.searching import SearchHit, merge_hits, provider_status
+from venturelab.research.searching import (
+    SearchHit,
+    merge_hits,
+    parse_provider_payload,
+    provider_status,
+    search,
+)
 from venturelab.research.social import ParsedPost, record_posts
 from venturelab.research.store import ResearchStore
 
@@ -49,7 +55,8 @@ def test_free_providers_need_the_live_flag_and_keyed_ones_need_a_budget():
         item.provider_id: item
         for item in provider_status(ResearchConfig.from_env({"VENTURELAB_RESEARCH_LIVE": "true"}))
     }
-    assert live["hackernews"].enabled and live["jina_search"].enabled and live["searxng"].enabled
+    assert live["hackernews"].enabled and live["jina_reader"].enabled and live["searxng"].enabled
+    assert live["jina_search"].enabled is False
     assert live["brave"].enabled is False
     paid = provider_status(
         ResearchConfig.from_env(
@@ -97,11 +104,26 @@ def test_offline_truth_table_never_marks_support_and_jev_request_matches_the_sch
             "VENTURELAB_RESEARCH_LIVE": "true",
             "VENTURELAB_PAID_API_ENABLED": "true",
             "VENTURELAB_DECISION_SCORER": "jev",
+            "VENTURELAB_SEARCH_RUN_BUDGET_USD": "1",
             "TYPESAFE_API_KEY": "ts-secret",
         }
     )
     assert jev_enabled(config, ("local",)) is False
     assert jev_enabled(config, ("typesafe_api",)) is True
+    assert (
+        jev_enabled(
+            ResearchConfig.from_env(
+                {
+                    "VENTURELAB_RESEARCH_LIVE": "true",
+                    "VENTURELAB_PAID_API_ENABLED": "true",
+                    "VENTURELAB_DECISION_SCORER": "jev",
+                    "TYPESAFE_API_KEY": "ts-secret",
+                }
+            ),
+            ("typesafe_api",),
+        )
+        is False
+    )
     request = system_one_request(
         config, {"task": "heating", "passage": "demand fell", "url": "https://example.com"}, False
     )
@@ -109,6 +131,8 @@ def test_offline_truth_table_never_marks_support_and_jev_request_matches_the_sch
     assert "ts-secret" not in request.url
     body = json.loads(request.body.decode())
     assert body["model"] == "jev-latest"
+    assert len(body["questions"]["source_type"]["criteria"]) <= 255
+    assert len(body["questions"]["credibility"]["criteria"]) <= 10
     assert body["questions"]["about_task"]["type"] == "noul"
     assert body["questions"]["source_type"]["type"] == "choice"
     assert body["questions"]["credibility"]["type"] == "score"
@@ -153,6 +177,45 @@ def test_offline_truth_table_never_marks_support_and_jev_request_matches_the_sch
     assert scored.support_status == "unreviewed"
     assert scored.estimated_cost_usd == "0.000042"
     assert decide(scored.judgments, ("hackernews",)).support_status == "unreviewed"
+
+
+def test_hackernews_story_without_a_url_uses_the_item_page():
+    hits = parse_provider_payload(
+        "hackernews",
+        {"hits": [{"objectID": "39942152", "title": "Ask HN: Heating", "url": None, "story_text": "pipes"}]},
+    )
+    assert hits[0].url == "https://news.ycombinator.com/item?id=39942152"
+    assert hits[0].title == "Ask HN: Heating"
+
+
+def test_search_stops_at_the_budget_and_does_not_record_the_key():
+    class Transport:
+        def __init__(self) -> None:
+            self.urls: list[str] = []
+
+        def exchange(self, request: FetchRequest) -> FetchExchange:
+            self.urls.append(request.url)
+            body = {
+                "web": {
+                    "results": [{"url": "https://example.com/heating", "title": "Heating", "snippet": "x"}]
+                }
+            }
+            return FetchExchange(200, (), json.dumps(body).encode())
+
+    config = ResearchConfig.from_env(
+        {
+            "VENTURELAB_RESEARCH_LIVE": "true",
+            "VENTURELAB_PAID_API_ENABLED": "true",
+            "VENTURELAB_SEARCH_RUN_BUDGET_USD": "0.001",
+            "BRAVE_API_KEY": "brave-secret",
+        }
+    )
+    transport = Transport()
+    _merged, calls = search("heating", config, transport, lambda _host: ["93.184.216.34"])
+    brave = next(call for call in calls if call.provider_id == "brave")
+    assert brave.error == "search run budget would be exceeded"
+    assert all("brave-secret" not in url for url in transport.urls)
+    assert "brave-secret" not in json.dumps([call.__dict__ for call in calls])
 
 
 def test_social_purge_keeps_the_url_and_the_count(tmp_path):
