@@ -1,4 +1,3 @@
-import hashlib
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -10,6 +9,7 @@ from pydantic import ValidationError
 
 from venturelab.contracts import Limits, TaskEnvelope
 from venturelab.skills import SkillRegistry
+from venturelab.skills.registry import fingerprint_procedure
 
 
 def assignment(pin, *tools, pages=1, models=1):
@@ -59,7 +59,9 @@ def test_catalog_roundtrip_every_bundled_procedure():
     assert len(registry.pins) == 12
     for pin in registry.pins:
         skill = registry.describe(pin.skill_id)
-        assert hashlib.sha256(skill.instructions.encode()).hexdigest() == pin.content_hash
+        assert (
+            fingerprint_procedure(skill.instructions.encode(), skill.scripts) == pin.content_hash
+        )
         assert registry.pin(pin.skill_id) == pin
         assert run(registry, pin, assignment(pin), lambda task, session: complete(task)).status == "succeeded"
 

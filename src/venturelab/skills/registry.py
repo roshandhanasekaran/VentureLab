@@ -68,6 +68,39 @@ class SkillDefinition:
     description: str
     instructions: str
     allowed_tools: frozenset[str]
+    scripts: tuple[tuple[str, bytes], ...] = ()
+
+
+def installed_skill_root() -> Path:
+    """Directory of SKILL.md files, either the installed package or the source tree."""
+    root = files("venturelab").joinpath("skill_assets")
+    if not root.is_dir():
+        root = Path(__file__).resolve().parents[3] / "skills"
+    return Path(str(root))
+
+
+def fingerprint_procedure(skill_markdown: bytes, scripts: tuple[tuple[str, bytes], ...]) -> str:
+    """Hash the procedure and every script shipped beside it, in name order."""
+    hasher = hashlib.sha256()
+    hasher.update(skill_markdown)
+    for name, data in scripts:
+        hasher.update(b"\0")
+        hasher.update(name.encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(data)
+    return hasher.hexdigest()
+
+
+def _script_files(skill_dir: Path) -> tuple[tuple[str, bytes], ...]:
+    folder = skill_dir / "scripts"
+    if not folder.is_dir():
+        return ()
+    files_found = []
+    for path in sorted(folder.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        files_found.append((path.name, path.read_bytes()))
+    return tuple(files_found)
 
 
 class _Metadata(BaseModel):
@@ -86,7 +119,7 @@ class _FrontMatter(BaseModel):
     allowed_tools: str = Field(alias="allowed-tools")
 
 
-def _read_definition(raw: bytes, skill_id: str) -> SkillDefinition:
+def _read_definition(raw: bytes, skill_id: str, skill_dir: Path) -> SkillDefinition:
     if len(raw) > 256 * 1024:
         raise ValueError(f"oversized skill definition: {skill_id}")
     instructions = raw.decode("utf-8")
@@ -102,8 +135,9 @@ def _read_definition(raw: bytes, skill_id: str) -> SkillDefinition:
     tools = frozenset(header.allowed_tools.split())
     if tools - _TOOL_UNITS.keys():
         raise ValueError(f"unknown tool declaration: {skill_id}")
-    pin = SkillPin(skill_id, header.metadata.version, hashlib.sha256(raw).hexdigest(), header.metadata.role)
-    return SkillDefinition(pin, header.description, instructions, tools)
+    scripts = _script_files(skill_dir)
+    pin = SkillPin(skill_id, header.metadata.version, fingerprint_procedure(raw, scripts), header.metadata.role)
+    return SkillDefinition(pin, header.description, instructions, tools, scripts)
 
 
 class SkillSession:
@@ -186,10 +220,7 @@ class SkillRegistry:
     @classmethod
     def load(cls, directory: Path | str | None = None, *, clock: Callable[[], float] = time.monotonic):
         if directory is None:
-            root = files("venturelab").joinpath("skill_assets")
-            if not root.is_dir():
-                # An editable, source-layout checkout keeps portable files at repository root.
-                root = Path(__file__).resolve().parents[3] / "skills"
+            root = installed_skill_root()
         else:
             root = Path(directory)
         available = {
@@ -201,7 +232,7 @@ class SkillRegistry:
                 f"unexpected={sorted(available - _ROLES.keys())}"
             )
         definitions = {
-            name: _read_definition(root.joinpath(name, "SKILL.md").read_bytes(), name)
+            name: _read_definition(root.joinpath(name, "SKILL.md").read_bytes(), name, root.joinpath(name))
             for name in sorted(available)
         }
         return cls(definitions, clock=clock)

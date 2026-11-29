@@ -7,11 +7,6 @@ described as a passed review or a profit. They do not invent a missing input.
 from decimal import Decimal
 
 
-def missing_figure() -> dict:
-    """The value to use when an input was not supplied. Never a borrowed fixture number."""
-    return {"outcome": "insufficient_evidence", "value": None}
-
-
 def payback_label(status: str, simple_payback_months: str | None) -> str:
     if status == "no_payback":
         if simple_payback_months is not None:

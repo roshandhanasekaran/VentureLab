@@ -97,15 +97,6 @@ def explain(payload: dict) -> dict:
     }
 
 
-def reject_headline_share() -> dict:
-    """A percentage of a headline market is not a SOM. No figure is returned."""
-    return {
-        "outcome": "insufficient_evidence",
-        "annual_som_run_rate": None,
-        "reason": "An arbitrary percentage of a headline market is not a defensible SOM.",
-    }
-
-
 def dedupe_sites(rows: list[dict]) -> dict:
     seen: dict[str, dict] = {}
     duplicates: list[str] = []

@@ -1,7 +1,5 @@
 """Market-sizing behaviour: bottom-up SOM, headline rejection, and source gaps."""
 
-from decimal import Decimal
-
 import pytest
 from procedure_support import assert_procedure, load_script
 
@@ -72,12 +70,6 @@ def test_invalid_counts_old_years_and_headline_shares_do_not_invent_a_market():
     percent["conversion"] = "20"
     with pytest.raises(ValueError):
         execute_skill("venturelab-market-sizing", percent)
-
-    rejected = screen.reject_headline_share()
-    assert rejected["outcome"] == "insufficient_evidence"
-    assert rejected["annual_som_run_rate"] is None
-    forbidden = format(Decimal("4800000000") * Decimal("0.01"), "f")
-    assert forbidden not in str(rejected)
 
     sites = screen.dedupe_sites(
         [

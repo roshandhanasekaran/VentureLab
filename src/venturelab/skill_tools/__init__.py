@@ -10,6 +10,7 @@ from venturelab.skills import SkillPin, SkillRegistry
 
 from .decisions import Finance, Funding, Learning, Publish, Review
 from .examples import STAGE_SKILLS, fixture_skill_inputs, skill_input_example, stage_assignment
+from .gates import evidence_gate
 from .research import Discovery, Feasibility, Intake, IntellectualProperty, Market, Signals, Strategy
 
 _MODELS = {
@@ -26,6 +27,7 @@ _MODELS = {
     "venturelab-publish": Publish,
     "venturelab-learning": Learning,
 }
+_BLOCKING = frozenset({"insufficient_evidence", "conflict", "blocked"})
 _METHODS = {
     "venturelab-market-sizing": "calculate_market",
     "venturelab-finance": "calculate_finance",
@@ -99,13 +101,16 @@ def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, p
             value = session.call(_METHODS[pin.skill_id], data=data)
         else:
             value = _evaluate(pin.skill_id, data)
+        outcome = evidence_gate(pin.skill_id, json.loads(data), value)
+        value["evidence_outcome"] = outcome
         output.update(value)
         identity = assigned.model_dump(
             include={"schema_version", "project_id", "run_id", "task_id", "input_manifest_hash"}
         )
+        partial = value.get("status") == "blocked" or outcome in _BLOCKING
         return {
             **identity,
-            "status": "partial" if value.get("status") == "blocked" else "succeeded",
+            "status": "partial" if partial else "succeeded",
             "summary": f"Executed {pin.skill_id} against the supplied local records.",
             "usage": {"billing_kind": "fixture" if value["fixture"] else "local", "actual_cost_usd": "0"},
         }

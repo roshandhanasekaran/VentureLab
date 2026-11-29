@@ -88,7 +88,11 @@ def test_all_pinned_procedures_deliver_work_instructions_to_a_scoped_executor():
         assert result.status == "partial"
         assert result.input_manifest_hash == INPUT_HASH
         assert result.task_id == task.task_id
-        assert hashlib.sha256(observed[pin.skill_id].encode()).hexdigest() == pin.content_hash
+        delivered = registry.describe(pin.skill_id)
+        assert observed[pin.skill_id] == delivered.instructions
+        from venturelab.skills.registry import fingerprint_procedure
+
+        assert fingerprint_procedure(delivered.instructions.encode(), delivered.scripts) == pin.content_hash
     assert len(set(observed.values())) == len(SKILLS)
 
 

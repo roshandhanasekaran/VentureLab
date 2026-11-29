@@ -25,6 +25,12 @@ Reviewed against `docs/VENTURELAB_IMPLEMENTATION_PLAN.md` sections 6, 7, 12, 13,
 
 The plan says to add methods inside the twelve workflows rather than a separate agent for every acronym (sections 1 and 6). Competitor analysis stays in market sizing and strategy. Regulation and sector constraints stay in intellectual property. Pitch and presentation preparation stay in publish. Team and partner fit stay in learning and strategy. The registry also rejects a thirteenth skill directory, so opening the catalog would be an Astra change.
 
+## Astra sign-off
+
+The twelve procedures are version 1.1.0. Those version bumps, and the evidence gate now called from `run_task_skill`, need Astra's sign-off. Do not merge this branch while a fixture run is in progress: the procedure fingerprint covers `SKILL.md` and `scripts/`, so a run pinned to the previous hash will not match.
+
+Open gaps in the fictional case are labelled `gap` and the task stays `succeeded`. The commercial graph schedules a child only after every parent has succeeded, so marking the designed gaps partial would stop the fixture before publish. Conflict, a blocked publication, and a hard insufficient result do set the task to `partial`. That includes an intake word-limit conflict, an untied repost, an empty IP screen, and a negative operating result described as profit. Two constant helpers (`reject_headline_share` and `missing_figure`) were removed. The repair round limit stays on `Workflow.admit(max_reviews=2)`.
+
 ## Interface proposals for Astra
 
 These are proposals. This branch does not change `src/venturelab`.

@@ -208,6 +208,25 @@ class Figure(StrictModel):
     model_version: Id
 
 
+_PROFIT_PHRASES = ("profit",)
+
+
+def negative_result_called_profit(operating_result: Decimal | None, texts: list[str]) -> bool:
+    """A negative operating result must not be described as a profit.
+
+    Phrases live in _PROFIT_PHRASES. 'loss' and 'not profit' are explicit denials.
+    """
+    if operating_result is None or operating_result >= 0:
+        return False
+    for text in texts:
+        lowered = " ".join(text.lower().split())
+        if "loss" in lowered or "not profit" in lowered:
+            continue
+        if any(phrase in lowered for phrase in _PROFIT_PHRASES):
+            return True
+    return False
+
+
 class Publish(Exercise):
     title: Text
     model_version: Id
@@ -217,10 +236,14 @@ class Publish(Exercise):
     critical_findings: list[Text]
     limitations: list[Text]
     recommendation: Text
+    operating_result: DecimalString | None = None
 
     def evaluate(self):
         mismatches = [f.name for f in self.figures if f.model_version != self.model_version]
         blocks = self.critical_findings + [f"Model version mismatch in {m}" for m in mismatches]
+        wording = [self.recommendation, *self.limitations, *(figure.name for figure in self.figures)]
+        if negative_result_called_profit(self.operating_result, wording):
+            blocks.append("Negative operating result described as profit")
         unverified_units = set()
         mismatched_units = set()
         for figure in self.figures:

@@ -150,7 +150,18 @@ def test_verified_procedure_travels_with_native_assignment(assignment):
             )
         )
     ) as bundle:
-        assert sha256(bundle.read("procedure/SKILL.md")).hexdigest() == pin.content_hash
+        from venturelab.skills.registry import fingerprint_procedure
+
+        script_names = [
+            name.split("/", 2)[-1]
+            for name in bundle.namelist()
+            if name.startswith("procedure/scripts/") and name.endswith(".py")
+        ]
+        scripts = tuple((name, bundle.read(f"procedure/scripts/{name}")) for name in sorted(script_names))
+        assert scripts == registry.describe(pin.skill_id).scripts
+        assert (
+            fingerprint_procedure(bundle.read("procedure/SKILL.md"), scripts) == pin.content_hash
+        )
         assert sha256(bundle.read("sources.json")).hexdigest() == root
     with pytest.raises(ValueError):
         export_native_task(task, project, extracts, **options)

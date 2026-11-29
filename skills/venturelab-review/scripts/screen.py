@@ -1,21 +1,11 @@
 """Review gates beyond the local numeric exercise.
 
-Support is never granted here. A second model agreeing is not a passage review,
-and automatic repair stops on the third attempt (round index 2).
+Support is never granted here. A second model agreeing is not a passage review.
+Automatic repair is limited by Workflow.admit(max_reviews=2), not by this module.
 """
 
 _CHOICES = frozenset({"proceed", "pivot", "validate_further", "stop"})
 _VERDICTS = frozenset({"supports", "contradicts", "insufficient"})
-
-
-def repair_disposition(round_index: int, finding_count: int) -> str:
-    if type(round_index) is not int or round_index < 0 or type(finding_count) is not int or finding_count < 0:
-        raise ValueError("round index and finding count must be non-negative integers")
-    if finding_count == 0:
-        return "accept"
-    if round_index >= 2:
-        return "human_decision"
-    return "repair"
 
 
 def commercial_recommendation(local_decision: str, reviewer_choice: str | None) -> str:
@@ -43,6 +33,3 @@ def scope_mismatch(*, stated_year: int, source_year: int, stated_unit: str, sour
         return "mismatch"
     return "aligned"
 
-
-def model_agreement_is_support() -> bool:
-    return False

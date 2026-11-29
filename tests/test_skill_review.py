@@ -1,6 +1,5 @@
 """Review behaviour: mismatches, unreviewed citations, and the repair limit."""
 
-import pytest
 from procedure_support import assert_procedure, load_script
 
 from venturelab.skill_tools import execute_skill, skill_input_example
@@ -20,8 +19,7 @@ def test_matching_assumption_accepts_the_numeric_gate_only():
     assert output["decision"] == "accept" and output["findings"] == []
     assert screen.commercial_recommendation("accept", None) == "insufficient_evidence"
     assert screen.commercial_recommendation("accept", "validate_further") == "validate_further"
-    assert screen.model_agreement_is_support() is False
-    assert screen.repair_disposition(0, 0) == "accept"
+    assert screen.citation_status("p.1", "supports")["support_status"] == "unreviewed"
 
 
 def test_wrong_bill_wrong_fraction_and_unread_citations_are_critical():
@@ -54,14 +52,13 @@ def test_wrong_bill_wrong_fraction_and_unread_citations_are_critical():
     assert screen.commercial_recommendation("repair", "proceed") == "blocked"
 
 
-def test_repair_stops_at_round_two_and_empty_or_unlinked_checks_fail():
-    screen = load_script("venturelab-review", "screen.py")
-    assert screen.repair_disposition(0, 1) == "repair"
-    assert screen.repair_disposition(1, 1) == "repair"
-    assert screen.repair_disposition(2, 1) == "human_decision"
-    with pytest.raises(ValueError):
-        screen.repair_disposition(-1, 1)
+def test_repair_budget_stays_on_the_workflow_and_empty_checks_fail():
+    """Automatic repair stops in Workflow.admit. This skill does not keep a second counter."""
+    import inspect
 
+    from venturelab.workflow.engine import Workflow
+
+    assert inspect.signature(Workflow.admit).parameters["max_reviews"].default == 2
     empty = skill_input_example("venturelab-review")
     empty["checks"] = []
     empty["assertions"] = []

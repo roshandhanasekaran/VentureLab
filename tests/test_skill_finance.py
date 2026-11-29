@@ -134,7 +134,6 @@ def test_whole_bill_zero_saving_prepay_and_label_only_scenarios():
     labelled["reduction_scenarios"] = {"downside": "0.20", "base": "0.20"}
     scenarios = execute_skill("venturelab-finance", labelled)["scenarios"]
     assert guards.scenario_values_differ(scenarios, "first_year_net_benefit") is False
-    assert guards.missing_figure() == {"outcome": "insufficient_evidence", "value": None}
 
 
 def test_invalid_fractions_and_over_renewal_fail_instead_of_inventing_numbers():

@@ -104,7 +104,11 @@ def export_native_task(
         if pin is None:
             raise ValueError("Assigned skill is missing from the admitted catalog")
         registry.validate_assignment(pin, task, trusted_tools=allowed_tools, limits=limits)
-        procedure = registry.describe(pin.skill_id).instructions
+        definition = registry.describe(pin.skill_id)
+        procedure = definition.instructions
+        scripts = definition.scripts
+    else:
+        scripts = ()
     manifest = native_manifest(project, extracts, skill_pins=skill_pins)
     manifest_bytes = canonical_json(manifest)
     if sha256(workflow_manifest).hexdigest() != task.input_manifest_hash:
@@ -125,6 +129,8 @@ def export_native_task(
         bundle.writestr("sources.json", manifest_bytes)
         if procedure is not None:
             bundle.writestr("procedure/SKILL.md", procedure)
+            for name, data in scripts:
+                bundle.writestr(f"procedure/scripts/{name}", data)
         for entry in manifest["files"]:
             bundle.writestr(entry["path"], by_id[entry["chunk_id"]])
     return out.getvalue()
