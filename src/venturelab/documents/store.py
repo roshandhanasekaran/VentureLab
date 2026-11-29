@@ -11,7 +11,7 @@ import json
 import re
 import sqlite3
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Callable
@@ -82,6 +82,8 @@ CATEGORIES = {
     "working_assumptions",
 }
 DESTINATIONS = {"local", "native_grok", "xai_api"}
+_CHUNK_BATCH = 400
+_MAX_CHUNK_CHARS = 8_000
 
 
 @dataclass(frozen=True)
@@ -156,9 +158,10 @@ class DocumentStore:
                 raise DocumentRejected("unsupported document schema")
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, isolation_level=None)
+        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=5000")
         return db
 
     @contextmanager
@@ -200,7 +203,44 @@ class DocumentStore:
         _require_id(identity, "document_id")
         safe_name = None if filename is None else _metadata_name(filename)
         extraction = extract_document(data, media_type)
+        chunks = _cap_chunks(extraction.chunks, len(data))
         created = _stamp(self._clock)
+        try:
+            return self._store_upload(
+                project_id,
+                identity,
+                digest,
+                data_len=len(data),
+                media_type=media_type,
+                category=category,
+                fictional=fictional,
+                grants=grants,
+                filename=safe_name,
+                extraction_status=extraction.status,
+                capability_note=extraction.capability_note,
+                chunks=chunks,
+                created=created,
+            )
+        except sqlite3.OperationalError as exc:
+            raise DocumentRejected("The database is busy. Retry the upload.") from exc
+
+    def _store_upload(
+        self,
+        project_id,
+        identity,
+        digest,
+        *,
+        data_len,
+        media_type,
+        category,
+        fictional,
+        grants,
+        filename,
+        extraction_status,
+        capability_note,
+        chunks,
+        created,
+    ) -> StoredDocument:
         with self._transaction(write=True) as db:
             current = db.execute(
                 """SELECT version, content_hash, category, media_type, fictional, extraction_status, capability_note
@@ -236,6 +276,7 @@ class DocumentStore:
                     True,
                 )
             version = 1 if current is None else current["version"] + 1
+            visible = extraction_status if not chunks else "indexing"
             db.execute(
                 """INSERT INTO doc_documents(
                     project_id, document_id, version, category, content_hash, media_type, byte_size,
@@ -248,11 +289,11 @@ class DocumentStore:
                     category,
                     digest,
                     media_type,
-                    len(data),
-                    safe_name,
+                    data_len,
+                    filename,
                     int(fictional),
-                    extraction.status,
-                    extraction.capability_note,
+                    visible,
+                    capability_note,
                     created,
                 ),
             )
@@ -261,24 +302,39 @@ class DocumentStore:
                     "INSERT INTO doc_grants(project_id, document_id, version, destination) VALUES (?,?,?,?)",
                     (project_id, identity, version, grant),
                 )
-            for draft in extraction.chunks:
-                chunk_id = _chunk_id(project_id, identity, version, draft)
-                _insert_chunk(db, project_id, identity, version, chunk_id, draft)
-            return StoredDocument(
-                project_id,
-                identity,
-                version,
-                digest,
-                category,
-                media_type,
-                fictional,
-                fixture_mark(fictional),
-                extraction.status,
-                extraction.capability_note,
-                len(extraction.chunks),
-                grants,
-                False,
-            )
+        for start in range(0, len(chunks), _CHUNK_BATCH):
+            with self._transaction(write=True) as db:
+                for draft in chunks[start : start + _CHUNK_BATCH]:
+                    _insert_chunk(
+                        db,
+                        project_id,
+                        identity,
+                        version,
+                        _chunk_id(project_id, identity, version, draft),
+                        draft,
+                    )
+        if chunks:
+            with self._transaction(write=True) as db:
+                db.execute(
+                    """UPDATE doc_documents SET extraction_status=?
+                       WHERE project_id=? AND document_id=? AND version=?""",
+                    (extraction_status, project_id, identity, version),
+                )
+        return StoredDocument(
+            project_id,
+            identity,
+            version,
+            digest,
+            category,
+            media_type,
+            fictional,
+            fixture_mark(fictional),
+            extraction_status,
+            capability_note,
+            len(chunks),
+            grants,
+            False,
+        )
 
     def get(self, project_id: str, document_id: str, version: int | None = None) -> StoredDocument:
         with self._transaction(write=False) as db:
@@ -352,6 +408,7 @@ class DocumentStore:
                      ON d.project_id=c.project_id AND d.document_id=c.document_id AND d.version=c.version
                    WHERE doc_fts MATCH :match
                      AND c.project_id=:project
+                     AND d.extraction_status IN ('extracted', 'unsupported')
                      AND (:category IS NULL OR d.category=:category)
                      AND (:document IS NULL OR c.document_id=:document)
                      AND (
@@ -494,6 +551,25 @@ def _insert_chunk(db, project_id, document_id, version, chunk_id, draft: ChunkDr
         "INSERT INTO doc_fts(text, project_id, chunk_id) VALUES (?,?,?)",
         (draft.text, project_id, chunk_id),
     )
+
+
+def _cap_chunks(chunks: tuple, source_len: int) -> list:
+    """Keep chunk text bounded and stop one-character cells from dominating the index."""
+    trimmed = []
+    for chunk in chunks:
+        if len(chunk.text) > _MAX_CHUNK_CHARS:
+            chunk = replace(chunk, text=chunk.text[:_MAX_CHUNK_CHARS], extraction_quality="partial")
+        trimmed.append(chunk)
+    limit = max(1, source_len // 64)
+    if len(trimmed) <= limit:
+        return trimmed
+    width = (len(trimmed) + limit - 1) // limit
+    merged = []
+    for start in range(0, len(trimmed), width):
+        block = trimmed[start : start + width]
+        text = "\n".join(item.text for item in block)[:_MAX_CHUNK_CHARS]
+        merged.append(replace(block[0], text=text, extraction_quality="partial"))
+    return merged
 
 
 def _chunk_id(project_id: str, document_id: str, version: int, draft: ChunkDraft) -> str:
