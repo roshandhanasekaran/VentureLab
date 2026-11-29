@@ -68,6 +68,18 @@ class ResearchConfig:
     youtube_api_key: str = ""
     xai_api_key: str = ""
     xai_model: str = ""
+    brave_api_key: str = ""
+    tavily_api_key: str = ""
+    exa_api_key: str = ""
+    serpapi_api_key: str = ""
+    bing_api_key: str = ""
+    jina_api_key: str = ""
+    searxng_url: str = "http://127.0.0.1:8088"
+    typesafe_api_key: str = ""
+    typesafe_model: str = "jev-latest"
+    decision_scorer: str = ""
+    search_run_budget_usd: str = "0"
+    social_retention_days: int = 5
 
     def __repr__(self) -> str:
         return (
@@ -108,4 +120,16 @@ class ResearchConfig:
             youtube_api_key=_text(source, "YOUTUBE_API_KEY"),
             xai_api_key=_text(source, "XAI_API_KEY"),
             xai_model=_text(source, "XAI_MODEL"),
+            brave_api_key=_text(source, "BRAVE_API_KEY"),
+            tavily_api_key=_text(source, "TAVILY_API_KEY"),
+            exa_api_key=_text(source, "EXA_API_KEY"),
+            serpapi_api_key=_text(source, "SERPAPI_API_KEY"),
+            bing_api_key=_text(source, "BING_SEARCH_API_KEY"),
+            jina_api_key=_text(source, "JINA_API_KEY"),
+            searxng_url=_text(source, "SEARXNG_URL") or "http://127.0.0.1:8088",
+            typesafe_api_key=_text(source, "TYPESAFE_API_KEY"),
+            typesafe_model=_text(source, "TYPESAFE_MODEL") or "jev-latest",
+            decision_scorer=_text(source, "VENTURELAB_DECISION_SCORER").lower(),
+            search_run_budget_usd=_text(source, "VENTURELAB_SEARCH_RUN_BUDGET_USD") or "0",
+            social_retention_days=_limit(source, "VENTURELAB_SOCIAL_RETENTION_DAYS", 5),
         )
