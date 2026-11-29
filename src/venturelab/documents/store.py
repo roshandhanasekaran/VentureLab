@@ -194,6 +194,7 @@ class DocumentStore:
         if len(data) > self.max_bytes:
             raise DocumentRejected("document exceeds the size limit")
         _check_declared_bytes(data, media_type)
+        fictional = _retain_fixture_label(data, fictional)
         digest = hashlib.sha256(data).hexdigest()
         identity = document_id or f"doc-{digest[:16]}"
         _require_id(identity, "document_id")
@@ -208,6 +209,8 @@ class DocumentStore:
                    ORDER BY version DESC LIMIT 1""",
                 (project_id, identity),
             ).fetchone()
+            if not fictional and _hash_was_fixture(db, project_id, digest):
+                fictional = True
             if (
                 current is not None
                 and current["content_hash"] == digest
@@ -507,6 +510,22 @@ def _match_query(query: str) -> str:
     if not tokens or len(tokens) > 32:
         raise DocumentRejected("query must contain 1 to 32 searchable tokens")
     return " AND ".join(f'"{token}"' for token in tokens)
+
+
+def _retain_fixture_label(data: bytes, fictional: bool) -> bool:
+    """Keep DEMO / FIXTURE labelling when the bytes are an obvious fixture."""
+    if fictional or b"FICTIONAL" in data or b"DEMO / FIXTURE" in data:
+        return True
+    return False
+
+
+def _hash_was_fixture(db, project_id: str, digest: str) -> bool:
+    row = db.execute(
+        """SELECT 1 FROM doc_documents
+           WHERE project_id=? AND content_hash=? AND fictional=1 LIMIT 1""",
+        (project_id, digest),
+    ).fetchone()
+    return row is not None
 
 
 def _check_declared_bytes(data: bytes, media_type: str) -> None:
