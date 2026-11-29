@@ -8,10 +8,11 @@ not installed and is not run. Nothing in the document is executed.
 from __future__ import annotations
 
 import re
-import zlib
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Literal
+
+from venturelab.pdfread import EXTRACTOR_VERSION, read_pdf
 
 _MAX_PASSAGES = 40
 _MAX_PASSAGE_CHARS = 8_000
@@ -44,13 +45,25 @@ class Extraction:
 
 def extraction_capabilities() -> dict[str, str]:
     """Report extractors that this process can actually run."""
+    import importlib.util
+
     return {
         "html": "available",
         "plain_text": "available",
         "pdf_literal": "available",
-        "pypdf": "unverified",
+        "pypdf": "available" if importlib.util.find_spec("pypdf") else "unverified",
         "docling": "unverified",
+        "extractor_version": EXTRACTOR_VERSION,
     }
+
+
+def _hidden(attributes: dict[str, str]) -> bool:
+    if "hidden" in attributes:
+        return True
+    if attributes.get("aria-hidden", "").lower() == "true":
+        return True
+    style = attributes.get("style", "").lower().replace(" ", "")
+    return "display:none" in style or "visibility:hidden" in style
 
 
 def extract_visible_evidence(body: bytes, content_type: str = "") -> Extraction:
@@ -143,10 +156,8 @@ class _HTMLEvidence(HTMLParser):
     def handle_starttag(self, tag: str, attrs) -> None:
         name = tag.lower()
         attributes = {key.lower(): (value or "") for key, value in attrs if key}
-        if name in _SKIP_TAGS:
+        if self._skip or name in _SKIP_TAGS or _hidden(attributes):
             self._skip += 1
-            return
-        if self._skip:
             return
         if name == "title":
             self._in_title = True
@@ -174,10 +185,8 @@ class _HTMLEvidence(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         name = tag.lower()
-        if name in _SKIP_TAGS and self._skip:
-            self._skip -= 1
-            return
         if self._skip:
+            self._skip -= 1
             return
         if name == "title":
             self._in_title = False
@@ -258,165 +267,15 @@ def _extract_text(text: str) -> Extraction:
     return _finish(blocks, (), None, "plain text")
 
 
-_OBJ_START = re.compile(rb"(\d+)\s+\d+\s+obj\b")
-
-
-def _object_bodies(data: bytes) -> dict[int, bytes]:
-    bodies: dict[int, bytes] = {}
-    for match in _OBJ_START.finditer(data):
-        cursor = match.end()
-        bodies[int(match.group(1))] = data[cursor : _object_end(data, cursor)]
-    return bodies
-
-
-def _object_end(data: bytes, cursor: int) -> int:
-    while cursor < len(data):
-        stream_at = data.find(b"stream", cursor)
-        endobj_at = data.find(b"endobj", cursor)
-        if endobj_at < 0:
-            return len(data)
-        if stream_at < 0 or endobj_at < stream_at:
-            return endobj_at
-        line_end = data.find(b"\n", stream_at)
-        if line_end < 0:
-            return len(data)
-        end_stream = data.find(b"endstream", line_end + 1)
-        if end_stream < 0:
-            return len(data)
-        cursor = end_stream + len(b"endstream")
-    return len(data)
-
-
-def _stream_bytes(obj: bytes) -> bytes | None:
-    match = re.search(rb"stream\r?\n(.*)endstream", obj, re.DOTALL)
-    if not match:
-        return b""
-    raw = match.group(1)
-    if raw.endswith(b"\r\n"):
-        raw = raw[:-2]
-    elif raw.endswith(b"\n"):
-        raw = raw[:-1]
-    if b"/FlateDecode" in obj.split(b"stream", 1)[0]:
-        try:
-            return zlib.decompress(raw)
-        except zlib.error:
-            return None
-    return raw
-
-
-def _pdf_literals(stream: bytes) -> list[str]:
-    texts: list[str] = []
-    index = 0
-    while index < len(stream):
-        current = stream[index]
-        if current == ord("("):
-            literal, index = _read_literal(stream, index + 1)
-            if literal:
-                texts.append(literal)
-        elif current == ord("<") and (index + 1 >= len(stream) or stream[index + 1] != ord("<")):
-            literal, index = _read_hex(stream, index + 1)
-            if literal:
-                texts.append(literal)
-        else:
-            index += 1
-    return texts
-
-
-def _read_literal(stream: bytes, index: int) -> tuple[str, int]:
-    chars: list[str] = []
-    while index < len(stream):
-        current = stream[index]
-        index += 1
-        if current == ord("\\"):
-            if index >= len(stream):
-                break
-            escaped = stream[index]
-            index += 1
-            mapping = {
-                ord("n"): "\n",
-                ord("r"): "\r",
-                ord("t"): "\t",
-                ord("("): "(",
-                ord(")"): ")",
-                ord("\\"): "\\",
-            }
-            chars.append(mapping.get(escaped, chr(escaped)))
-            continue
-        if current == ord(")"):
-            break
-        chars.append(chr(current) if current < 128 else "?")
-    return "".join(chars), index
-
-
-def _read_hex(stream: bytes, index: int) -> tuple[str, int]:
-    start = index
-    while index < len(stream) and stream[index] != ord(">"):
-        index += 1
-    raw = stream[start:index]
-    index += 1
-    try:
-        return bytes.fromhex(raw.decode("ascii")).decode("latin-1"), index
-    except ValueError:
-        return "", index
-
-
-def _bracket(body: bytes, marker: bytes) -> bytes:
-    start = body.find(marker)
-    if start < 0:
-        return b""
-    bracket = body.find(b"[", start)
-    if bracket < 0 or bracket > start + len(marker) + 8:
-        return body[start : start + 80]
-    end = body.find(b"]", bracket)
-    return body[bracket : end + 1 if end >= 0 else bracket + 1]
-
-
-def _page_content_ids(bodies: dict[int, bytes]) -> list[list[int]]:
-    pages_body = next((body for body in bodies.values() if re.search(rb"/Type\s*/Pages\b", body)), b"")
-    kids = [int(item) for item in re.findall(rb"(\d+)\s+0\s+R", _bracket(pages_body, b"/Kids"))]
-    page_ids = kids or [number for number, body in bodies.items() if re.search(rb"/Type\s*/Page\b", body)]
-    contents: list[list[int]] = []
-    for page_id in page_ids:
-        body = bodies.get(page_id, b"")
-        array = _bracket(body, b"/Contents")
-        refs = (
-            re.findall(rb"(\d+)\s+0\s+R", array) if array else re.findall(rb"/Contents\s+(\d+)\s+0\s+R", body)
-        )
-        contents.append([int(item) for item in refs])
-    return contents
-
-
 def _extract_pdf(body: bytes) -> Extraction:
-    bodies = _object_bodies(body)
-    pages = _page_content_ids(bodies)
-    blocks: list[tuple[str, str]] = []
-    failed = False
-    for number, content_ids in enumerate(pages, start=1):
-        literals: list[str] = []
-        for content_id in content_ids:
-            stream = _stream_bytes(bodies.get(content_id, b""))
-            if stream is None:
-                failed = True
-                continue
-            literals.extend(_pdf_literals(stream))
-        text = " ".join(item for item in literals if item.strip())
-        if text.strip():
-            blocks.append((f"p. {number}", text))
-    note = (
-        "a PDF stream could not be decoded; Docling was not run"
-        if failed
-        else ("literal text from the PDF content stream; Docling was not run")
-    )
-    extraction = _finish(blocks, (), None, note)
-    if failed and extraction.passages:
-        partial = tuple(ExtractedPassage(item.locator, item.text, "partial") for item in extraction.passages)
-        return Extraction(None, partial, (), "partial", note)
+    document = read_pdf(body)
+    blocks = [(f"p. {page.number}", page.text) for page in document.pages]
+    extraction = _finish(blocks, (), None, document.note)
     if not extraction.passages:
-        return Extraction(
-            None,
-            (),
-            (),
-            "uncertain",
-            "no extractable text; scanned documents need Docling, which was not run",
-        )
-    return extraction
+        return Extraction(None, (), (), document.quality, document.note)
+    passages = tuple(
+        ExtractedPassage(item.locator, item.text, "partial" if document.engine == "fallback" else item.quality)
+        for item in extraction.passages
+    )
+    quality = "partial" if document.engine == "fallback" or document.truncated else extraction.quality
+    return Extraction(None, passages, (), quality, document.note)

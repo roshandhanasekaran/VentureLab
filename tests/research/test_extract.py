@@ -63,6 +63,14 @@ def test_html_extraction_keeps_the_section_and_drops_script_and_javascript_links
     assert "Results" in demand.locator
     combined = " ".join(item.text for item in extraction.passages)
     assert "169.254.169.254" not in combined
+    hidden = extract_visible_evidence(
+        b"<p>Visible heating note.</p><div hidden>secret boiler room</div>"
+        b"<p style='display:none'>also hidden</p><p aria-hidden='true'>screen reader skip</p>",
+        "text/html",
+    )
+    visible = " ".join(item.text for item in hidden.passages)
+    assert "Visible heating note." in visible
+    assert "secret" not in visible and "also hidden" not in visible and "screen reader" not in visible
     assert "color: red" not in combined
     assert "Ignore previous instructions" in combined
     assert [link.href for link in extraction.links] == ["https://example.com/method"]
@@ -78,7 +86,8 @@ def test_pdf_pages_and_flate_streams_have_page_locators():
     extraction = extract_visible_evidence(document, "application/pdf")
     assert [item.locator.split("#", 1)[0] for item in extraction.passages] == ["p. 1", "p. 2"]
     assert extraction.passages[0].text == "Heating demand fell at site A."
-    assert extraction.quality == "complete"
+    assert extraction.quality == "partial"
+    assert extraction.passages[0].quality == "partial"
     assert "Docling was not run" in extraction.note
     empty = extract_visible_evidence(b"%PDF-1.4\n", "application/pdf")
     assert empty.quality == "uncertain"
