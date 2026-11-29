@@ -63,6 +63,18 @@ class Destination:
     canonical: str
 
 
+def blocked_page_reason(url: str) -> str | None:
+    """Return a platform block reason without resolving DNS.
+
+    LinkedIn, X, Reddit and YouTube pages are not fetched anonymously. The
+    matching adapter or a curated import is the permitted route.
+    """
+    parts = urlsplit(url.strip())
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return None
+    return _host_blocked(parts.hostname.lower().rstrip("."))
+
+
 def _host_blocked(host: str) -> str | None:
     if (
         host in _BLOCKED_HOSTS
