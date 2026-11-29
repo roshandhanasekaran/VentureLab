@@ -1,12 +1,31 @@
-"""Signal gates the local origin counter does not apply.
+"""Signal gates the local origin counter uses.
 
-Posts are grouped by shared origin, upstream id, canonical URL, or fingerprint.
-Blocked posts and untied reposts do not become extra confirmations. Money figures
-are not reclassified into grants or purchases.
+Posts are grouped by case-insensitive origin, canonical URL, upstream id, or
+fingerprint. Tracking parameters on a link do not make a new origin. Blocked
+posts and untied reposts do not become extra confirmations.
 """
 
-_IDENTITY = ("origin", "upstream_origin", "canonical_url", "content_fingerprint")
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 _BLOCKED = frozenset({"blocked", "unavailable", "deleted"})
+_TRACKING = frozenset(
+    {
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "utm_term",
+        "utm_content",
+        "utm_id",
+        "fbclid",
+        "gclid",
+        "mc_cid",
+        "mc_eid",
+        "igshid",
+        "ref",
+        "ref_src",
+        "_ga",
+    }
+)
 
 
 def _find(parent: dict[str, str], key: str) -> str:
@@ -21,12 +40,36 @@ def _union(parent: dict[str, str], left: str, right: str) -> None:
     parent[_find(parent, left)] = _find(parent, right)
 
 
+def canonical_link(link: str) -> str:
+    """Drop tracking parameters and ignore case in the scheme, host, and path."""
+    parts = urlsplit(link.strip())
+    if not parts.scheme and not parts.netloc:
+        return " ".join(link.strip().casefold().split())
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key.casefold() not in _TRACKING
+    ]
+    query.sort()
+    path = parts.path.casefold()
+    if path != "/":
+        path = path.rstrip("/")
+    return urlunsplit((parts.scheme.casefold(), parts.netloc.casefold(), path, urlencode(query), ""))
+
+
 def _keys(post: dict) -> list[str]:
     keys = []
-    for field in _IDENTITY:
+    origin = post.get("origin")
+    if isinstance(origin, str) and origin.strip():
+        keys.append("origin:" + origin.strip().casefold())
+    for field in ("link", "canonical_url"):
         value = post.get(field)
         if isinstance(value, str) and value.strip():
-            keys.append(value.strip())
+            keys.append("url:" + canonical_link(value))
+    for field in ("upstream_origin", "content_fingerprint"):
+        value = post.get(field)
+        if isinstance(value, str) and value.strip():
+            keys.append(field + ":" + value.strip().casefold())
     return keys
 
 
@@ -42,7 +85,12 @@ def independent_origins(posts: list[dict]) -> dict:
             blocked += 1
             continue
         if not _keys(post):
-            return {"outcome": "insufficient_evidence", "origin_count": None, "blocked": blocked}
+            return {
+                "outcome": "insufficient_evidence",
+                "origin_count": None,
+                "capture_count": len(posts),
+                "blocked": blocked,
+            }
         readable.append(post)
     if not readable:
         return {
@@ -52,9 +100,16 @@ def independent_origins(posts: list[dict]) -> dict:
             "blocked": blocked,
         }
     substantive_origins = {
-        post["origin"].strip()
+        post["origin"].strip().casefold()
         for post in readable
         if post.get("kind") != "repost" and isinstance(post.get("origin"), str) and post["origin"].strip()
+    }
+    substantive_urls = {
+        key
+        for post in readable
+        if post.get("kind") != "repost"
+        for key in _keys(post)
+        if key.startswith("url:")
     }
     roots: list[str] = []
     for post in readable:
@@ -62,13 +117,17 @@ def independent_origins(posts: list[dict]) -> dict:
         if post.get("kind") == "repost":
             linked = any(
                 isinstance(post.get(field), str) and post.get(field).strip()
-                for field in ("upstream_origin", "canonical_url", "content_fingerprint")
+                for field in ("upstream_origin", "content_fingerprint")
             )
-            shares_origin = isinstance(post.get("origin"), str) and post["origin"].strip() in substantive_origins
-            if not linked and not shares_origin:
+            shares_origin = (
+                isinstance(post.get("origin"), str) and post["origin"].strip().casefold() in substantive_origins
+            )
+            shares_url = any(key in substantive_urls for key in keys if key.startswith("url:"))
+            if not linked and not shares_origin and not shares_url:
                 return {
                     "outcome": "insufficient_evidence",
                     "origin_count": None,
+                    "capture_count": len(posts),
                     "blocked": blocked,
                     "reason": "A repost needs an upstream id, canonical URL, fingerprint, or the original's origin.",
                 }

@@ -26,6 +26,8 @@ def test_procedure_counts_one_announcement_and_separates_grant_from_cost():
 
 def test_shared_origin_counts_once_and_does_not_become_demand():
     screen = load_script("venturelab-signals", "screen.py")
+    builtin = execute_skill("venturelab-signals", skill_input_example("venturelab-signals"))
+    assert builtin["capture_count"] == 2 and builtin["origin_count"] == 1
     data = skill_input_example("venturelab-signals")
     data["posts"].append(_post("pilot-post", "repost", link="https://example.org/again"))
     output = execute_skill("venturelab-signals", data)
@@ -39,16 +41,29 @@ def test_shared_origin_counts_once_and_does_not_become_demand():
     assert screen.engagement_is_demand(10_000, 400)["counts_as_demand"] is False
 
 
-def test_same_press_release_on_three_sites_is_one_origin_even_when_ids_differ():
+def test_case_and_tracking_links_are_one_origin_and_an_untied_repost_is_not():
     screen = load_script("venturelab-signals", "screen.py")
-    local_posts = [_post("site-a", "promotional"), _post("site-b", "repost"), _post("site-c", "repost")]
-    local = execute_skill("venturelab-signals", {"fixture": True, "posts": local_posts})
-    assert local["origin_count"] == 3
-    posts = [{**post, "content_fingerprint": "press-1"} for post in local_posts]
-    assert screen.independent_origins(posts)["origin_count"] == 1
-    untied = [_post("original", "promotional"), _post("repost-9", "repost")]
+    posts = [
+        _post("Site-A", "promotional", link="https://Example.org/controls"),
+        _post("site-b", "repost", link="https://example.org/controls?utm_source=newsletter&fbclid=abc"),
+        _post("SITE-C", "opinion", link="https://example.org/controls/"),
+    ]
+    output = execute_skill("venturelab-signals", {"fixture": True, "posts": posts})
+    assert output["capture_count"] == 3 and output["origin_count"] == 1
+    distinct = [
+        _post("site-a", "promotional", link="https://example.org/a"),
+        _post("site-b", "repost", link="https://example.org/b"),
+        _post("site-c", "first_hand", link="https://example.org/c"),
+    ]
+    assert screen.independent_origins(
+        [{**post, "content_fingerprint": "press-1"} for post in distinct]
+    )["origin_count"] == 1
+    untied = [
+        _post("original", "promotional", link="https://example.org/a"),
+        _post("repost-9", "repost", link="https://example.org/b"),
+    ]
     assert screen.independent_origins(untied)["outcome"] == "insufficient_evidence"
-    assert execute_skill("venturelab-signals", {"fixture": True, "posts": untied})["origin_count"] == 2
+    assert execute_skill("venturelab-signals", {"fixture": True, "posts": untied})["origin_count"] is None
 
 
 def test_blocked_sources_grants_and_hostile_pages_do_not_become_evidence():

@@ -122,12 +122,17 @@ class Signals(Exercise):
     posts: list[Post]
 
     def evaluate(self):
+        from venturelab.skill_tools.gates import SCRIPTS, _module
+
+        summary = _module("venturelab-signals", SCRIPTS["venturelab-signals"]).independent_origins(
+            [post.model_dump() for post in self.posts]
+        )
         clusters = defaultdict(set)
         for post in self.posts:
-            clusters[post.theme].add(post.origin)
+            clusters[post.theme].add(post.origin.strip().casefold())
         return {
-            "capture_count": len(self.posts),
-            "origin_count": len({p.origin for p in self.posts}),
+            "capture_count": summary["capture_count"],
+            "origin_count": summary["origin_count"],
             "themes": {k: sorted(v) for k, v in clusters.items()},
             "posts": [p.model_dump() for p in self.posts],
             "interpretation": "Candidate hypotheses for primary discovery",
