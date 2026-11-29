@@ -37,10 +37,19 @@ def receipt_slot(record: dict) -> str | None:
     return None
 
 
+_OFFICIAL_PAGES = {
+    "Innovate UK": "https://apply-for-innovation-funding.service.gov.uk/",
+    "SEIS": "https://www.gov.uk/guidance/venture-capital-schemes-apply-for-the-seed-enterprise-investment-scheme",
+    "EIS": "https://www.gov.uk/guidance/venture-capital-schemes-apply-to-use-the-enterprise-investment-scheme",
+    "R&D tax relief": "https://www.gov.uk/guidance/corporation-tax-research-and-development-rd-relief",
+}
+
+
 def route_without_page(name: str) -> dict:
-    """A route name is not an award and not a rate."""
+    """A route name is not an award and not a rate. The page still has to be read."""
     return {
         "name": name,
+        "official_page": _OFFICIAL_PAGES.get(name),
         "outcome": "insufficient_evidence",
         "eligible": None,
         "rate_or_amount": None,

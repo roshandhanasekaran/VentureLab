@@ -56,10 +56,17 @@ def test_scenario_receipts_change_cash_and_must_stay_labelled_scenario():
 
 def test_programmes_and_valuations_do_not_invent_amounts():
     screen = load_script("venturelab-funding", "screen.py")
-    for name in ("Innovate UK", "SEIS", "EIS", "R&D tax relief"):
+    pages = {
+        "Innovate UK": "https://apply-for-innovation-funding.service.gov.uk/",
+        "SEIS": "https://www.gov.uk/guidance/venture-capital-schemes-apply-for-the-seed-enterprise-investment-scheme",
+        "EIS": "https://www.gov.uk/guidance/venture-capital-schemes-apply-to-use-the-enterprise-investment-scheme",
+        "R&D tax relief": "https://www.gov.uk/guidance/corporation-tax-research-and-development-rd-relief",
+    }
+    for name, page in pages.items():
         route = screen.route_without_page(name)
         assert route["eligible"] is None and route["rate_or_amount"] is None
         assert route["outcome"] == "insufficient_evidence"
+        assert route["official_page"] == page
     unpaid = screen.programme_status(
         {
             "name": "Innovate UK",
