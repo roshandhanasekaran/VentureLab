@@ -39,7 +39,7 @@ UKRI, CORDIS, Hacker News, and ordinary permitted page fetches have no credentia
 
 ## Checks that were run
 
-`uv run ruff check src tests` passed. `uv run pytest -q` reported **215 passed, 1 skipped**. The skip is `tests/research/test_live_opt_in.py`. It was not run. Docling, pypdf, a real xAI X-search call, and live calls to UKRI, CORDIS, Crossref, OpenAlex, Reddit, YouTube, GitHub, and Hacker News are **unverified**.
+On this branch, after rebasing onto the benchmark commit, `uv run ruff check src tests` passed. `uv run pytest -q` reported **311 passed, 1 skipped**. The skip is `tests/research/test_live_opt_in.py`. It was not run. Docling, pypdf, a real xAI X-search call, and live calls to UKRI, CORDIS, Crossref, OpenAlex, Reddit, YouTube, GitHub, and Hacker News are **unverified**.
 
 On 29 November 2026 the UKRI getting-started path `/api/content/search/project` returned HTTP 404. `https://gtr.ukri.org/api/search/project` returned the faceted project document, and the adapter calls that URL. One live CORDIS search response was inspected for field names. Neither observation is repeated by the default tests. The UKRI page inspected in that check had `organisationRoles: null`, so the partner-role parser is fixture-tested only.
 
