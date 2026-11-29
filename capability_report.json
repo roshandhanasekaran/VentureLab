@@ -1,0 +1,28 @@
+{
+  "checked_on": "2026-11-29",
+  "environment": "Codex Linux development host",
+  "core": {
+    "python_versions_tested": ["3.11.18", "3.12.14", "3.13.5"],
+    "lock_manager": "uv 0.13.9",
+    "primary_interpreter_sqlite": "3.53.1",
+    "storage": "file-backed SQLite",
+    "default_workflow_mode": "assisted",
+    "cli_demo_mode": "fixture",
+    "paid_policy_default": {"enabled": false, "run_budget_usd": "0", "month_budget_usd": "0"}
+  },
+  "delivery_host_tools": {
+    "node": "24.22.3",
+    "pnpm": "11.25.0",
+    "libreoffice_reported_version": "LibreOfficeDev 26.8.0.0.alpha0",
+    "workbook_render_and_recalculation": "pending Grok workbook"
+  },
+  "integrations": {
+    "native_task_export_and_json_result_import": "offline round-trip tested",
+    "actual_grok_product_and_account": "unverified",
+    "native_routine_endpoint": "unverified",
+    "xai_responses_and_cost_reconciliation": "offline contract tests",
+    "paid_calls_made": 0,
+    "live_source_permissions": "unverified",
+    "react_dashboard": "assigned to Grok"
+  }
+}
