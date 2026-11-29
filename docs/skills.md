@@ -1,6 +1,6 @@
 # VentureLab skills
 
-The local package ships twelve operational procedures. Each portable file defines a role, version, maximum tool scope, inputs, procedure, output, acceptance gate and fictional example. The local runner uses supplied records and deterministic Python exercises. Its result describes the checks actually performed. The complete procedure can also guide a human-assisted research task that needs source inspection or independent judgment.
+The local package ships twelve operational procedures, version 1.1.0. Each portable file defines a trigger, a role, inputs, a procedure, an insufficient-evidence outcome, failure handling, an acceptance gate, and a DEMO/FIXTURE example. The local runner uses supplied records and deterministic Python exercises. Its result describes the checks actually performed. The complete procedure can also guide a human-assisted research task that needs source inspection or independent judgment. Scripts under `skills/<id>/scripts/` encode extra gates. The runner does not call them. The review of what changed, and the interface proposals left for Astra, are in [SKILLS_REVIEW.md](SKILLS_REVIEW.md).
 
 ## Inspect and run
 
@@ -43,7 +43,7 @@ To compare real published product figures with VentureLab's calculations, run `u
 | [venturelab-funding](../skills/venturelab-funding/SKILL.md) | Financial Analyst | Opening cash, dated milestone costs and committed receipts | Reconcile the cash need with the schedule. Keep Innovate UK, SEIS, EIS, and R&D relief as sourced candidates, not assumed awards. |
 | [venturelab-review](../skills/venturelab-review/SKILL.md) | Independent Reviewer | Versioned target, independent expected numbers and source-linked assertions | Record numeric and scope mismatches. A locator or a second model is not support, and automatic repair stops after two rounds. |
 | [venturelab-publish](../skills/venturelab-publish/SKILL.md) | Publisher | Model version, figures, limitations, recommendation and critical findings | Publish the report, workbook, pitch, and script from one packet. Block mismatched figures, and do not treat a local draft as a rendered file. |
-| [venturelab-learning](../skills/venturelab-learning/SKILL.md) | Director | A benefit/cost scenario, the learner's explanation and review evidence | Record the learner's reasoning and uncertainty separately from generated documents. |
+| [venturelab-learning](../skills/venturelab-learning/SKILL.md) | Director | A benefit/cost scenario, the learner's explanation and review evidence | Record the learner's reasoning separately from generated documents. Completing a document does not mark the concept mastered. |
 
 ## Change a procedure
 
