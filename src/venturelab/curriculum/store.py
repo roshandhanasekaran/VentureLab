@@ -217,10 +217,18 @@ class CurriculumStore:
             )
             _copy_concepts(db, project_id, current, version)
             _copy_requirements(db, project_id, current, version, replace=checked)
+            _copy_conflicts(db, project_id, current, version)
+            if problems:
+                db.execute(
+                    """UPDATE cur_requirements SET alignment_status='provisional'
+                       WHERE project_id=? AND version=? AND basis='cohort'
+                         AND lower(deliverable)=lower(?)""",
+                    (project_id, version, checked.deliverable),
+                )
             for field in problems:
                 db.execute(
-                    """INSERT INTO cur_conflicts(project_id, version, deliverable, field_name, detail)
-                       VALUES (?,?,?,?,?)""",
+            """INSERT OR IGNORE INTO cur_conflicts(project_id, version, deliverable, field_name, detail)
+               VALUES (?,?,?,?,?)""",
                     (
                         project_id,
                         version,
@@ -286,7 +294,9 @@ def _limit_conflicts(existing: list[sqlite3.Row], new: SuppliedRequirement) -> l
     if new.basis != "cohort":
         return problems
     for row in existing:
-        if row["requirement_id"] == new.requirement_id or row["deliverable"] != new.deliverable:
+        if row["requirement_id"] == new.requirement_id:
+            continue
+        if row["deliverable"].casefold() != new.deliverable.casefold():
             continue
         if row["basis"] != "cohort":
             continue
@@ -376,6 +386,20 @@ def _copy_concepts(db, project_id, source_version, target_version) -> None:
         db.execute(
             f"INSERT INTO cur_concepts({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})",
             [values[column] for column in columns],
+        )
+
+
+def _copy_conflicts(db, project_id, source_version, target_version) -> None:
+    rows = db.execute(
+        """SELECT deliverable, field_name, detail FROM cur_conflicts
+           WHERE project_id=? AND version=?""",
+        (project_id, source_version),
+    ).fetchall()
+    for row in rows:
+        db.execute(
+            """INSERT OR IGNORE INTO cur_conflicts(project_id, version, deliverable, field_name, detail)
+               VALUES (?,?,?,?,?)""",
+            (project_id, target_version, row["deliverable"], row["field_name"], row["detail"]),
         )
 
 
