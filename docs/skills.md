@@ -32,7 +32,7 @@ To compare real published product figures with VentureLab's calculations, run `u
 
 | Skill file | Operational owner | Example inputs | Completion check for the full procedure |
 | --- | --- | --- | --- |
-| [venturelab-intake](../skills/venturelab-intake/SKILL.md) | Director | Project purpose, geography and two versions of a course requirement | Source each confirmed constraint, report conflicts and preserve unknown limits. |
+| [venturelab-intake](../skills/venturelab-intake/SKILL.md) | Director | Project purpose, geography and two versions of a course requirement | Source each confirmed constraint. Treat a public page or offer letter as insufficient evidence of a marking rule. Report conflicts and preserve unknown limits as null. |
 | [venturelab-feasibility](../skills/venturelab-feasibility/SKILL.md) | Evidence Analyst | Claimed mechanism, laboratory or deployment results, baseline and measurement | Tie each performance claim to its test conditions and explain the next validation step. |
 | [venturelab-market-sizing](../skills/venturelab-market-sizing/SKILL.md) | Evidence Analyst | Buying unit, sites, price, sales capacity, conversion and install capacity | Reconcile TAM, SAM and SOM to one scope and show the bottleneck on whole wins. |
 | [venturelab-signals](../skills/venturelab-signals/SKILL.md) | Evidence Analyst | Original post IDs, links, themes, classifications and upstream origins | Count one syndicated announcement once and ground each consortium relationship in a dated source. |
