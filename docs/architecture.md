@@ -45,6 +45,8 @@ Store large artifacts under server-generated keys. Stage, validate and hash file
 
 ### Cost and capability boundaries
 
+The core `provider_requests` table and its ledger own paid execution. The project application's `app_provider_requests` may reference those intents or record native handoff observations. Only the core can reserve funds, grant a send, settle charges and release a hold. [Workbench integration](astra-integration-decisions.md)
+
 One account uses one trusted policy and one ledger. USD ticks are integers worth one ten-billionth of a dollar. The run limit spans months. The monthly limit uses UTC dispatch time. Price an enforceable bound for input, output and tool units using operator-verified prices. The adapter supplies the bounded payload, model, timeout and an SDK retry limit of zero. Decline an unbounded request. Unknown native subscription usage has a null API cost. A model's own estimate cannot settle a provider receipt.
 
 Count a completed request's total observed provider charge once even when the returned output is invalid. Release a reservation on verified non-execution. A dispatch with unknown execution holds both concurrency and budget until reconciliation. A completed response with missing price keeps a monetary hold and releases the execution slot. An overage is recorded in full and reduces remaining capacity.
