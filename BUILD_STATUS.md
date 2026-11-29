@@ -99,4 +99,34 @@ Dashboard commits on `cursor/venturelab-foundation-67b4`: `489a7ea` adds the UI 
 
 ### Next
 
-Wire the HTTP budget gate to `providers/ledger.py`. Connect document ingestion to Astra's source records. Keep live adapters disabled until Roshan supplies credentials through the variables in `.env.example`. Do not install the optional API extra in default CI.
+Wire the HTTP budget gate to `providers/ledger.py`. Connect document ingestion to Astra's source records.
+
+## Grok continuation · 29 November 2026
+
+Roshan confirmed assisted handoff targets native Grok Bot (Nico) and that the Cambridge pack is not available yet. Layout restyling is waiting for a design spec. Main had no newer Astra commits when this section was written.
+
+### Commands run here
+
+| Command | Result |
+| --- | --- |
+| `uv sync --locked` | Default install. `langgraph` does not import. |
+| `uv run ruff check src tests` | Passed. |
+| `uv run pytest -q` | **158 passed, 1 skipped.** The skip is `tests/worker/test_langgraph_checkpoint.py` because the api extra is not installed. The skip is not a pass. |
+| `uv sync --locked --extra api` | Installs LangGraph and the SQLite checkpointer. This is not the default install. |
+| `uv run pytest tests/worker/test_langgraph_checkpoint.py -q` | **1 passed.** A second connection reads the same fixture checkpoint. The committed gross label is not duplicated. |
+| `uv run pip-audit` | No known vulnerabilities after the extra install. The local package name is skipped because it is not on PyPI. |
+| `pnpm --dir apps/web test` | 3 passed. |
+| `pnpm --dir apps/web exec tsc -b` | Passed. |
+| `pnpm --dir apps/web exec playwright test` | 1 passed. |
+
+### What this slice adds
+
+- Learning screen with the public EnterpriseTECH themes. Every `word_limit`, `slide_limit`, and locator stays null. Alignment stays provisional. Saving an explanation does not mark the topic understood.
+- Worked finance example is read from Astra's `finance_fixture()`, labelled DEMO / FIXTURE.
+- Signal search: fixture mode stores a labelled sample and deduplicates the origin. Live mode for Hacker News, GitHub, Crossref, and OpenAlex is behind `VENTURELAB_RESEARCH_LIVE`. The default test proves the Hacker News client is not constructed. An opted-in test uses a mocked HTTP client. X, Reddit, LinkedIn, and YouTube still do not send.
+- Evidence inspector shows scope, units, time, label, caveats, and the project's stored sources. A claim with no source says it cannot be marked supported.
+- CI runs the default suite, then `uv sync --locked --extra api` and the checkpoint test.
+
+### Still not run
+
+LibreOffice recalculation, live calls to Hacker News or any other provider, keyboard-only coverage beyond the Playwright controls, and axe at 390px and 1024px. Those remain unverified or `not_run`. Layout restyling is intentionally unchanged.

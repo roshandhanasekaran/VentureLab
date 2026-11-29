@@ -343,6 +343,7 @@ export function Evidence({ projectId }: { projectId?: string }) {
               <th className="p-3">Claim</th>
               <th className="p-3">Provenance</th>
               <th className="p-3">Support</th>
+              <th className="p-3">Label</th>
             </tr>
           </thead>
           <tbody>
@@ -355,6 +356,7 @@ export function Evidence({ projectId }: { projectId?: string }) {
                 </td>
                 <td className="p-3">{item.provenance_kind}</td>
                 <td className="p-3">{item.support_status}</td>
+                <td className="p-3">{item.demo_label || item.data_class}</td>
               </tr>
             ))}
           </tbody>
@@ -369,8 +371,21 @@ export function Evidence({ projectId }: { projectId?: string }) {
             <div className="space-y-3 px-4 text-sm">
               <p>{claim.assertion}</p>
               <p>Provenance: {claim.provenance_kind}</p>
-              <p>Support: {claim.support_status}</p>
-              <p>{claim.caveats}</p>
+              <p>Support: {claim.support_status}. Correct arithmetic does not make an assumption observed.</p>
+              <p>Scope: {claim.scope || "not recorded"}</p>
+              <p>Units: {claim.units || "not recorded"}</p>
+              <p>Recorded: {claim.created_at}</p>
+              <p>Label: {claim.demo_label || claim.data_class}</p>
+              <p>{claim.caveats || "No caveat recorded."}</p>
+              <p>Sources stored on this project:</p>
+              <ul>
+                {(detail.data?.sources ?? []).map((source) => (
+                  <li key={source.id}>
+                    {source.title} · {source.access_status}. {source.excerpt.slice(0, 240)}
+                  </li>
+                ))}
+              </ul>
+              {(detail.data?.sources.length ?? 0) === 0 && <p>No stored source. This claim cannot be marked supported.</p>}
               {claim.data_class === "fixture" && <p>DEMO / FIXTURE. This cannot be marked as supported research.</p>}
             </div>
           )}
@@ -575,16 +590,66 @@ export function Review({ projectId }: { projectId?: string }) {
   );
 }
 
-export function Signals({ capabilities }: { capabilities?: Capabilities }) {
+export function Signals({ projectId, capabilities }: { projectId?: string; capabilities?: Capabilities }) {
+  const queryClient = useQueryClient();
+  const listed = useQuery({
+    queryKey: ["signals", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api<{ signals: { id: string; platform: string; excerpt: string; classification: string; demo_label: string | null; data_class: string; permalink: string }[] }>(`/api/projects/${projectId}/signals`),
+  });
+  const [excerpt, setExcerpt] = useState("");
+  const importFixture = useMutation({
+    mutationFn: () =>
+      api(`/api/projects/${projectId}/signals/search`, {
+        method: "POST",
+        body: JSON.stringify({ adapter: "hackernews", query: excerpt || "building controls", mode: "fixture" }),
+      }),
+    onSuccess: () => {
+      toast.success("Fixture signal stored");
+      void queryClient.invalidateQueries({ queryKey: ["signals", projectId] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const live = capabilities?.research_adapters.find((item) => item.id === "hackernews");
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Signals</h1>
       <Alert>
         <AlertTitle>Live connectors are disabled</AlertTitle>
         <AlertDescription>
-          Adapters stay off until their environment variables are set and VENTURELAB_RESEARCH_LIVE=true. Fixture samples are labelled and are not platform content.
+          Adapters stay off until their environment variables are set and VENTURELAB_RESEARCH_LIVE=true. Fixture samples are labelled and are not platform content. Assisted handoff target: native Grok Bot (Nico).
         </AlertDescription>
       </Alert>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Curated or fixture import</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Input aria-label="Signal query" value={excerpt} onChange={(event) => setExcerpt(event.target.value)} placeholder="Query for a labelled fixture signal" />
+          <div className="flex gap-2">
+            <Button disabled={!projectId || importFixture.isPending} onClick={() => importFixture.mutate()}>
+              Store fixture signal
+            </Button>
+            <Button variant="outline" disabled title={live?.failure_reason || "Live search is off"}>
+              Live search off
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+      {(listed.data?.signals ?? []).map((signal) => (
+        <Card key={signal.id}>
+          <CardHeader>
+            <CardTitle className="text-base">
+              {signal.platform} · {signal.classification}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm">
+            <p>{signal.excerpt}</p>
+            <p className="text-muted-foreground">{signal.demo_label || signal.data_class}</p>
+            <p className="truncate">{signal.permalink}</p>
+          </CardContent>
+        </Card>
+      ))}
       <div className="grid gap-3 md:grid-cols-2">
         {(capabilities?.research_adapters ?? []).map((adapter) => (
           <Card key={adapter.id}>
@@ -604,6 +669,100 @@ export function Signals({ capabilities }: { capabilities?: Capabilities }) {
   );
 }
 
+export function LearningPage() {
+  const learning = useQuery({
+    queryKey: ["learning"],
+    queryFn: () =>
+      api<{
+        source_note: string;
+        entries: {
+          concept: string;
+          learning_output: string;
+          alignment_status: string;
+          word_limit: number | null;
+          slide_limit: number | null;
+          explanation: string;
+          understands: boolean;
+        }[];
+        worked_example: {
+          demo_label: string;
+          first_year_net_benefit_gbp: string;
+          first_year_roi: string;
+          vendor_operating_result_gbp: string;
+          vendor_operating_cash_movement_gbp: string;
+          note: string;
+          word_limit: null;
+        };
+      }>("/api/learning"),
+  });
+  const queryClient = useQueryClient();
+  const [concept, setConcept] = useState("Supplemental finance");
+  const [explanation, setExplanation] = useState("");
+  const save = useMutation({
+    mutationFn: () =>
+      api(`/api/learning/${encodeURIComponent(concept)}`, {
+        method: "PUT",
+        body: JSON.stringify({ explanation, understands: false }),
+      }),
+    onSuccess: () => {
+      toast.success("Explanation saved. This does not mark the topic mastered.");
+      void queryClient.invalidateQueries({ queryKey: ["learning"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const example = learning.data?.worked_example;
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold">Learning</h1>
+      <Alert>
+        <AlertTitle>Cambridge pack not supplied</AlertTitle>
+        <AlertDescription>
+          {learning.data?.source_note} Word limits and slide limits are empty on purpose. Assisted handoff target is native Grok Bot (Nico).
+        </AlertDescription>
+      </Alert>
+      {example && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Worked example · {example.demo_label}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            <p className="tabular">First-year customer net benefit {gbp(example.first_year_net_benefit_gbp)}</p>
+            <p className="tabular">First-year ROI {example.first_year_roi}</p>
+            <p className="tabular">Vendor operating result {gbp(example.vendor_operating_result_gbp)}</p>
+            <p className="tabular">Vendor cash movement {gbp(example.vendor_operating_cash_movement_gbp)}</p>
+            <p>{example.note}</p>
+          </CardContent>
+        </Card>
+      )}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Your explanation</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Input aria-label="Concept" value={concept} onChange={(event) => setConcept(event.target.value)} />
+          <Textarea aria-label="Your explanation" value={explanation} onChange={(event) => setExplanation(event.target.value)} placeholder="Explain the assumption in your own words" />
+          <Button disabled={!explanation.trim()} onClick={() => save.mutate()}>
+            Save explanation
+          </Button>
+        </CardContent>
+      </Card>
+      {(learning.data?.entries ?? []).map((entry) => (
+        <Card key={entry.concept}>
+          <CardHeader>
+            <CardTitle className="text-base">{entry.concept}</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            <p>{entry.learning_output}</p>
+            <p>Alignment: {entry.alignment_status}. Word limit: {entry.word_limit ?? "not supplied"}. Slide limit: {entry.slide_limit ?? "not supplied"}.</p>
+            <p>Understands: {entry.understands ? "yes" : "no"}. Generating a document does not change this.</p>
+            {entry.explanation && <p>Your note: {entry.explanation}</p>}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 export function SettingsPage({ capabilities }: { capabilities?: Capabilities }) {
   return (
     <div className="space-y-4">
@@ -617,6 +776,7 @@ export function SettingsPage({ capabilities }: { capabilities?: Capabilities }) 
           <p>Research live: {capabilities?.research_live ? "on" : "off"}.</p>
           <p>Worker queue: {capabilities?.worker.queue}. API calls: {capabilities?.worker.api_calls}.</p>
           <p>LangGraph installed: {capabilities?.worker.langgraph_installed ? "yes" : "no"}.</p>
+          <p>Assisted handoff target: native Grok Bot (Nico). Account access from this environment is unverified.</p>
           <p>{capabilities?.native_usage.statement}</p>
         </CardContent>
       </Card>

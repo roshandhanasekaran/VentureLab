@@ -95,6 +95,20 @@
         "title": "CalculateIn",
         "type": "object"
       },
+      "CheckpointIn": {
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id"
+        ],
+        "title": "CheckpointIn",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -106,6 +120,23 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LearningNoteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation": {
+            "default": "",
+            "title": "Explanation",
+            "type": "string"
+          },
+          "understands": {
+            "default": false,
+            "title": "Understands",
+            "type": "boolean"
+          }
+        },
+        "title": "LearningNoteIn",
         "type": "object"
       },
       "PreferenceIn": {
@@ -358,6 +389,30 @@
         "title": "SignalIn",
         "type": "object"
       },
+      "SignalSearchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "mode": {
+            "default": "fixture",
+            "title": "Mode",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter",
+          "query"
+        ],
+        "title": "SignalSearchIn",
+        "type": "object"
+      },
       "SupportIn": {
         "additionalProperties": false,
         "properties": {
@@ -420,22 +475,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/": {
-      "get": {
-        "operationId": "root__get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Root"
-      }
-    },
     "/api/artifacts/{artifact_id}": {
       "get": {
         "operationId": "artifact_api_artifacts__artifact_id__get",
@@ -747,6 +786,69 @@
           }
         },
         "summary": "History"
+      }
+    },
+    "/api/learning": {
+      "get": {
+        "operationId": "learning_api_learning_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Learning"
+      }
+    },
+    "/api/learning/{concept}": {
+      "put": {
+        "operationId": "put_learning_api_learning__concept__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept",
+            "required": true,
+            "schema": {
+              "title": "Concept",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearningNoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Learning"
       }
     },
     "/api/preferences": {
@@ -1502,6 +1604,53 @@
         "summary": "Import Signals"
       }
     },
+    "/api/projects/{project_id}/signals/search": {
+      "post": {
+        "operationId": "search_signals_api_projects__project_id__signals_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalSearchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Signals"
+      }
+    },
     "/api/projects/{project_id}/sources": {
       "get": {
         "operationId": "sources_api_projects__project_id__sources_get",
@@ -1970,6 +2119,42 @@
           }
         },
         "summary": "Results"
+      }
+    },
+    "/api/worker/fixture-checkpoint": {
+      "post": {
+        "operationId": "fixture_checkpoint_api_worker_fixture_checkpoint_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckpointIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fixture Checkpoint"
       }
     },
     "/api/worker/tick": {

@@ -4,6 +4,12 @@ Astra's commit `7f916de` is the core this dashboard sits on. The HTTP layer call
 
 Question: the dashboard still has a small `costs/ledger.py` for the loopback API's zero-budget gate. Should that be removed so every reservation goes through `providers/ledger.py`?
 
+## VL-008 — Fixture LangGraph checkpoint
+
+**Status: provisional.**
+
+`worker/graph.py` compiles a one-node graph with `SqliteSaver` only when the optional `api` extra is installed. The node writes the fictional gross-saving label `14400` once per thread. It does not call xAI. `run_api_workflow` still refuses while paid APIs are disabled. Default `uv sync --locked` does not install the extra, so the checkpoint test is skipped there. CI installs `--extra api` and runs that test separately.
+
 
 
 These are first versions so the local app runs end to end. They are not the finished design. Codex Astra owns the areas below and can replace them. Grok will adapt to the replacement rather than keeping a parallel interface.

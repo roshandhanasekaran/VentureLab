@@ -5,6 +5,7 @@ import {
   Evidence,
   Finance,
   HistoryPage,
+  LearningPage,
   Overview,
   Placeholder,
   ProjectsPage,
@@ -58,7 +59,7 @@ export default function App() {
         <Route path="/finance" element={<Finance projectId={selected?.id} />} />
         <Route path="/deliverables" element={<Deliverables projectId={selected?.id} />} />
         <Route path="/review" element={<Review projectId={selected?.id} />} />
-        <Route path="/signals" element={<Signals capabilities={capabilities.data} />} />
+        <Route path="/signals" element={<Signals projectId={selected?.id} capabilities={capabilities.data} />} />
         <Route path="/settings" element={<SettingsPage capabilities={capabilities.data} />} />
         <Route
           path="/organisations"
@@ -68,10 +69,7 @@ export default function App() {
           path="/customers"
           element={<Placeholder title="Customer discovery" body="Simulated interviews are not real evidence. This screen is release 2." />}
         />
-        <Route
-          path="/learning"
-          element={<Placeholder title="Learning" body="Curriculum progress is release 2. Generating a document does not mark a topic as mastered." />}
-        />
+        <Route path="/learning" element={<LearningPage />} />
       </Routes>
     </Shell>
   );

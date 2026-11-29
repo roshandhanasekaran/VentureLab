@@ -103,6 +103,27 @@ class SignalIn(BaseModel):
     fictional: bool = False
 
 
+class SignalSearchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adapter: str
+    query: str
+    mode: str = "fixture"
+
+
+class LearningNoteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    explanation: str = ""
+    understands: bool = False
+
+
+class CheckpointIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    thread_id: str
+
+
 class PreferenceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -536,9 +557,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def signals(project_id: str, session: Session = Depends(db)):
         return {
             "signals": ops.list_signals(session, project_id),
-            "live": False,
+            "live": settings.research_live,
             "demo_label": DEMO_LABEL,
         }
+
+    @app.post("/api/projects/{project_id}/signals/search")
+    def search_signals(project_id: str, payload: SignalSearchIn, session: Session = Depends(db)):
+        adapter = adapter_by_id(payload.adapter)
+        if payload.mode == "fixture":
+            records = adapter.fixture_signals(payload.query)
+        elif payload.mode == "live":
+            records = adapter.live_search(settings, payload.query)
+        else:
+            raise AppError("unsupported_mode", "Signal search mode must be fixture or live.", 422)
+        stored = ops.import_signals(session, project_id, records)
+        return {
+            **stored,
+            "mode": payload.mode,
+            "live": payload.mode == "live",
+            "signals": ops.list_signals(session, project_id),
+        }
+
+    @app.get("/api/learning")
+    def learning(session: Session = Depends(db)):
+        from venturelab.learning import learning_view
+
+        return learning_view(session)
+
+    @app.put("/api/learning/{concept}")
+    def put_learning(concept: str, payload: LearningNoteIn, session: Session = Depends(db)):
+        from venturelab.learning import save_note
+
+        return save_note(session, concept, payload.explanation, payload.understands)
+
+    @app.post("/api/worker/fixture-checkpoint")
+    def fixture_checkpoint(payload: CheckpointIn):
+        from venturelab.worker.graph import run_fixture_checkpoint
+
+        return run_fixture_checkpoint(Path(settings.checkpoint_db), payload.thread_id)
 
     @app.get("/api/projects/{project_id}/relationships")
     def relationships(project_id: str, session: Session = Depends(db)):

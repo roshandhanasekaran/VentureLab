@@ -86,11 +86,85 @@ class Adapter:
             raise BudgetRejected(
                 "X search stays undispatched until a reviewed per-request cost bound exists."
             )
-        raise AdapterDisabled(
-            self.id,
-            "The live client is scaffolded. Fixture results are available; "
-            "this build does not send the request.",
+        url = _LIVE_URLS.get(self.id)
+        if url is None:
+            raise AdapterDisabled(
+                self.id,
+                "The live client is scaffolded. Fixture results are available; "
+                "this build does not send the request.",
+            )
+        from venturelab.research.http_guard import assert_public_url
+
+        assert_public_url(url)
+        headers: dict[str, str] = {}
+        if self.id == "github" and settings.github_token:
+            headers["Authorization"] = f"Bearer {settings.github_token}"
+            headers["Accept"] = "application/vnd.github+json"
+        with httpx.Client(timeout=settings.request_timeout_seconds) as client:
+            response = client.get(url, params=_live_params(self.id, query, settings), headers=headers)
+            response.raise_for_status()
+            payload = response.json()
+        return _live_records(self.id, payload)
+
+
+_LIVE_URLS = {
+    "hackernews": "https://hn.algolia.com/api/v1/search",
+    "github": "https://api.github.com/search/issues",
+    "crossref": "https://api.crossref.org/works",
+    "openalex": "https://api.openalex.org/works",
+}
+
+
+def _live_params(adapter_id: str, query: str, settings: Settings) -> dict:
+    if adapter_id == "hackernews":
+        return {"query": query, "hitsPerPage": 5}
+    if adapter_id == "github":
+        return {"q": query, "per_page": 5}
+    if adapter_id == "crossref":
+        params = {"query": query, "rows": 5}
+        if settings.crossref_mailto:
+            params["mailto"] = settings.crossref_mailto
+        return params
+    return {"search": query, "per-page": 5}
+
+
+def _live_records(adapter_id: str, payload: dict) -> list[dict]:
+    if adapter_id == "hackernews":
+        hits = payload.get("hits") or []
+    elif adapter_id == "github":
+        hits = payload.get("items") or []
+    elif adapter_id == "crossref":
+        hits = (payload.get("message") or {}).get("items") or []
+    else:
+        hits = payload.get("results") or []
+    records = []
+    for hit in hits[:5]:
+        if not isinstance(hit, dict):
+            continue
+        identifier = str(hit.get("objectID") or hit.get("id") or hit.get("DOI") or hit.get("number") or "")
+        title = str(hit.get("title") or hit.get("name") or "")
+        if isinstance(hit.get("title"), list):
+            title = " ".join(str(part) for part in hit["title"])
+        link = hit.get("url") or hit.get("html_url") or hit.get("URL")
+        if adapter_id == "hackernews" and hit.get("objectID"):
+            link = link or f"https://news.ycombinator.com/item?id={hit['objectID']}"
+        if not link or not identifier:
+            continue
+        records.append(
+            {
+                "platform": adapter_id,
+                "permalink": str(link),
+                "author": str(hit.get("author") or ""),
+                "classification": "opinion",
+                "independent_origin_id": f"{adapter_id}-{identifier}",
+                "excerpt": title[:500],
+                "fictional": False,
+                "data_class": "external",
+                "demo_label": None,
+                "presented_as_research": False,
+            }
         )
+    return records
 
 
 def _env_value(settings: Settings, name: str) -> str:

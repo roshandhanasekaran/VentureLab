@@ -46,6 +46,10 @@ graph = [
     "langgraph>=1,<2",
     "langgraph-checkpoint-sqlite>=3,<5",
 ]
+api = [
+    "langgraph>=1,<2",
+    "langgraph-checkpoint-sqlite>=3,<5",
+]
 
 [build-system]
 requires = ["hatchling>=1.26,<2"]

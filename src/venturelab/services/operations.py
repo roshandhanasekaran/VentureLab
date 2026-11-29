@@ -72,6 +72,8 @@ def project_labels(data_class: str, fictional: bool = False) -> dict:
     """Columns shared by stored records. Research presentation is separate."""
     if data_class == "fixture" or fictional:
         return {"data_class": "fixture", "demo_label": DEMO_LABEL, "fictional": True}
+    if data_class == "external":
+        return {"data_class": "external", "demo_label": None, "fictional": False}
     return {"data_class": "user", "demo_label": None, "fictional": False}
 
 
@@ -1384,6 +1386,8 @@ def import_signals(session: Session, project_id: str, signals: list[dict]) -> di
         reject_interview_classification(item["classification"])
         if item.get("fictional") or labels["fictional"]:
             item_labels = project_labels("fixture", True)
+        elif item.get("data_class") == "external":
+            item_labels = {"data_class": "external", "demo_label": None, "fictional": False}
         else:
             item_labels = project_labels("user", False)
         found = session.scalars(
@@ -1411,6 +1415,7 @@ def import_signals(session: Session, project_id: str, signals: list[dict]) -> di
             )
         )
         created += 1
+    session.flush()
     origins = session.scalars(
         select(SignalRow.independent_origin_id).where(SignalRow.project_id == project.id)
     ).all()

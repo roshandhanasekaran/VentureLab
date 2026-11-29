@@ -19,6 +19,8 @@
   "recalculation": "not_run",
   "filesystem_persistence": true,
   "database": "sqlite",
+  "assisted_handoff_target": "native Grok Bot (Nico), reported by Roshan; account not verified here",
+  "cambridge_pack": "not supplied; curriculum alignment stays provisional and limits stay null",
   "unknowns": [
     "Roshan's actual Grok product and subscription limits were not visible to this agent.",
     "Native webhook completion is not observable from HTTP 200.",

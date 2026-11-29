@@ -35,6 +35,10 @@ jobs:
         run: pnpm --dir apps/web build
       - name: Backend tests
         run: uv run pytest
+      - name: LangGraph checkpoint extra
+        run: |
+          uv sync --locked --extra api
+          uv run pytest tests/worker/test_langgraph_checkpoint.py -q
       - name: Install Playwright Chromium
         run: pnpm --dir apps/web exec playwright install --with-deps chromium
       - name: Browser and accessibility checks

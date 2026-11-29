@@ -32,6 +32,7 @@ def doctor() -> dict:
         "fixture": True,
         "paid_transport_enabled": False,
         "grok_account_capabilities": "unverified",
+        "assisted_handoff_target": "native Grok Bot (Nico), reported by Roshan; account not verified here",
         "office_executable_found": bool(shutil.which("soffice")),
         "langgraph_version": _installed("langgraph"),
         "sqlite_checkpointer_version": _installed("langgraph-checkpoint-sqlite"),
@@ -123,6 +124,8 @@ def main():
         "--answer-stdin", action="store_true", help="Resume the pending question using one line from stdin"
     )
     commands.add_parser("serve", help="Start the local dashboard API on loopback")
+    export = commands.add_parser("export-openapi", help="Write the dashboard OpenAPI document")
+    export.add_argument("path", nargs="?", default="apps/web/openapi.json")
     for name in ("demo", "history"):
         command = commands.add_parser(
             name, help="Run the offline fixture" if name == "demo" else "Read a persisted run"
@@ -150,6 +153,19 @@ def main():
             host=settings.bind_host,
             port=settings.bind_port,
         )
+        return 0
+    if args.command == "export-openapi":
+        from venturelab.api.app import create_app
+        from venturelab.settings import Settings
+
+        application = create_app(Settings(_env_file=None))
+        destination = Path(args.path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(
+            json.dumps(application.openapi(), indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        print(f"Wrote {destination}")
         return 0
     operations = None
     if args.log_json:

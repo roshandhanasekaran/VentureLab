@@ -1,7 +1,28 @@
 {
-  "source_note": "Public EnterpriseTECH themes only. Word limits are null until Roshan supplies the project pack. alignment_status is provisional and is not university endorsement.",
+  "source_note": "Public EnterpriseTECH themes only. Word limits and page locators stay null until Roshan supplies the project pack. alignment_status provisional is not university endorsement.",
   "official_source_id": "S17",
+  "assisted_handoff": "native Grok Bot (Nico). Reported by Roshan. This environment has not verified the account.",
   "entries": [
+    {
+      "concept": "Entrepreneurship",
+      "workflow_id": "example",
+      "learning_output": "Explain why a technology may or may not create customer value.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Team dynamics",
+      "workflow_id": null,
+      "learning_output": "Record how the team allocates work. No team pack has been supplied.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
     {
       "concept": "Opportunity evaluation",
       "workflow_id": "example",
@@ -9,6 +30,57 @@
       "official_source_id": "S17",
       "locator": null,
       "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Intellectual property",
+      "workflow_id": null,
+      "learning_output": "List ownership questions. A patent record has not been supplied.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Business models and customer fit",
+      "workflow_id": null,
+      "learning_output": "Separate the user, the buyer, and the beneficiary.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Routes to market",
+      "workflow_id": null,
+      "learning_output": "Name a channel only when a source or an explicit assumption supports it.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Investor readiness",
+      "workflow_id": null,
+      "learning_output": "Match a milestone to evidence still missing. Do not invent investor interest.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Venture progression",
+      "workflow_id": null,
+      "learning_output": "Choose proceed, pivot, validate further, or stop, and say what would change it.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
       "alignment_status": "provisional"
     },
     {
@@ -18,6 +90,17 @@
       "official_source_id": "S17",
       "locator": null,
       "word_limit": null,
+      "slide_limit": null,
+      "alignment_status": "provisional"
+    },
+    {
+      "concept": "Assessment practice",
+      "workflow_id": null,
+      "learning_output": "Report, deck, and video script limits are unknown until the project pack arrives.",
+      "official_source_id": "S17",
+      "locator": null,
+      "word_limit": null,
+      "slide_limit": null,
       "alignment_status": "provisional"
     }
   ]

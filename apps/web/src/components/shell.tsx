@@ -22,7 +22,7 @@ const NAV = [
   { to: "/finance", label: "Finance", group: "Analysis" },
   { to: "/deliverables", label: "Deliverables", group: "Analysis" },
   { to: "/review", label: "Review inbox", group: "Analysis" },
-  { to: "/learning", label: "Learning", group: "Analysis", disabled: true, reason: "Release 2" },
+  { to: "/learning", label: "Learning", group: "Analysis" },
   { to: "/settings", label: "Settings", group: "System" },
 ];
 
