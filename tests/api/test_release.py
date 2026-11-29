@@ -9,15 +9,15 @@ import zipfile
 from decimal import Decimal
 
 import pytest
+
 from tests.fixtures.golden_expectations import (
     CUSTOMER_FIRST_YEAR_BENEFIT,
     CUSTOMER_GROSS,
     VENDOR_CLOSING_CASH,
     VENDOR_OPERATING_RESULT,
 )
-
 from venturelab.api.app import create_app
-from venturelab.contracts import DEMO_LABEL
+from venturelab.finance.presentation import DEMO_LABEL
 
 ORIGIN = {"Origin": "http://127.0.0.1:5173"}
 
@@ -73,9 +73,7 @@ def test_two_projects_survive_restart(settings) -> None:
             f"/api/projects/{alpha}/documents/text",
             json={"text": "Alpha brief", "filename": "a.md"},
         )
-        first.post(
-            f"/api/projects/{beta}/documents/text", json={"text": "Beta brief", "filename": "b.md"}
-        )
+        first.post(f"/api/projects/{beta}/documents/text", json={"text": "Beta brief", "filename": "b.md"})
     reopened = create_app(settings)
     with _client(reopened) as second:
         names = {item["name"] for item in second.get("/api/projects").json()["projects"]}
@@ -195,8 +193,7 @@ def test_task_export_import_duplicate_and_stale_hash(client, settings) -> None:
     assert quarantined.status_code == 200
     assert quarantined.json()["status"] == "quarantined"
     assertions = [
-        item["assertion"]
-        for item in client.get(f"/api/projects/{project['id']}/claims").json()["claims"]
+        item["assertion"] for item in client.get(f"/api/projects/{project['id']}/claims").json()["claims"]
     ]
     assert "should not land" not in assertions
 
@@ -218,9 +215,7 @@ def test_events_replay_without_duplication(client) -> None:
     assert seqs == sorted(seqs)
     assert len(seqs) == len(set(seqs))
     assert seqs
-    replay = client.get(
-        f"/api/runs/{run['id']}/events/history", params={"after_seq": seqs[0]}
-    ).json()
+    replay = client.get(f"/api/runs/{run['id']}/events/history", params={"after_seq": seqs[0]}).json()
     assert all(item["seq"] > seqs[0] for item in replay["events"])
     assert seqs[0] not in {item["seq"] for item in replay["events"]}
 
@@ -231,10 +226,7 @@ def test_failed_branch_keeps_sibling(client) -> None:
         f"/api/projects/{project['id']}/runs", json={"mode": "fixture", "workflow": "branch-test"}
     ).json()
     client.post("/api/worker/tick")
-    tasks = {
-        item["skill"]: item["status"]
-        for item in client.get(f"/api/runs/{run['id']}").json()["tasks"]
-    }
+    tasks = {item["skill"]: item["status"] for item in client.get(f"/api/runs/{run['id']}").json()["tasks"]}
     assert tasks["ok-branch"] == "succeeded"
     assert tasks["bad-branch"] == "failed"
     assert tasks["join"] == "queued"
@@ -252,9 +244,7 @@ def test_api_mode_is_refused_and_fixture_makes_no_network(client, monkeypatch) -
         f"/api/projects/{project['id']}/assumptions",
         json={"customer": _customer(), "vendor": _vendor()},
     )
-    refused = client.post(
-        f"/api/projects/{project['id']}/runs", json={"mode": "api", "workflow": "example"}
-    )
+    refused = client.post(f"/api/projects/{project['id']}/runs", json={"mode": "api", "workflow": "example"})
     assert refused.status_code == 409
     assert refused.json()["error_code"] == "paid_api_disabled"
     created = client.post(
@@ -304,9 +294,7 @@ def test_new_assumption_marks_artifacts_stale(client) -> None:
     )
     first = client.post(f"/api/projects/{project['id']}/finance/calculate", json={})
     assert first.status_code == 200
-    artifact_id = next(
-        item["id"] for item in first.json()["artifacts"] if item["kind"] == "workbook"
-    )
+    artifact_id = next(item["id"] for item in first.json()["artifacts"] if item["kind"] == "workbook")
     changed = _customer()
     changed["annual_subscription_gbp"] = "5000"
     client.post(
@@ -318,9 +306,16 @@ def test_new_assumption_marks_artifacts_stale(client) -> None:
     assert stale["freshness"] == "stale"
 
 
-def test_webhook_ack_is_not_completion(client, settings) -> None:
-    import respx
+def test_webhook_ack_is_not_completion(client, settings, monkeypatch) -> None:
+    class FakeResponse:
+        status_code = 200
 
+    def fake_post(url, **kwargs):
+        assert url == "https://example.test/hook"
+        assert kwargs["headers"]["Authorization"].endswith("vl-canary-webhook-secret")
+        return FakeResponse()
+
+    monkeypatch.setattr("httpx.post", fake_post)
     settings.grok_routine_webhook_url = "https://example.test/hook"
     settings.grok_routine_webhook_secret = "vl-canary-webhook-secret"
     project = client.post("/api/projects", json={"name": "Hook"}).json()
@@ -332,9 +327,7 @@ def test_webhook_ack_is_not_completion(client, settings) -> None:
         f"/api/projects/{project['id']}/runs", json={"mode": "assisted", "workflow": "example"}
     ).json()
     task = next(item for item in run["tasks"] if item["status"] == "waiting_native")
-    with respx.mock:
-        respx.post("https://example.test/hook").respond(200, json={"ok": True})
-        dispatched = client.post(f"/api/tasks/{task['id']}/dispatch")
+    dispatched = client.post(f"/api/tasks/{task['id']}/dispatch")
     assert dispatched.status_code == 200
     assert dispatched.json()["research_completed"] is False
     assert dispatched.json()["dispatch_status"] == "dispatched"

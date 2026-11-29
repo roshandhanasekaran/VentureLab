@@ -11,8 +11,8 @@ from dataclasses import dataclass
 
 import httpx
 
-from venturelab.contracts import DEMO_LABEL
 from venturelab.errors import AdapterDisabled, BudgetRejected
+from venturelab.finance.presentation import DEMO_LABEL
 from venturelab.settings import Settings
 
 
@@ -69,8 +69,7 @@ class Adapter:
                 "classification": "opinion",
                 "independent_origin_id": f"fixture-{self.id}-origin-1",
                 "excerpt": (
-                    f"FICTIONAL {self.title} example for '{query}'. "
-                    "This was not retrieved from the platform."
+                    f"FICTIONAL {self.title} example for '{query}'. This was not retrieved from the platform."
                 ),
                 "fictional": True,
                 "data_class": "fixture",

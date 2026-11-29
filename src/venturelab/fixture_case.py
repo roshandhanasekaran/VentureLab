@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from venturelab.contracts import DEMO_LABEL
+from venturelab.finance.presentation import DEMO_LABEL
 from venturelab.services.operations import (
     add_document,
     create_assumption,

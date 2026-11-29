@@ -122,6 +122,7 @@ def main():
     graph.add_argument(
         "--answer-stdin", action="store_true", help="Resume the pending question using one line from stdin"
     )
+    commands.add_parser("serve", help="Start the local dashboard API on loopback")
     for name in ("demo", "history"):
         command = commands.add_parser(
             name, help="Run the offline fixture" if name == "demo" else "Read a persisted run"
@@ -135,6 +136,21 @@ def main():
             )
             selection.add_argument("--task-id", help="Read the accepted result envelope for an exact task ID")
     args = parser.parse_args()
+    if args.command == "serve":
+        import uvicorn
+
+        from venturelab.api.app import app_factory
+        from venturelab.settings import get_settings
+
+        settings = get_settings()
+        settings.assert_safe_bind()
+        uvicorn.run(
+            app_factory,
+            factory=True,
+            host=settings.bind_host,
+            port=settings.bind_port,
+        )
+        return 0
     operations = None
     if args.log_json:
         from .observability import OperationalLog

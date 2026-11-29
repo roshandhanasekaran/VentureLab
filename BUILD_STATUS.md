@@ -55,3 +55,48 @@ The suite uses fictional records, independent numeric expectations, real SQLite 
 | 5 | Build Lead and QA finish learning, presentation, UI, backup/restore for files, accessibility and delivery | Run the full application acceptance journey from a fresh install, supply checked artifacts and capture browser evidence. |
 
 For an escalation include the commit, run/task IDs, mode, exact input versions, redacted event sequence, expected invariant and smallest reproducing test. The [capability report](capability_report.json) records what was observed in the Codex environment. Account-side settings and future Grok integration work have separate verification gates.
+
+## Grok dashboard · 29 November 2026
+
+Rebased onto Astra's core. The dashboard and FastAPI service call that core for customer and vendor figures. Paid APIs stay disabled. The fictional case is labelled DEMO / FIXTURE in the header, the record, and download headers.
+
+This environment is a Cursor cloud agent, not native Grok Bot. Observed runtimes are in [docs/capability_report.json](docs/capability_report.json). LibreOffice was not installed, so workbook recalculation and PDF preview are `not_run`, not passed. Optional `api` and `research` extras are not in the default install (`langgraph`, `trafilatura`, and `openai` do not import).
+
+### Commands run here
+
+| Command | Result |
+| --- | --- |
+| `uv sync --locked` | Installed the locked environment, including FastAPI on top of Astra's package. |
+| `uv run ruff check src tests` | All checks passed. |
+| `uv run pytest -q` | 155 passed, including Astra's suite and the dashboard API tests. |
+| `uv run pip-audit` | No known vulnerabilities. The local `venturelab` distribution is not on PyPI, so pip-audit skipped that name. |
+| `pnpm --dir apps/web test` | 3 passed (DEMO / FIXTURE badge). |
+| `pnpm --dir apps/web build` | Typecheck and Vite build completed. |
+| `pnpm --dir apps/web exec playwright test` | 1 passed. The fictional case shows DEMO / FIXTURE and Paid API off. Axe reported no serious or critical violations at 1440px. Screenshots: `docs/screenshots/`. |
+
+The commit SHA for this section is the dashboard commit on `cursor/venturelab-foundation-67b4` after this file was saved. It is not Astra's `7f916de`.
+
+### Section 23 rows touched by this slice
+
+| Check | Status |
+| --- | --- |
+| Clean setup, paid API off, fixture dashboard | passed — pytest and Playwright |
+| Two projects survive a new process | passed — `tests/api/test_release.py` |
+| Duplicate import and conflicting duplicate | passed — same file |
+| Stale input hash quarantined | passed — same file |
+| Event replay without duplicating the cursor | passed — same file |
+| Secret in export or frontend | passed — `tests/security/test_secret_leak.py` and the export test. Frontend scan requires `apps/web/dist`. |
+| Fixture run presented as supported research | passed — support update returns `fixture_cannot_be_research` |
+| Percentage 20 instead of 0.20 | passed in Astra's finance tests; the dashboard validates fractions before calling that code |
+| Whole-bill versus addressable saving | passed — displayed gross saving is £14,400, from `customer_value` |
+| Prepaid cash versus earned revenue | passed — Astra's vendor fixture; the dashboard shows the operating loss beside the cash movement |
+| Assumption change marks artifacts stale | passed — `tests/api/test_release.py` |
+| Converter absent | not_run — LibreOffice is not installed. Formula inspection can still pass. It is not recorded as a recalculation pass. |
+| Mobile 390px and 1024px | passed for horizontal overflow in Playwright. Axe was run at 1440px only. |
+| Keyboard-only operation | unverified beyond the Playwright controls that were clicked |
+| Live provider calls | not run. No API key. Ordinary CI does not enable them. |
+| Backup of the dashboard file store | unverified. Astra's database restore check is in their suite. |
+
+### Next
+
+Wire the HTTP budget gate to `providers/ledger.py`. Connect document ingestion to Astra's source records. Keep live adapters disabled until Roshan supplies credentials through the variables in `.env.example`. Do not install the optional API extra in default CI.

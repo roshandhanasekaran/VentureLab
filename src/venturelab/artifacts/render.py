@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-from venturelab.contracts import DEMO_LABEL
+from venturelab.finance.presentation import DEMO_LABEL
 
 
 def format_gbp(value: Decimal | str) -> str:
@@ -64,9 +64,7 @@ def write_workbook(path: Path, customer: dict, vendor: dict, fictional: bool) ->
 
     readme = book.add_worksheet("Read Me")
     banner = (
-        "DEMO / FIXTURE — fictional assumptions, not observed performance."
-        if fictional
-        else "VentureLab"
+        "DEMO / FIXTURE — fictional assumptions, not observed performance." if fictional else "VentureLab"
     )
     readme.write(0, 0, banner, header)
     readme.write(2, 0, "Calculated cells are formulas that reference Inputs.", note)
@@ -89,9 +87,7 @@ def write_workbook(path: Path, customer: dict, vendor: dict, fictional: bool) ->
         inputs.write_number(row, 1, float(Decimal(str(value))))
 
     sources = book.add_worksheet("Sources")
-    sources.write(
-        0, 0, "These inputs are assumptions. They are not citations of observed savings.", note
-    )
+    sources.write(0, 0, "These inputs are assumptions. They are not citations of observed savings.", note)
     if fictional:
         sources.write(1, 0, f"{DEMO_LABEL} fictional case", header)
 
@@ -166,21 +162,15 @@ def write_report(path: Path, project_name: str, model: dict) -> None:
     customer = model["customer"]
     vendor = model["vendor"]
     document.add_heading("Customer economics", level=1)
-    document.add_paragraph(
-        f"Gross annual saving: {format_gbp(customer['gross_annual_saving_gbp'])}"
-    )
+    document.add_paragraph(f"Gross annual saving: {format_gbp(customer['gross_annual_saving_gbp'])}")
     document.add_paragraph(
         f"Recurring annual net saving: {format_gbp(customer['recurring_annual_net_saving_gbp'])}"
     )
-    document.add_paragraph(
-        f"First-year net benefit: {format_gbp(customer['first_year_net_benefit_gbp'])}"
-    )
+    document.add_paragraph(f"First-year net benefit: {format_gbp(customer['first_year_net_benefit_gbp'])}")
     document.add_paragraph(customer.get("statement", ""))
     document.add_heading("Venture economics", level=1)
     document.add_paragraph(f"Operating result: {format_gbp(vendor['operating_result_gbp'])}")
-    document.add_paragraph(
-        f"Operating cash movement: {format_gbp(vendor['operating_cash_movement_gbp'])}"
-    )
+    document.add_paragraph(f"Operating cash movement: {format_gbp(vendor['operating_cash_movement_gbp'])}")
     document.add_paragraph(
         f"Closing deferred subscription revenue: "
         f"{format_gbp(vendor['closing_deferred_subscription_revenue_gbp'])}"
@@ -193,8 +183,7 @@ def write_report(path: Path, project_name: str, model: dict) -> None:
         )
     document.add_heading("Evidence limits", level=1)
     document.add_paragraph(
-        "No customer interviews and no observed saving are included. "
-        "Support status remains unreviewed."
+        "No customer interviews and no observed saving are included. Support status remains unreviewed."
     )
     document.save(path)
 

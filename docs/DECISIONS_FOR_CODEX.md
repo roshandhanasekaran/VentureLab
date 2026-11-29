@@ -1,5 +1,11 @@
 # Provisional decisions for Codex Astra
 
+Astra's commit `7f916de` is the core this dashboard sits on. The HTTP layer calls `customer_value` and `vendor_forecast` through `finance/presentation.py`. It does not replace `contracts/`, `workflow/engine.py`, `providers/ledger.py`, or `review/evidence.py`.
+
+Question: the dashboard still has a small `costs/ledger.py` for the loopback API's zero-budget gate. Should that be removed so every reservation goes through `providers/ledger.py`?
+
+
+
 These are first versions so the local app runs end to end. They are not the finished design. Codex Astra owns the areas below and can replace them. Grok will adapt to the replacement rather than keeping a parallel interface.
 
 ## VL-001 — Contracts and schema

@@ -15,11 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from venturelab import __version__
-from venturelab.contracts import DEMO_LABEL
 from venturelab.costs.ledger import totals
-from venturelab.demo.seed import seed_demo
 from venturelab.errors import AppError, OriginRejected, Unauthorized
+from venturelab.finance.presentation import DEMO_LABEL
+from venturelab.fixture_case import seed_demo
 from venturelab.research.adapters import adapter_by_id, all_capabilities
 from venturelab.security.session import COOKIE, issue_token, token_ok
 from venturelab.services import operations as ops
@@ -137,7 +136,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             thread.join(timeout=2)
         engine.dispose()
 
-    app = FastAPI(title="VentureLab", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="VentureLab", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
 
     @app.middleware("http")
@@ -193,7 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health():
         return {
             "status": "ok",
-            "version": __version__,
+            "version": "0.1.0",
             "database": "sqlite",
             "migration_revision": "0001",
             "paid_api_enabled": settings.paid_api_enabled,
@@ -298,9 +297,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         project_id: str, payload: ProjectPatch, request: Request, session: Session = Depends(db)
     ):
         return ops.public_project(
-            ops.update_project(
-                session, project_id, payload.model_dump(), request.headers.get("if-match")
-            )
+            ops.update_project(session, project_id, payload.model_dump(), request.headers.get("if-match"))
         )
 
     @app.post("/api/projects/{project_id}/documents", status_code=201)
@@ -351,15 +348,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/projects/{project_id}/assumptions", status_code=201)
     def post_assumption(project_id: str, payload: AssumptionIn, session: Session = Depends(db)):
-        return ops.public_assumption(
-            ops.create_assumption(session, project_id, payload.model_dump())
-        )
+        return ops.public_assumption(ops.create_assumption(session, project_id, payload.model_dump()))
 
     @app.post("/api/projects/{project_id}/finance/calculate")
     def calculate(project_id: str, payload: CalculateIn, session: Session = Depends(db)):
-        return ops.calculate_for_assumption(
-            session, settings, project_id, payload.assumption_version_id
-        )
+        return ops.calculate_for_assumption(session, settings, project_id, payload.assumption_version_id)
 
     @app.post("/api/projects/{project_id}/runs", status_code=202)
     def post_run(project_id: str, payload: RunIn, session: Session = Depends(db)):
@@ -415,9 +408,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             payload = ops.read_result_zip(raw)
         else:
             payload = json.loads(raw.decode("utf-8"))
-        return ops.import_result(
-            session, settings, task_id, payload, request.headers.get("idempotency-key")
-        )
+        return ops.import_result(session, settings, task_id, payload, request.headers.get("idempotency-key"))
 
     @app.post("/api/tasks/{task_id}/dispatch")
     def dispatch(task_id: str, session: Session = Depends(db)):
@@ -595,9 +586,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-def _error(
-    request: Request, code: str, message: str, retryable: bool, resource: str | None
-) -> dict:
+def _error(request: Request, code: str, message: str, retryable: bool, resource: str | None) -> dict:
     return {
         "error_code": code,
         "message": message,

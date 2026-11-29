@@ -21,7 +21,6 @@ from venturelab.artifacts.render import (
     write_report,
     write_workbook,
 )
-from venturelab.contracts import DEMO_LABEL, SCHEMA_VERSION
 from venturelab.contracts.finance import CustomerAssumptions, VendorAssumptions
 from venturelab.errors import (
     AppError,
@@ -32,8 +31,7 @@ from venturelab.errors import (
     PaidApiDisabled,
     PreconditionRequired,
 )
-from venturelab.finance.customer import calculate_customer
-from venturelab.finance.venture import calculate_venture
+from venturelab.finance.presentation import DEMO_LABEL, SCHEMA_VERSION, present_case
 from venturelab.review.rules import (
     reject_if_fixture_presented_as_research,
     require_real_source_for_support,
@@ -101,9 +99,7 @@ def _read(settings: Settings, key: str) -> bytes:
     return path.read_bytes()
 
 
-def add_event(
-    session: Session, run: RunRow, event_type: str, actor: str, payload: dict
-) -> RunEventRow:
+def add_event(session: Session, run: RunRow, event_type: str, actor: str, payload: dict) -> RunEventRow:
     run.event_seq = int(run.event_seq or 0) + 1
     event = RunEventRow(
         id=new_id("evt"),
@@ -127,9 +123,7 @@ def get_project(session: Session, project_id: str) -> ProjectRow:
 
 
 def public_project(row: ProjectRow) -> dict:
-    labels = presented_flag(
-        project_labels(row.data_class, row.fictional), row.presented_as_research
-    )
+    labels = presented_flag(project_labels(row.data_class, row.fictional), row.presented_as_research)
     return {
         "id": row.id,
         "name": row.name,
@@ -182,9 +176,7 @@ def _snapshot(session: Session, project: ProjectRow) -> None:
     )
 
 
-def update_project(
-    session: Session, project_id: str, changes: dict, if_match: str | None
-) -> ProjectRow:
+def update_project(session: Session, project_id: str, changes: dict, if_match: str | None) -> ProjectRow:
     project = get_project(session, project_id)
     if if_match is None:
         raise PreconditionRequired()
@@ -193,9 +185,7 @@ def update_project(
             f"Project version is {project.version}. Reload it before saving.",
             resource=project.id,
         )
-    if changes.get("presented_as_research") and (
-        project.data_class == "fixture" or project.fictional
-    ):
+    if changes.get("presented_as_research") and (project.data_class == "fixture" or project.fictional):
         raise FixtureResearchRejected()
     for field in ("name", "objective", "geography", "reporting_currency"):
         if field in changes and changes[field] is not None:
@@ -321,9 +311,7 @@ def list_sources(session: Session, project_id: str) -> list[dict]:
 
 
 def public_claim(row: ClaimRow) -> dict:
-    labels = presented_flag(
-        project_labels(row.data_class, row.fictional), row.presented_as_research
-    )
+    labels = presented_flag(project_labels(row.data_class, row.fictional), row.presented_as_research)
     return {
         "id": row.id,
         "project_id": row.project_id,
@@ -352,9 +340,7 @@ def create_assumption(session: Session, project_id: str, payload: dict) -> Assum
     vendor = VendorAssumptions.model_validate(payload["vendor"])
     labels = project_labels(project.data_class, project.fictional or customer.fictional)
     existing = session.scalars(
-        select(AssumptionRow)
-        .where(AssumptionRow.project_id == project.id)
-        .order_by(AssumptionRow.version)
+        select(AssumptionRow).where(AssumptionRow.project_id == project.id).order_by(AssumptionRow.version)
     ).all()
     family_id = existing[-1].family_id if existing else new_id("fam")
     version = (existing[-1].version + 1) if existing else 1
@@ -381,16 +367,12 @@ def create_assumption(session: Session, project_id: str, payload: dict) -> Assum
 def _mark_family_stale(session: Session, project_id: str, family_id: str, current_id: str) -> None:
     old_ids = {
         row.id
-        for row in session.scalars(
-            select(AssumptionRow).where(AssumptionRow.family_id == family_id)
-        ).all()
+        for row in session.scalars(select(AssumptionRow).where(AssumptionRow.family_id == family_id)).all()
         if row.id != current_id
     }
     if not old_ids:
         return
-    for artifact in session.scalars(
-        select(ArtifactRow).where(ArtifactRow.project_id == project_id)
-    ).all():
+    for artifact in session.scalars(select(ArtifactRow).where(ArtifactRow.project_id == project_id)).all():
         if artifact.assumption_version_id in old_ids:
             artifact.freshness = "stale"
 
@@ -419,9 +401,7 @@ def public_assumption(row: AssumptionRow) -> dict:
 def list_assumptions(session: Session, project_id: str) -> list[dict]:
     get_project(session, project_id)
     rows = session.scalars(
-        select(AssumptionRow)
-        .where(AssumptionRow.project_id == project_id)
-        .order_by(AssumptionRow.version)
+        select(AssumptionRow).where(AssumptionRow.project_id == project_id).order_by(AssumptionRow.version)
     ).all()
     return [public_assumption(row) for row in rows]
 
@@ -433,9 +413,7 @@ def latest_assumption(session: Session, project_id: str) -> AssumptionRow:
         .order_by(AssumptionRow.version.desc())
     ).first()
     if row is None:
-        raise AppError(
-            "assumptions_missing", "Add assumptions before calculating.", 409, resource=project_id
-        )
+        raise AppError("assumptions_missing", "Add assumptions before calculating.", 409, resource=project_id)
     return row
 
 
@@ -443,9 +421,7 @@ def build_model(customer, vendor, labels: dict) -> dict:
     return {
         "schema_version": SCHEMA_VERSION,
         "customer": customer.model_dump(mode="json"),
-        "vendor": {
-            key: value for key, value in vendor.model_dump(mode="json").items() if key != "months"
-        },
+        "vendor": {key: value for key, value in vendor.model_dump(mode="json").items() if key != "months"},
         "vendor_months": vendor.model_dump(mode="json")["months"],
         "cash_increased_while_loss": vendor.cash_increased_while_loss,
         **presented_flag(labels, False),
@@ -517,9 +493,7 @@ def write_model_artifacts(
     pptx_text = extract_pptx_text(pptx_path)
     gross = format_gbp(customer["gross_annual_saving_gbp"])
     if gross not in docx_text or gross not in pptx_text:
-        raise AppError(
-            "artifact_mismatch", "The report or deck does not contain the model figure.", 500
-        )
+        raise AppError("artifact_mismatch", "The report or deck does not contain the model figure.", 500)
     if labels["fictional"] and (DEMO_LABEL not in docx_text or DEMO_LABEL not in pptx_text):
         raise AppError("fixture_label_missing", "Fixture artifacts must show DEMO/FIXTURE.", 500)
 
@@ -595,16 +569,14 @@ def calculate_for_assumption(
 ) -> dict:
     project = get_project(session, project_id)
     assumption = (
-        session.get(AssumptionRow, assumption_id)
-        if assumption_id
-        else latest_assumption(session, project_id)
+        session.get(AssumptionRow, assumption_id) if assumption_id else latest_assumption(session, project_id)
     )
     if assumption is None or assumption.project_id != project.id:
         raise NotFound("assumption")
-    customer = calculate_customer(CustomerAssumptions.model_validate(assumption.customer_json))
-    vendor = calculate_venture(VendorAssumptions.model_validate(assumption.vendor_json))
+    CustomerAssumptions.model_validate(assumption.customer_json)
+    VendorAssumptions.model_validate(assumption.vendor_json)
     labels = project_labels(project.data_class, project.fictional)
-    model = build_model(customer, vendor, labels)
+    model = present_case(assumption.customer_json, assumption.vendor_json, labels)
     run = _open_run(
         session,
         settings,
@@ -617,9 +589,7 @@ def calculate_for_assumption(
     run.status = "succeeded"
     run.summary = "Deterministic calculation. Not observed research."
     run.finished_at = utcnow()
-    add_event(
-        session, run, "calculation_completed", "finance", {"assumption_version_id": assumption.id}
-    )
+    add_event(session, run, "calculation_completed", "finance", {"assumption_version_id": assumption.id})
     artifacts = write_model_artifacts(session, settings, project, run, assumption, model)
     return {"run": public_run(session, run), "model": model, "artifacts": artifacts}
 
@@ -645,9 +615,7 @@ def _open_run(
         mode=mode,
         workflow=workflow,
         workflow_version="1",
-        config_hash=sha256_json(
-            {"mode": mode, "workflow": workflow, "paid": settings.paid_api_enabled}
-        ),
+        config_hash=sha256_json({"mode": mode, "workflow": workflow, "paid": settings.paid_api_enabled}),
         status="queued",
         title=title,
         assumption_version_id=assumption_id,
@@ -660,15 +628,11 @@ def _open_run(
     )
     session.add(run)
     session.flush()
-    add_event(
-        session, run, "run_admitted", "api", {"mode": mode, "workflow": workflow, "durable": True}
-    )
+    add_event(session, run, "run_admitted", "api", {"mode": mode, "workflow": workflow, "durable": True})
     return run
 
 
-def create_workflow_run(
-    session: Session, settings: Settings, project_id: str, payload: dict
-) -> dict:
+def create_workflow_run(session: Session, settings: Settings, project_id: str, payload: dict) -> dict:
     project = get_project(session, project_id)
     mode = payload.get("mode") or "fixture"
     workflow = payload.get("workflow") or "example"
@@ -755,9 +719,7 @@ def _input_files(
     session: Session, settings: Settings, project: ProjectRow, assumption: AssumptionRow | None
 ) -> list[tuple[str, bytes]]:
     sources = session.scalars(select(SourceRow).where(SourceRow.project_id == project.id)).all()
-    brief = (
-        "\n\n".join(source.extracted_text for source in sources) or "No brief has been imported."
-    )
+    brief = "\n\n".join(source.extracted_text for source in sources) or "No brief has been imported."
     files = [("inputs/brief.md", brief.encode("utf-8"))]
     if assumption is not None:
         files.append(
@@ -877,7 +839,9 @@ def refresh_run_status(session: Session, run: RunRow) -> None:
         run.status = "running"
     elif "waiting_native" in statuses:
         run.status = "partial"
-        run.summary = "Local tasks finished. A native handoff is still waiting. This is not completed research."
+        run.summary = (
+            "Local tasks finished. A native handoff is still waiting. This is not completed research."
+        )
     elif "failed" in statuses or "partial" in statuses:
         run.status = "partial" if "succeeded" in statuses or "partial" in statuses else "failed"
         run.finished_at = utcnow()
@@ -912,12 +876,16 @@ def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
         )
     elif task.skill == "customer-and-venture-finance":
         assumption = latest_assumption(session, project.id)
-        customer = calculate_customer(CustomerAssumptions.model_validate(assumption.customer_json))
-        vendor = calculate_venture(VendorAssumptions.model_validate(assumption.vendor_json))
-        model = build_model(customer, vendor, project_labels(project.data_class, project.fictional))
+        CustomerAssumptions.model_validate(assumption.customer_json)
+        VendorAssumptions.model_validate(assumption.vendor_json)
+        model = present_case(
+            assumption.customer_json,
+            assumption.vendor_json,
+            project_labels(project.data_class, project.fictional),
+        )
         write_model_artifacts(session, settings, project, run, assumption, model)
-        _claim(session, project, run, task, customer.statement, "calculated")
-        if vendor.cash_increased_while_loss:
+        _claim(session, project, run, task, model["customer"]["statement"], "calculated")
+        if model["cash_increased_while_loss"]:
             _finding(
                 session,
                 project,
@@ -993,15 +961,11 @@ def set_support(session: Session, claim_id: str, support_status: str) -> dict:
         raise NotFound("claim")
     known = {
         row.id
-        for row in session.scalars(
-            select(SourceRow).where(SourceRow.project_id == claim.project_id)
-        ).all()
+        for row in session.scalars(select(SourceRow).where(SourceRow.project_id == claim.project_id)).all()
     }
     linked = [
         row.source_id
-        for row in session.scalars(
-            select(ClaimSourceRow).where(ClaimSourceRow.claim_id == claim.id)
-        ).all()
+        for row in session.scalars(select(ClaimSourceRow).where(ClaimSourceRow.claim_id == claim.id)).all()
     ]
     reject_if_fixture_presented_as_research(
         data_class=claim.data_class,
@@ -1036,9 +1000,7 @@ def export_task_bundle(session: Session, settings: Settings, task_id: str) -> tu
     secret_blob = json.dumps(envelope)
     for secret in settings.secret_values():
         if secret and secret in secret_blob:
-            raise AppError(
-                "secret_leak", "Refusing to export a bundle that contains a secret.", 500
-            )
+            raise AppError("secret_leak", "Refusing to export a bundle that contains a secret.", 500)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("task.json", json.dumps(envelope, indent=2))
@@ -1070,9 +1032,7 @@ def import_result(
     expected = {"project_id": task.project_id, "run_id": task.run_id, "task_id": task.id}
     for field, value in expected.items():
         if payload.get(field) != value:
-            raise BundleRejected(
-                f"The result {field} does not match the task.", "identity_mismatch"
-            )
+            raise BundleRejected(f"The result {field} does not match the task.", "identity_mismatch")
     labels = project_labels(task.data_class, task.fictional)
     reject_if_fixture_presented_as_research(
         data_class=labels["data_class"],
@@ -1092,9 +1052,7 @@ def import_result(
                 raise ConflictError("This Idempotency-Key was already used for a different body.")
             return prior.response_json
     accepted = session.scalars(
-        select(TaskResultRow).where(
-            TaskResultRow.task_id == task.id, TaskResultRow.status == "accepted"
-        )
+        select(TaskResultRow).where(TaskResultRow.task_id == task.id, TaskResultRow.status == "accepted")
     ).all()
     if accepted:
         if any(row.payload_hash == payload_hash for row in accepted):
@@ -1104,9 +1062,7 @@ def import_result(
                 "task": public_task(task),
                 "idempotent": True,
             }
-        raise ConflictError(
-            "A different result was already committed for this task.", resource=task.id
-        )
+        raise ConflictError("A different result was already committed for this task.", resource=task.id)
     run = get_run(session, task.run_id)
     if payload.get("input_manifest_hash") != task.input_manifest_hash:
         session.add(
@@ -1381,15 +1337,9 @@ def history(session: Session, project_id: str | None) -> dict:
 
 
 def search_records(session: Session, query: str) -> dict:
-    projects = session.scalars(
-        select(ProjectRow).where(ProjectRow.name.contains(query)).limit(20)
-    ).all()
-    claims = session.scalars(
-        select(ClaimRow).where(ClaimRow.assertion.contains(query)).limit(20)
-    ).all()
-    sources = session.scalars(
-        select(SourceRow).where(SourceRow.title.contains(query)).limit(20)
-    ).all()
+    projects = session.scalars(select(ProjectRow).where(ProjectRow.name.contains(query)).limit(20)).all()
+    claims = session.scalars(select(ClaimRow).where(ClaimRow.assertion.contains(query)).limit(20)).all()
+    sources = session.scalars(select(SourceRow).where(SourceRow.title.contains(query)).limit(20)).all()
     return {
         "query": query,
         "projects": [public_project(row) for row in projects],
@@ -1496,12 +1446,8 @@ def list_signals(session: Session, project_id: str) -> list[dict]:
 
 def list_relationships(session: Session, project_id: str) -> dict:
     get_project(session, project_id)
-    orgs = session.scalars(
-        select(OrganisationRow).where(OrganisationRow.project_id == project_id)
-    ).all()
-    rels = session.scalars(
-        select(RelationshipRow).where(RelationshipRow.project_id == project_id)
-    ).all()
+    orgs = session.scalars(select(OrganisationRow).where(OrganisationRow.project_id == project_id)).all()
+    rels = session.scalars(select(RelationshipRow).where(RelationshipRow.project_id == project_id)).all()
     return {
         "organisations": [
             {
