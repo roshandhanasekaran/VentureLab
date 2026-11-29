@@ -262,3 +262,19 @@ def test_repost_dedupe_is_the_same_in_one_batch_and_across_batches(client) -> No
     in_one = len(client.get(f"/api/projects/{one['id']}/signals").json()["signals"])
     across = len(client.get(f"/api/projects/{many['id']}/signals").json()["signals"])
     assert in_one == across, f"one batch stored {in_one}, three batches stored {across}"
+
+
+def test_a_secret_typed_into_a_project_field_is_not_echoed(client, monkeypatch) -> None:
+    from venturelab.settings import get_settings
+
+    monkeypatch.setenv("XAI_API_KEY", "vl-secret-canary-value")
+    get_settings.cache_clear()
+    created = client.post(
+        "/api/projects",
+        json={"name": "Notes vl-secret-canary-value", "objective": "keep vl-secret-canary-value private"},
+    )
+    assert created.status_code == 201
+    body = client.get("/api/projects").text
+    assert "vl-secret-canary-value" not in body
+    assert "[redacted]" in body
+    get_settings.cache_clear()
