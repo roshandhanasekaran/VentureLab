@@ -110,10 +110,14 @@ def materialise(
             )
         elif role == "coordinator":
             relationship_type = "coordination"
-            rationale = "The source names this organisation as the coordinator. Membership is not buying intent."
+            rationale = (
+                "The source names this organisation as the coordinator. Membership is not buying intent."
+            )
         else:
             relationship_type = "membership"
-            rationale = "The source names this organisation as a participant. Membership is not buying intent."
+            rationale = (
+                "The source names this organisation as a participant. Membership is not buying intent."
+            )
         relationship = Relationship(
             schema_version=1,
             project_id=project_id,

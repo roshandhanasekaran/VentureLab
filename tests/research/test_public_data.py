@@ -41,9 +41,18 @@ def test_ukri_keeps_the_grant_separate_and_drops_people_and_streets(tmp_path):
     assert "Should Not Be Stored" not in json.dumps([item.name for item in draft.organisations])
     store = ResearchStore(tmp_path / "research.sqlite")
     stored = ingest_public_payload(
-        store, tmp_path, project_id="project-demo", adapter_id="ukri", payload=_load("ukri.json"), retrieved_at=RETRIEVED
+        store,
+        tmp_path,
+        project_id="project-demo",
+        adapter_id="ukri",
+        payload=_load("ukri.json"),
+        retrieved_at=RETRIEVED,
     )
-    assert {item.relationship_type for item in stored[0].relationships} == {"coordination", "membership", "funding"}
+    assert {item.relationship_type for item in stored[0].relationships} == {
+        "coordination",
+        "membership",
+        "funding",
+    }
     assert "buying_intent" not in {item.relationship_type for item in stored[0].relationships}
     row = store.list_consortiums("project-demo")[0]
     assert row["grant_contribution"] == "250000"
@@ -63,7 +72,10 @@ def test_cordis_distinguishes_grant_total_and_membership(tmp_path):
     )
     assert money_conflict("total_cost", Decimal("1000000"), draft) is None
     rendered = json.dumps(
-        [{"name": item.name, "location": item.location, "identifier": item.public_identifier} for item in draft.organisations]
+        [
+            {"name": item.name, "location": item.location, "identifier": item.public_identifier}
+            for item in draft.organisations
+        ]
     )
     assert "1 Example Street" not in rendered
     assert "GB000000000" not in rendered
@@ -103,4 +115,6 @@ def test_bibliographic_records_are_metadata_and_requests_stay_gated():
             raise AssertionError(request.url)
 
     with pytest.raises(ResearchDisabled):
-        execute("crossref", "heating", ResearchConfig(live=False), Transport(), lambda _host: ["93.184.216.34"])
+        execute(
+            "crossref", "heating", ResearchConfig(live=False), Transport(), lambda _host: ["93.184.216.34"]
+        )

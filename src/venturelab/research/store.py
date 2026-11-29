@@ -207,9 +207,7 @@ class ResearchStore:
             stored_chunks = tuple(
                 chunk.model_copy(
                     update={
-                        "chunk_id": safe_id(
-                            "chk-", f"{stored.source_id}:{version}:{chunk.source.locator}"
-                        ),
+                        "chunk_id": safe_id("chk-", f"{stored.source_id}:{version}:{chunk.source.locator}"),
                         "source": chunk.source.model_copy(update={"version": version}),
                     }
                 )
