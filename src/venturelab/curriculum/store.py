@@ -67,6 +67,31 @@ CREATE TABLE IF NOT EXISTS cur_requirements(
     PRIMARY KEY (project_id, version, requirement_id),
     FOREIGN KEY (project_id, version) REFERENCES cur_versions(project_id, version)
 );
+CREATE TABLE IF NOT EXISTS cur_explanations(
+    project_id TEXT NOT NULL,
+    concept_id TEXT NOT NULL,
+    explanation_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, explanation_id)
+);
+CREATE TABLE IF NOT EXISTS cur_mastery(
+    project_id TEXT NOT NULL,
+    concept_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    actor TEXT,
+    rationale TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, concept_id)
+);
+CREATE TABLE IF NOT EXISTS cur_artifacts(
+    project_id TEXT NOT NULL,
+    concept_id TEXT NOT NULL,
+    artifact_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, concept_id, artifact_id)
+);
 CREATE TABLE IF NOT EXISTS cur_conflicts(
     project_id TEXT NOT NULL,
     version INTEGER NOT NULL,

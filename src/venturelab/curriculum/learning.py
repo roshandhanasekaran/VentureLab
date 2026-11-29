@@ -65,8 +65,7 @@ def lesson(store: CurriculumStore, project_id: str, concept_id: str) -> dict:
     snapshot = store.snapshot(project_id)
     concept = _concept(snapshot, concept_id)
     pin = SkillRegistry.load().pin(concept["workflow_id"])
-    with store._transaction(write=True) as db:
-        _ensure(db)
+    with store._transaction(write=False) as db:
         status, assessor = _status(db, project_id, concept_id)
         explanations = _explanations(db, project_id, concept_id)
         artifacts = _artifacts(db, project_id, concept_id)

@@ -97,6 +97,21 @@ def test_report_and_explanation_do_not_master_a_topic(tmp_path):
     assert team["team"]["decision_log"] == []
 
 
+def test_lesson_read_does_not_open_a_write_transaction(tmp_path, monkeypatch):
+    store = _store(tmp_path)
+    writes = []
+    original = store._transaction
+
+    def watch(*, write):
+        writes.append(write)
+        return original(write=write)
+
+    monkeypatch.setattr(store, "_transaction", watch)
+    lesson(store, "project-a", "entrepreneurship")
+    assert writes
+    assert True not in writes
+
+
 def test_mastery_needs_an_attempt_and_refuses_automated_actors(tmp_path):
     store = _store(tmp_path)
     with pytest.raises(ValueError, match="learner attempt"):
