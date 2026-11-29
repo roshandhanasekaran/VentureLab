@@ -62,38 +62,54 @@ def run_installed_skill(skill_id: str, payload: dict) -> dict:
     }
 
 
-def learning_from_skill(explanation: str | None = None, concept: str | None = None) -> dict:
-    """Teach from venturelab-learning. Notes are not stored in a second table."""
-    exercises = [
-        {
-            "fixture": True,
-            "concept": "roi",
-            "annual_cost": "12000",
-            "annual_benefit": "14400",
-        },
-        {
-            "fixture": True,
-            "concept": "prepaid_service",
-            "annual_fee": "4800",
-            "prepaid_contracts": 5,
-        },
-    ]
-    if concept is not None:
-        known = {item["concept"] for item in exercises}
-        if concept not in known:
-            raise NotFound(concept)
-        exercises = [item for item in exercises if item["concept"] == concept]
-    if explanation:
-        for item in exercises:
-            item["explanation"] = explanation
-    registry = SkillRegistry.load()
-    pin = registry.pin("venturelab-learning")
+# PR #2's nine concepts and their Astra skill ids. This list is the catalog
+# until venturelab.curriculum is on this branch. It is not a mastery table.
+_CURRICULUM = (
+    ("entrepreneurship", "venturelab-intake"),
+    ("team-dynamics", "venturelab-learning"),
+    ("opportunity-evaluation", "venturelab-market-sizing"),
+    ("intellectual-property", "venturelab-ip"),
+    ("business-models", "venturelab-strategy"),
+    ("routes-to-market", "venturelab-strategy"),
+    ("investor-readiness", "venturelab-funding"),
+    ("venture-progression", "venturelab-review"),
+    ("supplemental-finance", "venturelab-finance"),
+)
+
+
+def learning_catalog() -> dict:
+    """Name PR #2's lessons. Do not store understands or grant mastery here."""
+    concepts = [{"concept_id": concept_id, "skill_id": skill_id} for concept_id, skill_id in _CURRICULUM]
+    lessons_available = False
+    try:
+        from venturelab.curriculum.public import CONCEPTS
+    except ImportError:
+        CONCEPTS = ()
+    if CONCEPTS:
+        concepts = [
+            {
+                "concept_id": spec[0] if isinstance(spec, tuple) else spec.concept_id,
+                "skill_id": spec[2] if isinstance(spec, tuple) else spec.workflow_id,
+                "title": spec[1] if isinstance(spec, tuple) else spec.title,
+            }
+            for spec in CONCEPTS
+        ]
+        lessons_available = True
     return {
-        "skill": asdict(pin),
+        "source": "pr-2-curriculum",
+        "lessons_available": lessons_available,
+        "mastery_store": "cur_mastery",
+        "understands_accepted": False,
+        "lesson_route": "/api/projects/{project_id}/learning/{concept_id}",
         "demo_label": DEMO_LABEL,
         "presented_as_research": False,
-        "cambridge_pack": "not supplied; this response is the installed learning skill, not a second curriculum table",
-        "exercises": [execute_skill("venturelab-learning", item) for item in exercises],
+        "note": (
+            "PR #2 owns the nine concepts, the cur_mastery table, and the Astra skill ids. "
+            "This route does not accept understands and does not mark a concept mastered. "
+            "When venturelab.curriculum is installed, the concept list is read from that module. "
+            "Explanations and assessments belong on the project lesson route."
+        ),
+        "concepts": concepts,
     }
 
 

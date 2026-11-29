@@ -286,6 +286,7 @@ def add_document(
     session.add(source)
     session.flush()
     _index_source(session, source)
+    session.commit()
     return public_source(source)
 
 
@@ -326,6 +327,11 @@ def public_source(row: SourceRow) -> dict:
         "retrieved_at": row.retrieved_at,
         "created_at": row.created_at,
         "excerpt": (row.extracted_text or "")[:600],
+        "record_status": "provisional",
+        "pending_decision": (
+            "PR #2's document store is the proposed main record. "
+            "Evidence on this branch should link to its chunks after that decision."
+        ),
         **labels,
     }
 

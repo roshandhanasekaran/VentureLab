@@ -36,7 +36,7 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | Route | Release | Core call today |
 | --- | --- | --- |
 | `GET /api/health`, `GET /api/session`, `GET /api/capabilities` | 1 | Application. Capabilities report `paid_api_enabled` from settings. |
-| `GET/POST/PATCH /api/projects`, documents, sources | 1 | Application CRUD and file extraction. |
+| `GET/POST/PATCH /api/projects`, documents, sources | 1 | Application CRUD and file extraction. `POST /api/projects/{id}/documents` is provisional: PR #2's document store is the proposed main record, and evidence here should link to its chunks after that decision. Responses set `record_status` to `provisional`. |
 | `POST /api/projects/{id}/runs` | 1 | Dashboard planner and job queue. It calls `Workflow.admit`, then mirrors the dashboard status into that core run so the snapshot agrees. It does not call `claim` or `complete`. `POST /api/graph/fixture` is the call that drives `run_graph_fixture`. |
 | `GET /api/runs/{id}/events/history` | 1 | Dashboard `run_events`, plus `core_events` from `Workflow.events`. The cursors are separate. |
 | `GET /api/runs/{id}/events` | 1 | SSE transport over the dashboard event log. `Last-Event-ID` skips that cursor. It does not replace `Workflow.events`. |
@@ -49,7 +49,7 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | `GET/POST /api/projects/{id}/signals`, `POST /api/providers/{id}/probe` | 2 | Adapters stay off unless `VENTURELAB_RESEARCH_LIVE` is set. The shell labels Signals as Release 2. |
 | `GET /api/skills`, `POST /api/skills/{id}/run` | 1 | `SkillRegistry.load` and `run_local_skill` / `execute_skill`. |
 | `POST /api/graph/fixture`, `POST /api/worker/fixture-checkpoint` | 2 | `run_graph_fixture`. Checkpoints go to `venturelab-app-graph-checkpoints.sqlite`, not `data/checkpoints.sqlite`. |
-| `GET/PUT /api/learning` | 2 | `venturelab-learning` through `execute_skill`. No `learning_notes` table. |
+| `GET /api/learning` | 2 | Catalog of PR #2's nine concepts and Astra skill ids. It does not accept `understands` and it does not write `cur_mastery`. Project lessons are `GET /api/projects/{id}/learning/{concept_id}` once that module is mounted. |
 | `POST /api/worker/tick` | 1 | Dashboard job queue, including expired-lease recovery. |
 
 `venturelab demo`, `venturelab graph-demo` and `venturelab history` use Astra's CLI database, `data/venturelab.sqlite` by default. `venturelab serve` uses `data/venturelab-app.sqlite` unless `VENTURELAB_APP_DB` is set. The schemas can share one file: the dashboard usage table is `app_provider_requests`, and Astra's ledger keeps `provider_requests`.

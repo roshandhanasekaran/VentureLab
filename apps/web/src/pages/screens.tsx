@@ -679,66 +679,27 @@ export function LearningPage() {
     queryFn: () =>
       api<{
         demo_label: string;
-        cambridge_pack: string;
-        exercises: {
-          concept: string;
-          progress: string;
-          question?: string;
-          learner_explanation?: string | null;
-          roi_fraction?: string | null;
-        }[];
+        note: string;
+        lessons_available: boolean;
+        concepts: { concept_id: string; skill_id: string; title?: string }[];
       }>("/api/learning"),
-  });
-  const queryClient = useQueryClient();
-  const [concept, setConcept] = useState("roi");
-  const [explanation, setExplanation] = useState("");
-  const save = useMutation({
-    mutationFn: () =>
-      api<{ exercises: { progress: string; learner_explanation?: string | null }[] }>(
-        `/api/learning/${encodeURIComponent(concept)}`,
-        {
-          method: "PUT",
-          body: JSON.stringify({ explanation, understands: false }),
-        },
-      ),
-    onSuccess: (result) => {
-      const progress = result.exercises[0]?.progress;
-      toast.success(progress === "awaiting_review" ? "Explanation recorded by the learning skill." : "Learning skill ran.");
-      void queryClient.invalidateQueries({ queryKey: ["learning"] });
-    },
-    onError: (error: Error) => toast.error(error.message),
   });
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Learning</h1>
       <Alert>
-        <AlertTitle>Release 2 · venturelab-learning</AlertTitle>
+        <AlertTitle>PR #2 curriculum</AlertTitle>
         <AlertDescription>
-          {learning.data?.demo_label}. {learning.data?.cambridge_pack} Saving an explanation does not mark a topic mastered.
+          {learning.data?.demo_label}. {learning.data?.note} This page does not set understands, and it does not mark a concept mastered.
         </AlertDescription>
       </Alert>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Your explanation</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Input aria-label="Concept" value={concept} onChange={(event) => setConcept(event.target.value)} />
-          <Textarea aria-label="Your explanation" value={explanation} onChange={(event) => setExplanation(event.target.value)} placeholder="Explain the assumption in your own words" />
-          <Button disabled={!explanation.trim()} onClick={() => save.mutate()}>
-            Save explanation
-          </Button>
-        </CardContent>
-      </Card>
-      {(learning.data?.exercises ?? []).map((entry) => (
-        <Card key={entry.concept}>
+      {(learning.data?.concepts ?? []).map((entry) => (
+        <Card key={entry.concept_id}>
           <CardHeader>
-            <CardTitle className="text-base">{entry.concept}</CardTitle>
+            <CardTitle className="text-base">{entry.title || entry.concept_id}</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            <p>Progress: {entry.progress}. Word limit: not supplied.</p>
-            {entry.question && <p>{entry.question}</p>}
-            {entry.roi_fraction && <p className="tabular">ROI fraction {entry.roi_fraction}</p>}
-            {entry.learner_explanation && <p>Your note: {entry.learner_explanation}</p>}
+            <p>Skill: {entry.skill_id}. Mastery is recorded on the project lesson route after PR #2 lands.</p>
           </CardContent>
         </Card>
       ))}

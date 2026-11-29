@@ -7,22 +7,24 @@ import httpx
 from venturelab.finance.presentation import DEMO_LABEL
 
 
-def test_learning_skill_does_not_mark_an_explanation_as_mastery(client) -> None:
+def test_learning_catalog_does_not_grant_mastery(client) -> None:
     learning = client.get("/api/learning")
     assert learning.status_code == 200
     body = learning.json()
     assert body["demo_label"] == DEMO_LABEL
     assert body["presented_as_research"] is False
-    assert body["skill"]["skill_id"] == "venturelab-learning"
-    saved = client.put(
+    assert body["understands_accepted"] is False
+    assert "understands" not in body
+    assert {item["concept_id"] for item in body["concepts"]} >= {
+        "entrepreneurship",
+        "team-dynamics",
+        "supplemental-finance",
+    }
+    refused = client.put(
         "/api/learning/prepaid_service",
-        json={"explanation": "Collections are not the same as earned revenue.", "understands": False},
+        json={"explanation": "Collections are not the same as earned revenue.", "understands": True},
     )
-    assert saved.status_code == 200
-    exercise = saved.json()["exercises"][0]
-    assert exercise["progress"] == "awaiting_review"
-    assert exercise.get("mastered_by_artifact") is not True
-    assert "Collections" in exercise["learner_explanation"]
+    assert refused.status_code in {404, 405}
 
 
 def test_fixture_signal_is_labelled_and_live_search_does_not_connect(client, monkeypatch) -> None:

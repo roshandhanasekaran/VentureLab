@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from venturelab.appkit.core_bridge import (
-    learning_from_skill,
+    learning_catalog,
     run_dashboard_graph,
     run_installed_skill,
     skill_catalog,
@@ -116,13 +116,6 @@ class SignalSearchIn(BaseModel):
     adapter: str
     query: str
     mode: str = "fixture"
-
-
-class LearningNoteIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    explanation: str = ""
-    understands: bool = False
 
 
 class CheckpointIn(BaseModel):
@@ -626,11 +619,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/learning")
     def learning():
-        return learning_from_skill()
-
-    @app.put("/api/learning/{concept}")
-    def put_learning(concept: str, payload: LearningNoteIn):
-        return learning_from_skill(payload.explanation, concept)
+        return learning_catalog()
 
     @app.post("/api/worker/fixture-checkpoint")
     def fixture_checkpoint(payload: CheckpointIn):

@@ -82,7 +82,7 @@
       "database": "sqlite",
       "app_database_default": "./data/venturelab-app.sqlite",
       "cli_database_default": "./data/venturelab.sqlite",
-      "assisted_handoff_target": "native Grok Bot (Nico), reported by Roshan; account not verified here",
+      "assisted_handoff_target": "provisional, Nico; awaiting Roshan",
       "cambridge_pack": "not supplied; curriculum alignment stays provisional and limits stay null"
     }
   ],

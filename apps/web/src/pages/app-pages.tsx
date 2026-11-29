@@ -904,7 +904,7 @@ export function Release2Page() {
   return (
     <div className="max-w-[72ch] space-y-3">
       <h1>Release 2</h1>
-      <p className="text-sm">Signals, Organisations, Customer discovery and Learning stay in the product as later work. Adapters are present and off unless research live mode is set. Learning exercises are available from the installed skill, and they are not the first-release loop.</p>
+      <p className="text-sm">Signals, Organisations, Customer discovery and Learning stay in the product as later work. Adapters are present and off unless research live mode is set. The learning page lists PR #2's nine concepts. It does not store understands or grant mastery.</p>
       <Button variant="outline" asChild>
         <Link to="/learning">Open the learning skill</Link>
       </Button>
@@ -915,7 +915,7 @@ export function Release2Page() {
 export function LearningRoute() {
   return (
     <div>
-      <p className="mb-4 text-sm text-muted-foreground">Release 2. This page calls venturelab-learning. It does not store a second notes table.</p>
+      <p className="mb-4 text-sm text-muted-foreground">Release 2. This page lists PR #2's concepts and skill ids. Mastery stays on that curriculum store.</p>
       <LearningPage />
     </div>
   );

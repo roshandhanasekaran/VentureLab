@@ -18,23 +18,17 @@ def test_learning_and_skills_use_the_installed_registry(client) -> None:
     body = learning.json()
     assert body["demo_label"] == DEMO_LABEL
     assert body["presented_as_research"] is False
-    assert body["skill"]["skill_id"] == "venturelab-learning"
-    roi = next(
-        item for item in body["exercises"] if item["concept"] == "First-year ROI" or item.get("roi_fraction")
-    )
-    assert str(roi["annual_benefit"]).startswith("14400") or roi.get("roi_fraction") is not None
-    saved = client.put(
+    assert body["understands_accepted"] is False
+    assert body["mastery_store"] == "cur_mastery"
+    concepts = {item["concept_id"]: item["skill_id"] for item in body["concepts"]}
+    assert len(concepts) == 9
+    assert concepts["supplemental-finance"] == "venturelab-finance"
+    assert concepts["opportunity-evaluation"] == "venturelab-market-sizing"
+    refused = client.put(
         "/api/learning/roi",
-        json={"explanation": "The denominator is the first-year cost.", "understands": False},
+        json={"explanation": "The denominator is the first-year cost.", "understands": True},
     )
-    assert saved.status_code == 200
-    exercise = saved.json()["exercises"][0]
-    assert exercise["progress"] == "awaiting_review"
-    assert "denominator" in exercise["learner_explanation"]
-    unknown = client.put(
-        "/api/learning/Supplemental finance", json={"explanation": "no", "understands": False}
-    )
-    assert unknown.status_code == 404
+    assert refused.status_code in {404, 405}
 
 
 def test_graph_fixture_does_not_write_the_cli_checkpoint(client, settings) -> None:

@@ -2,6 +2,28 @@
 
 Astra's commit `7f916de` is the core. The dashboard does not replace `workflow/engine.py`, `providers/ledger.py`, or `review/evidence.py`. It also does not yet send every HTTP route through those modules. Saying the service "does not replace the engine" was too broad: the dashboard still has its own project, file, job, and task tables. This note is the question for Astra and Roshan about that split.
 
+## Two dashboards — question for Roshan and Astra
+
+**Status: open. Neither tree was deleted.** `main` at `367b547` added `dashboard/`. This branch keeps `apps/web/`.
+
+| | `dashboard/` on main | `apps/web/` on this branch |
+| --- | --- | --- |
+| Job | Compare 15 real products with published filings, measurements, ratings, shipment notes and crowdfunding records | Run one venture project: brief, assumptions, fixture finance, runs, handoff, evidence, review and downloads |
+| How it opens | `uv run venturelab dashboard` on port 8765, after `pnpm --dir dashboard build` | `venturelab serve` plus `pnpm --dir apps/web dev` on port 5173 |
+| Data | Benchmark cases and saved HTTP runs in `data/benchmarks.sqlite` | Projects, jobs and files in `data/venturelab-app.sqlite`, with a status mirror into the core workflow |
+| Screens | Overview, Products, product detail, Financials, Evidence, Checks, and a cash scenario for one case | Projects, overview, brief, inputs, runs, handoff, scenarios, evidence, review, downloads, history, settings, release 2, learning |
+| What it does not do | It does not create a project, import a brief, or hand a task to a native routine | It does not reproduce the 15-product benchmark or its controlled trials |
+
+They overlap on finance figures, evidence and checks, but the numbers are different jobs: published product comparisons versus the fictional Predictive Building Controls case. Recommendation, pending your decision: keep both. `dashboard/` is the benchmark lab already on main. `apps/web/` is the project workbench for the implementation plan. Folding one into the other would drop either the benchmark history or the project loop.
+
+## PR #2 learning and documents
+
+**Status: decided for this branch, pending the merge of PR #2.**
+
+Learning keeps PR #2's model: nine concepts (`entrepreneurship`, `team-dynamics`, `opportunity-evaluation`, `intellectual-property`, `business-models`, `routes-to-market`, `investor-readiness`, `venture-progression`, `supplemental-finance`), the `cur_mastery` table, and Astra skill ids. `GET /api/learning` only lists that catalog. The ignored `understands` field and `PUT /api/learning/{concept}` are gone. This service does not mark a concept mastered. When `venturelab.curriculum` is on the branch, the catalog is read from that module. Explanations and assessments stay on `GET/POST /api/projects/{id}/learning/{concept_id}`.
+
+`POST /api/projects/{id}/documents` stays mounted and is marked `record_status: provisional`. Both PRs claim that path. The proposed decision is that PR #2's document store becomes the main record, and claims on this branch link to its chunks. Until you confirm that, the dashboard still stores an extracted source of its own.
+
 ## Two layers — question for Astra and Roshan
 
 **Status: open. Roshan and Astra make the final call. The interim below only stops orphan core runs.**
@@ -13,7 +35,7 @@ What the HTTP service now calls on the same SQLite file:
 - `CostLedger.summary` for `GET /api/costs`. The dashboard reservation table and `costs/ledger.py` are gone. A disabled policy raises `BudgetDenied`.
 - `customer_value`, `customer_scenarios`, and `vendor_forecast` for finance. The workbook formulas are a spreadsheet of those inputs, with cached results so an offline viewer is not shown zero.
 
-What the application still owns, which matches the last paragraph of `docs/api-contract.md`: project CRUD, uploaded files, artifact bytes, the SSE transport, and dashboard view models. Learning exercises come from `venturelab-learning`.
+What the application still owns, which matches the last paragraph of `docs/api-contract.md`: project CRUD, uploaded files, artifact bytes, the SSE transport, and dashboard view models. Learning mastery is PR #2's `cur_mastery` table, not this service.
 
 What is still a second implementation, and why it was not switched in this change:
 
@@ -31,7 +53,7 @@ Builder code that used to sit in Astra-owned packages now lives under `src/ventu
 
 `worker/graph.py` is removed. `POST /api/graph/fixture` calls `run_graph_fixture`. Its checkpoint file is `venturelab-app-graph-checkpoints.sqlite` next to the app database. The dashboard does not create `data/checkpoints.sqlite`; that path stays with `venturelab graph-demo`.
 
-`GET /api/skills` and `POST /api/skills/{id}/run` call `SkillRegistry` and `execute_skill`. `GET /api/learning` calls `venturelab-learning`. The dashboard `learning_notes` table is not created.
+`GET /api/skills` and `POST /api/skills/{id}/run` call `SkillRegistry` and `execute_skill`. `GET /api/learning` lists PR #2's nine concepts. The dashboard `learning_notes` table is not created, and this service does not write `cur_mastery`.
 
 The task ZIP from `GET /api/tasks/{id}/export` is still the dashboard bundle. `export_native_task` needs a claimed workflow task, source extracts and a manifest hash. Uploaded briefs are not those records. Question for Astra: should brief upload create `Source` and `SourceChunk` rows so that export can call `export_native_task` with `skill_pins`?
 
