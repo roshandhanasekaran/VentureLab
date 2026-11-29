@@ -371,7 +371,12 @@ class Publish(Exercise):
             None
             if blocks
             else {
-                "title": self.title,
+                "title": (
+                    f"DEMO / FIXTURE · {self.title}"
+                    if self.fixture and not self.title.startswith("DEMO / FIXTURE")
+                    else self.title
+                ),
+                "fixture": self.fixture,
                 "model_version": self.model_version,
                 "figures": [f.model_dump(mode="json") for f in self.figures],
                 "unit_check": unit_check,

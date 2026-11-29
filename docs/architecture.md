@@ -17,6 +17,8 @@ The first supported environment is one local user, one application database and 
 
 The original core profile joins three research branches at evidence review. A failed branch can be replaced while successful siblings remain available. Strategy can suspend for a human answer. A review repair creates a new round with immutable upstream result hashes. Exhausting the configured review budget yields a partial run. Publishing requires successful review. Persist external records and their manifest digest through the trusted callback to `Workflow.submit`. An exception rolls back both the records and the task completion. Binary storage needs the file protocol below.
 
+Schema v4 adds optional process identity to locally executed leases. Recovery can atomically reclaim an unexpired pre-dispatch task when the same Linux host can prove its owning process exited. A migrated lease keeps its deadline. A durable external dispatch ID sends the task through reconciliation. Readers can display the blocked stage and remaining wait without advancing the run. [Operational details](operations.md#worker-recovery-decisions)
+
 The optional LangGraph worker uses a separate asynchronous SQLite checkpointer. Its thread ID binds the application database identity and run ID. In the commercial workflow, intake and scope lead into feasibility, market, signals and IP. The evidence join then feeds discovery, strategy, finance, funding and independent review. Accepted review unlocks learning and publication. The original core workflow remains available under its own profile. V3 of the workflow schema pins the profile on admission and preserves the original topology for earlier runs.
 
 ```mermaid
@@ -44,6 +46,8 @@ Every run's snapshot and event cursor come from one read transaction. Poll from 
 Store large artifacts under server-generated keys. Stage, validate and hash files before an atomic move on the same filesystem. Commit immutable manifest references, results and events together. At startup reconcile unreferenced files after a retention window. Snapshot the live database with SQLite's backup API, pin referenced file versions during the copy and validate hashes after restoring into a new directory. Test restoration before allowing shared private data.
 
 ### Cost and capability boundaries
+
+The core `provider_requests` table and its ledger own paid execution. The project application's `app_provider_requests` may reference those intents or record native handoff observations. Only the core can reserve funds, grant a send, settle charges and release a hold. [Workbench integration](astra-integration-decisions.md)
 
 One account uses one trusted policy and one ledger. USD ticks are integers worth one ten-billionth of a dollar. The run limit spans months. The monthly limit uses UTC dispatch time. Price an enforceable bound for input, output and tool units using operator-verified prices. The adapter supplies the bounded payload, model, timeout and an SDK retry limit of zero. Decline an unbounded request. Unknown native subscription usage has a null API cost. A model's own estimate cannot settle a provider receipt.
 

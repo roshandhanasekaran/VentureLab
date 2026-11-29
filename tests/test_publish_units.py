@@ -11,6 +11,14 @@ def publish(payload):
     return run_local_skill(registry, registry.pin("venturelab-publish"), payload)
 
 
+@pytest.mark.parametrize("fixture", [True, False])
+def test_packet_keeps_its_fixture_label_when_detached_from_the_run(fixture):
+    payload = skill_input_example("venturelab-publish") | {"fixture": fixture, "title": "Controls case"}
+    packet = publish(payload)["output"]["decision_packet"]
+    assert packet["fixture"] is fixture
+    assert packet["title"] == ("DEMO / FIXTURE · Controls case" if fixture else "Controls case")
+
+
 @pytest.mark.parametrize("wrong_unit", ["USD", "GBP million", "USD million"])
 def test_matching_value_with_wrong_currency_or_scale_blocks_packet(wrong_unit):
     payload = skill_input_example("venturelab-publish")

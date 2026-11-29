@@ -27,7 +27,7 @@ export function useBenchmarks() {
         let local = live;
         if (mode === "load") {
           try {
-            const r = await json("/api/health", {
+            const r = await json("/api/benchmarks/v1/health", {
               signal: AbortSignal.timeout(2500),
             });
             local = r?.service === "venturelab-benchmarks";
@@ -39,11 +39,11 @@ export function useBenchmarks() {
         if (!local && mode !== "load")
           throw new Error("This action needs the local benchmark service.");
         if (mode === "run") {
-          const created = await json("/api/runs", { method: "POST" });
+          const created = await json("/api/benchmarks/v1/runs", { method: "POST" });
           id = created.id;
           if (!id) throw new Error("The service did not return a run ID.");
         }
-        const metadata = local ? await json("/api/runs") : { runs: [] };
+        const metadata = local ? await json("/api/benchmarks/v1/runs") : { runs: [] };
         if (!Array.isArray(metadata?.runs))
           throw new Error("The service returned an invalid run list.");
         if (local && !metadata.runs.length && !id) {
@@ -57,8 +57,8 @@ export function useBenchmarks() {
         const data = await json(
           local
             ? id
-              ? "/api/runs/" + encodeURIComponent(id)
-              : "/api/benchmarks"
+              ? "/api/benchmarks/v1/runs/" + encodeURIComponent(id)
+              : "/api/benchmarks/v1/latest"
             : "./benchmarks.json",
         );
         const checked = readDataset(data);

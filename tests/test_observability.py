@@ -18,6 +18,22 @@ def lines(stream):
     return [json.loads(line) for line in stream.getvalue().splitlines()]
 
 
+def test_local_owner_recovery_is_logged_without_process_identity(tmp_path, monkeypatch):
+    from venturelab.workflow import process_owner
+
+    stream = io.StringIO()
+    engine = Workflow(tmp_path / "app.sqlite", operations=OperationalLog.to_stream(stream))
+    monkeypatch.setattr(process_owner, "current", lambda: "private-kernel-identity")
+    monkeypatch.setattr(process_owner, "exited", lambda owner: owner == "private-kernel-identity")
+    engine.admit("project", "case", "a" * 64)
+    first = engine.claim("case", "initial", local_process=True)
+    second = engine.claim("case", "replacement", local_process=True)
+    assert second.task_id == first.task_id and second.token != first.token
+    (warning,) = [row for row in lines(stream) if row["event"] == "local_owner_exited_queued"]
+    assert warning["level"] == "WARNING"
+    assert "private-kernel-identity" not in stream.getvalue()
+
+
 def test_graph_preflight_block_emits_named_warning_without_adapter_error(tmp_path):
     pytest.importorskip("langgraph.checkpoint.sqlite.aio")
     from venturelab.graph_worker import admit_api_graph, run_api_graph

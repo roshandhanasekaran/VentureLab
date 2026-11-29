@@ -258,6 +258,12 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
         mode = run["mode"]
     if (mode == "api") != (adapter is not None) or mode not in {"api", "fixture"}:
         raise Conflict("graph executor does not match run mode")
+    if answer is None:
+        current = engine.snapshot(run_id)
+        if "pending_leases" in current:
+            # No claim, receipt or human decision can progress yet. Reading
+            # status should neither grow checkpoints nor contend for the graph lock.
+            return dict(current, thread_id=thread, waiting_for_input=False)
     dispatch = APIDispatch(engine, ledger or CostLedger(engine.path)) if adapter is not None else None
     observed = set()
 
@@ -305,7 +311,7 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
                     receipt = await lookup(context["intent_id"], context["provider_request_id"])
                     if receipt is not None:
                         return receive(row, context["intent_id"], receipt)
-        lease = engine.claim(run_id, "langgraph")
+        lease = engine.claim(run_id, "langgraph", local_process=True)
         if lease is None:
             return _route("end")
         manifest = json.loads(engine.input_manifest(run_id, lease.task_id))
@@ -315,7 +321,7 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
         if mode == "fixture":
             leases = [lease]
             if lease.stage in {"technology", "market", "signals", "ip"}:
-                while (sibling := engine.claim(run_id, "langgraph")) is not None:
+                while (sibling := engine.claim(run_id, "langgraph", local_process=True)) is not None:
                     leases.append(sibling)
             outcomes = await asyncio.gather(
                 *(asyncio.to_thread(_fixture_step, engine, registry, policy, item) for item in leases),
