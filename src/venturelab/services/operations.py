@@ -291,6 +291,8 @@ def add_document(
 
 
 def _extract(filename: str, content: bytes) -> str:
+    # Temporary. PR #4's research/extract.py is the shared capped PDF reader.
+    # Switch this path to that reader after it lands. Do not add another parser.
     if filename.lower().endswith(".pdf"):
         from pypdf import PdfReader
 

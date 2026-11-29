@@ -2,6 +2,16 @@
 
 Astra's commit `7f916de` is the core. The dashboard does not replace `workflow/engine.py`, `providers/ledger.py`, or `review/evidence.py`. It also does not yet send every HTTP route through those modules. Saying the service "does not replace the engine" was too broad: the dashboard still has its own project, file, job, and task tables. This note is the question for Astra and Roshan about that split.
 
+## PR #4 fetch layer and PDF reader
+
+**Status: provisional, from the build lead. PR #4's guard and transport are the only fetch layer.**
+
+`src/venturelab/research/http_guard.py` checks the URL text and then lets httpx connect. It does not pin the resolved address, and httpx follows `HTTP_PROXY` and `HTTPS_PROXY`. PR #4's `research/safety.py` and `research/http.py` (`FetchSession`) check every redirect, pin the approved address, and do not use environment proxies. That pair replaces this guard. This branch does not add another HTTP client.
+
+The Hacker News, GitHub, Crossref and OpenAlex live clients in `research/adapters.py` are temporary duplicates of PR #4's public-data adapters. `POST /api/projects/{id}/signals/search` stays behind `VENTURELAB_RESEARCH_LIVE`. When PR #4 lands, that route should call those adapters instead of httpx here.
+
+PDF text on upload still uses `pypdf` in `services/operations.py`, with no page cap. PR #4's `research/extract.py` is the shared capped reader: literal PDF strings, passage and character limits, and no Docling. Switch the upload path to that reader after PR #4 lands. Do not add a second PDF parser before then.
+
 ## Two dashboards — question for Roshan and Astra
 
 **Status: open. Neither tree was deleted.** `main` at `367b547` added `dashboard/`. This branch keeps `apps/web/`.

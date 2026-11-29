@@ -3,6 +3,11 @@
 PROVISIONAL access rules. Codex Astra owns source-permission design. See VL-005.
 YouTube and Hacker News are included because Roshan asked for those platforms
 in addition to the plan's source list.
+
+The Hacker News, GitHub, Crossref and OpenAlex live clients are temporary.
+They duplicate PR #4. POST /api/projects/{id}/signals/search keeps the
+VENTURELAB_RESEARCH_LIVE flag and should call PR #4's adapters after that
+branch lands. Do not add another fetch here.
 """
 
 from __future__ import annotations
@@ -216,14 +221,14 @@ ADAPTERS: tuple[Adapter, ...] = (
         "Hacker News",
         (),
         public_opt_in=True,
-        notes="Public Algolia API. No key. Still requires VENTURELAB_RESEARCH_LIVE=true.",
+        notes="Temporary duplicate of PR #4. Public Algolia API. No key. Still requires VENTURELAB_RESEARCH_LIVE=true.",
     ),
     Adapter(
         "github",
         "GitHub",
         (),
         public_opt_in=True,
-        notes="Public issue search. GITHUB_TOKEN is optional and not required to describe the adapter.",
+        notes="Temporary duplicate of PR #4. Public issue search. GITHUB_TOKEN is optional and not required to describe the adapter.",
     ),
     Adapter("ukri", "UKRI Gateway to Research", (), public_opt_in=True),
     Adapter("cordis", "CORDIS", (), public_opt_in=True),
@@ -232,14 +237,14 @@ ADAPTERS: tuple[Adapter, ...] = (
         "Crossref",
         (),
         public_opt_in=True,
-        notes="CROSSREF_MAILTO is optional and identifies the client. It does not prove full text.",
+        notes="Temporary duplicate of PR #4. CROSSREF_MAILTO is optional and identifies the client. It does not prove full text.",
     ),
     Adapter(
         "openalex",
         "OpenAlex",
         (),
         public_opt_in=True,
-        notes="OPENALEX_API_KEY is optional.",
+        notes="Temporary duplicate of PR #4. OPENALEX_API_KEY is optional.",
     ),
 )
 

@@ -1,6 +1,10 @@
-"""Reject local, private and metadata destinations before any fetch.
+"""Temporary URL check. PR #4 replaces this module.
 
 PROVISIONAL network boundary. Codex Astra owns the trust boundary. See VL-006.
+
+This check does not pin the resolved address, and the caller uses httpx, which
+follows HTTP_PROXY and HTTPS_PROXY. PR #4's research/safety.py and
+research/http.py are the fetch layer. Do not add another client here.
 """
 
 from __future__ import annotations

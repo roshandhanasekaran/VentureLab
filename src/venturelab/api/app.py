@@ -584,6 +584,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/projects/{project_id}/signals/search")
     def search_signals(project_id: str, payload: SignalSearchIn, session: Session = Depends(db)):
+        # Live mode stays behind VENTURELAB_RESEARCH_LIVE. After PR #4 lands,
+        # this route should call that package's adapters instead of the
+        # temporary clients in research/adapters.py. Do not add a new fetch.
         adapter = adapter_by_id(payload.adapter)
         if payload.mode == "fixture":
             records = adapter.fixture_signals(payload.query)

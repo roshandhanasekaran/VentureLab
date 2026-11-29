@@ -46,7 +46,7 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | `GET /api/costs` | 1 | `CostLedger.summary` for the UTC month. Known, held, and uncertain ticks are separate. Native usage is not reported as zero. |
 | `GET /api/history`, findings, artifacts, search, preferences, claims | 1 | Application view models and files. |
 | `POST /api/demo/seed` | 1 | Fixture case. Creates a project and admits an example run. |
-| `GET/POST /api/projects/{id}/signals`, `POST /api/providers/{id}/probe` | 2 | Adapters stay off unless `VENTURELAB_RESEARCH_LIVE` is set. The shell labels Signals as Release 2. |
+| `GET/POST /api/projects/{id}/signals`, `POST /api/projects/{id}/signals/search`, `POST /api/providers/{id}/probe` | 2 | Live search stays behind `VENTURELAB_RESEARCH_LIVE`. The Hacker News, GitHub, Crossref and OpenAlex clients are temporary until this search calls PR #4's adapters. The shell labels Signals as Release 2. |
 | `GET /api/skills`, `POST /api/skills/{id}/run` | 1 | `SkillRegistry.load` and `run_local_skill` / `execute_skill`. |
 | `POST /api/graph/fixture` | 2 | `run_graph_fixture`. Checkpoints go to `venturelab-app-graph-checkpoints.sqlite`, not `data/checkpoints.sqlite`. |
 | `GET /api/learning` | 2 | Catalog of PR #2's nine concepts and Astra skill ids. It does not accept `understands` and it does not write `cur_mastery`. Project lessons are `GET /api/projects/{id}/learning/{concept_id}` once that module is mounted. |
