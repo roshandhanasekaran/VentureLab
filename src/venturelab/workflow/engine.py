@@ -14,6 +14,7 @@ from pathlib import Path
 from venturelab.contracts import TaskIdentity, TaskResult, validate_result_identity
 from venturelab.observability import OperationalLog
 
+from . import process_owner
 from .schema import initialize
 
 
@@ -225,28 +226,44 @@ class Workflow:
 
     def _recover(self, db, run):
         rows = db.execute(
-            "SELECT task_id,attempts FROM wf_tasks WHERE run_id=? AND status='running' AND expires<=?",
-            (run["run_id"], self.clock()),
+            """SELECT task_id,attempts,expires,local_owner FROM wf_tasks
+               WHERE run_id=? AND status='running' AND dispatch_id IS NULL""",
+            (run["run_id"],),
         ).fetchall()
         for row in rows:
+            expired = row["expires"] is not None and row["expires"] <= self.clock()
+            if not expired and not process_owner.exited(row["local_owner"]):
+                continue
             if run["control"] == "cancel_requested":
                 state = "cancelled"
             else:
                 state = "failed" if row["attempts"] >= 3 else "queued"
             db.execute(
-                "UPDATE wf_tasks SET status=?,token=NULL,owner=NULL,expires=NULL WHERE task_id=?",
+                "UPDATE wf_tasks SET status=?,token=NULL,owner=NULL,expires=NULL,local_owner=NULL WHERE task_id=?",
                 (state, row["task_id"]),
             )
-            self._event(db, run["run_id"], "lease_expired_" + state, row["task_id"])
+            reason = "lease_expired_" if expired else "local_owner_exited_"
+            self._event(db, run["run_id"], reason + state, row["task_id"])
 
     @staticmethod
     def _ttl(value):
         if type(value) not in (int, float) or not math.isfinite(value) or not 0 < value <= 86400:
             raise ValueError("lease duration must be positive and at most one day")
 
-    def claim(self, run_id, worker, *, lease_seconds=60):
-        """Atomically take the oldest ready stage, bounded per run, or return None."""
+    @staticmethod
+    def _next_task(db, run_id):
+        return db.execute(
+            """SELECT t.* FROM wf_tasks t WHERE t.run_id=? AND t.status='queued' AND NOT EXISTS(
+                SELECT 1 FROM wf_edges e JOIN wf_tasks p ON p.task_id=e.parent
+                WHERE e.child=t.task_id AND p.status<>'succeeded') ORDER BY t.rowid LIMIT 1""",
+            (run_id,),
+        ).fetchone()
+
+    def claim(self, run_id, worker, *, lease_seconds=60, local_process=False):
+        """Lease a ready stage. Opt in to local ownership only for work executed in this process."""
         self._ttl(lease_seconds)
+        if type(local_process) is not bool:
+            raise ValueError("local_process must be boolean")
         if not isinstance(worker, str) or not worker.strip():
             raise ValueError("worker identity required")
         with self._tx() as db:
@@ -260,20 +277,22 @@ class Workflow:
             ).fetchone()[0]
             if occupied >= run["max_parallel"]:
                 return None
-            task = db.execute(
-                """SELECT t.* FROM wf_tasks t WHERE t.run_id=? AND t.status='queued' AND NOT EXISTS(
-                    SELECT 1 FROM wf_edges e JOIN wf_tasks p ON p.task_id=e.parent
-                    WHERE e.child=t.task_id AND p.status<>'succeeded') ORDER BY t.rowid LIMIT 1""",
-                (run_id,),
-            ).fetchone()
+            task = self._next_task(db, run_id)
             if task is None:
                 return None
             digest = _digest(self._manifest(db, run, task))
             token = uuid.uuid4().hex
             db.execute(
                 """UPDATE wf_tasks SET status='running',input_hash=?,token=?,owner=?,expires=?,
-                          attempts=attempts+1 WHERE task_id=?""",
-                (digest, token, worker, self.clock() + lease_seconds, task["task_id"]),
+                          attempts=attempts+1,local_owner=? WHERE task_id=?""",
+                (
+                    digest,
+                    token,
+                    worker,
+                    self.clock() + lease_seconds,
+                    process_owner.current() if local_process else None,
+                    task["task_id"],
+                ),
             )
             self._event(db, run_id, "claimed", task["task_id"], worker)
             return Lease(run["project_id"], run_id, task["task_id"], task["stage"], digest, token, worker)
@@ -286,6 +305,7 @@ class Workflow:
             or row["expires"] <= self.clock()
             or row["input_hash"] != lease.input_manifest_hash
             or row["owner"] != lease.owner
+            or (row["local_owner"] is not None and row["local_owner"] != process_owner.current())
         ):
             raise Conflict("lease lost or expired")
         return row
@@ -614,12 +634,7 @@ class Workflow:
             status = "waiting_provider"
         elif "waiting_commit" in states:
             status = "waiting_commit"
-        elif db.execute(
-            """SELECT 1 FROM wf_tasks t WHERE t.run_id=? AND t.status='queued'
-                            AND NOT EXISTS (SELECT 1 FROM wf_edges e JOIN wf_tasks p ON p.task_id=e.parent
-                                            WHERE e.child=t.task_id AND p.status<>'succeeded') LIMIT 1""",
-            (run["run_id"],),
-        ).fetchone():
+        elif Workflow._next_task(db, run["run_id"]):
             status = "queued"
         elif "failed" in states or "partial" in states:
             status = "partial"
@@ -639,7 +654,45 @@ class Workflow:
 
     def snapshot(self, run_id):
         with self._tx(write=False) as db:
-            return self._snapshot(db, self._run(db, run_id))
+            run = self._run(db, run_id)
+            snapshot = self._snapshot(db, run)
+            states = {task["status"] for task in snapshot["tasks"]}
+            if snapshot["status"] not in {"running", "pausing", "cancel_requested"} or states.intersection(
+                (*EXTERNAL, "waiting_input")
+            ):
+                return snapshot
+            leases = db.execute(
+                """SELECT stage,expires,local_owner FROM wf_tasks WHERE run_id=? AND status='running'
+                   AND dispatch_id IS NULL ORDER BY expires,stage LIMIT 5""",
+                (run_id,),
+            ).fetchall()
+            now = self.clock()
+            if (
+                leases
+                and all(
+                    r["expires"] is not None
+                    and r["expires"] > now
+                    and not process_owner.exited(r["local_owner"])
+                    for r in leases
+                )
+                and (
+                    run["control"] != "active"
+                    or len(leases) >= run["max_parallel"]
+                    or not self._next_task(db, run_id)
+                )
+            ):
+                snapshot["pending_leases"] = {
+                    "reason": "An unexpired lease holds this work. Retry at its deadline, or sooner if the local worker's exit can be verified.",
+                    "next_deadlines": [
+                        {
+                            "stage": row["stage"],
+                            "retry_at_unix": row["expires"],
+                            "retry_after_seconds": math.ceil(row["expires"] - now),
+                        }
+                        for row in leases
+                    ],
+                }
+            return snapshot
 
     def result(self, run_id, task_id):
         """Read a committed immutable result, including failures from superseded branches."""

@@ -33,7 +33,7 @@ For retrieval evaluation, annotate known questions and exact supporting passages
 
 `venturelab.review.market_size` sizes one segment and common buying unit for a calendar year. TAM equals total eligible units times annual price. SAM uses units serviceable by the product and geography. Count each prospective buyer or site once. Estimate the intersection of reachable and workable leads as the smaller set only when the higher-capacity channel can actually serve the whole smaller set. Otherwise use the evidenced intersection as the reach input. Apply conversion to that pool, round down to whole wins, and cap wins at deployment capacity. Annual SOM is the annual run-rate at that installed base. Use the vendor cohort model for earned revenue and cash collected during the year.
 
-For example, 1,000 total sites and 400 serviceable sites at £4,800 yield £4.8m TAM and £1.92m SAM. Reaching 120, working 90 and converting 25.5% yields 22 potential wins. Capacity of 12 deployments limits the first-year installed base to 12, or £57,600 of annual run-rate. All figures are fictional. Retrieve priced comparators on the same basis, document any material divergence from a top-down estimate and rerun with a frozen downside/base/upside assumption set.
+In this illustrative fictional case, 1,000 total sites and 400 serviceable sites at £4,800 yield £4.8m TAM and £1.92m SAM. Reaching 120, working 90 and converting 25.5% yields 22 potential wins. Capacity of 12 deployments limits the first-year installed base to 12, or £57,600 of annual run-rate. Retrieve priced comparators on the same basis, document any material divergence from a top-down estimate and rerun with a frozen downside/base/upside assumption set.
 
 ## Version history and integration
 

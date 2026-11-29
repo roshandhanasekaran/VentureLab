@@ -1,5 +1,7 @@
 # VentureLab documentation
 
+[Astra decisions for the active integration PRs](astra-integration-decisions.md) cover the canonical dashboard, execution owner, research questions and financial reference cases.
+
 | If you want to… | Start here |
 | --- | --- |
 | Install the core and run a fictional case | [Project README](../README.md) |

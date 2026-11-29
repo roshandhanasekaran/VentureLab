@@ -34,7 +34,7 @@ function saved() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) =>
-      url === "/api/health" ? json(null, 404) : json(recorded),
+      url === "/api/benchmarks/v1/health" ? json(null, 404) : json(recorded),
     ),
   );
 }
@@ -124,7 +124,7 @@ describe("saved benchmark dashboard", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url === "/api/health"
+        url === "/api/benchmarks/v1/health"
           ? json({})
           : json(count++ ? recorded : { schema_version: 427 }),
       ),
@@ -140,9 +140,9 @@ describe("local service", () => {
   it("allows the first run in an empty database, persists the result and selects an older run", async () => {
     const metadata: { id: string; created_at: string }[] = [];
     const calls = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === "/api/health")
+      if (url === "/api/benchmarks/v1/health")
         return json({ service: "venturelab-benchmarks" });
-      if (url === "/api/runs" && init?.method === "POST") {
+      if (url === "/api/benchmarks/v1/runs" && init?.method === "POST") {
         const value = {
           id: "run-" + (metadata.length + 1),
           created_at: "2026-06-01",
@@ -150,8 +150,8 @@ describe("local service", () => {
         metadata.unshift(value);
         return json(value, 201);
       }
-      if (url === "/api/runs") return json({ runs: metadata });
-      if (metadata.some((r) => url === "/api/runs/" + r.id))
+      if (url === "/api/benchmarks/v1/runs") return json({ runs: metadata });
+      if (metadata.some((r) => url === "/api/benchmarks/v1/runs/" + r.id))
         return json(recorded);
       return json(null, 404);
     });
@@ -170,7 +170,7 @@ describe("local service", () => {
     });
     await act(async () => {});
     expect(
-      calls.mock.calls.filter(([url]) => url === "/api/runs/run-1").length,
+      calls.mock.calls.filter(([url]) => url === "/api/benchmarks/v1/runs/run-1").length,
     ).toBe(2);
     expect(
       calls.mock.calls.filter(([, init]) => init?.method === "POST"),
