@@ -181,6 +181,7 @@ def create_project(session: Session, payload: dict) -> ProjectRow:
     session.add(project)
     session.flush()
     _snapshot(session, project)
+    session.commit()
     return project
 
 
