@@ -2,6 +2,7 @@
 
 import sys
 import types
+from io import BytesIO
 
 import pytest
 
@@ -256,15 +257,22 @@ def test_pdf_operator_and_library_readers(monkeypatch):
             self.is_encrypted = False
             self.pages = [page]
 
+    from pypdf import PdfWriter
+
+    document = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(72, 72)
+    writer.write(document)
+    content = document.getvalue()
     module = types.ModuleType("pypdf")
     module.PdfReader = Reader
     monkeypatch.setitem(sys.modules, "pypdf", module)
-    parsed = pdf_extract._read_pdf_pypdf(b"%PDF-1.4")
+    parsed = pdf_extract._read_pdf_pypdf(content)
     assert parsed.chunks[0].text == "Stub page"
     module.PdfReader = lambda stream: types.SimpleNamespace(is_encrypted=True, pages=[encrypted_page])
-    assert pdf_extract._read_pdf_pypdf(b"%PDF-1.4").status == "unsupported"
+    assert pdf_extract._read_pdf_pypdf(content).status == "unsupported"
     module.PdfReader = lambda stream: types.SimpleNamespace(is_encrypted=False, pages=[encrypted_page])
-    assert pdf_extract._read_pdf_pypdf(b"%PDF-1.4").status == "unsupported"
+    assert pdf_extract._read_pdf_pypdf(content).status == "unsupported"
 
     class Document:
         def export_to_markdown(self):

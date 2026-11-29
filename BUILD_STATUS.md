@@ -16,7 +16,7 @@ The release branch brings PRs #1–#7 together. Open the project and benchmark w
 
 The public-data pilot imported a freshly downloaded DOE/EPA source through the project API and reproduced the Prius rating from its city and highway values. Direct guarded requests to the Hacker News endpoint and IANA could not connect from this host. Account-bound provider checks used controlled transports. [Public-data results](docs/product-benchmarks.md#integrated-workbench-acceptance-29-november-2026) · [Native routine guide](docs/native-routine.md)
 
-**Release verification.** The production frontend builds with TypeScript and Vite. All 24 frontend unit tests passed. The generated OpenAPI contract covers 78 paths and 40 schema definitions and reproduces byte-for-byte. The fictional workbook passed 85 baseline and 85 changed-input comparisons in LibreOffice, and both rendered previews passed inspection. The [GitHub checks](https://github.com/roshandhanasekaran/VentureLab/pull/8/checks) contain the Python, browser and accessibility runs for the PR head.
+**Release verification.** The production frontend builds with TypeScript and Vite. All 24 frontend unit tests and seven production Chromium journeys passed. Axe scanned 11 workbench screens at desktop, tablet and mobile widths and reported zero serious or critical violations. The generated OpenAPI contract covers 78 paths and 40 schema definitions and reproduces byte-for-byte. The fictional workbook passed 85 baseline and 85 changed-input comparisons in LibreOffice, and both rendered previews passed inspection. The [GitHub checks](https://github.com/roshandhanasekaran/VentureLab/pull/8/checks) contain the Python, browser and accessibility runs for the PR head.
 
 ### Operating limits and reproducible checks
 
