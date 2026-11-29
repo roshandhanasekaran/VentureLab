@@ -753,14 +753,35 @@ export function DownloadsPage() {
   );
 }
 
+type HistoryRun = Run & { project_id?: string; assumption_version_id?: string | null };
+
+function differingFields(left: Record<string, unknown> = {}, right: Record<string, unknown> = {}) {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  return [...keys]
+    .filter((key) => String(left[key] ?? "") !== String(right[key] ?? ""))
+    .map((key) => ({ key, left: String(left[key] ?? "Unknown"), right: String(right[key] ?? "Unknown") }));
+}
+
 export function HistoryPage() {
   const history = useQuery({
     queryKey: ["history"],
-    queryFn: () => api<{ runs: (Run & { project_id?: string })[] }>("/api/history"),
+    queryFn: () => api<{ runs: HistoryRun[] }>("/api/history"),
   });
   const [picked, setPicked] = useState<string[]>([]);
   const runs = history.data?.runs ?? [];
   const chosen = runs.filter((run) => picked.includes(run.id));
+  const sameProject = chosen.length === 2 && chosen[0].project_id && chosen[0].project_id === chosen[1].project_id;
+  const compared = useQuery({
+    queryKey: ["project", chosen[0]?.project_id, "compare"],
+    enabled: Boolean(sameProject),
+    queryFn: () => api<Detail>(`/api/projects/${chosen[0].project_id}`),
+  });
+  const leftAssumption = compared.data?.assumptions.find((item) => item.id === chosen[0]?.assumption_version_id);
+  const rightAssumption = compared.data?.assumptions.find((item) => item.id === chosen[1]?.assumption_version_id);
+  const assumptionDiffs = [
+    ...differingFields(leftAssumption?.customer, rightAssumption?.customer).map((row) => ({ ...row, group: "customer" })),
+    ...differingFields(leftAssumption?.vendor, rightAssumption?.vendor).map((row) => ({ ...row, group: "vendor" })),
+  ];
   return (
     <Region query={history} label="history">
       <h1>History</h1>
@@ -810,9 +831,31 @@ export function HistoryPage() {
         <div className="mt-4 rounded-lg border border-border p-4 text-sm">
           <h2 className="text-section font-semibold">Compare</h2>
           <p className="mt-2">
-            {chosen[0].title} ({chosen[0].mode}, {chosen[0].status}) and {chosen[1].title} ({chosen[1].mode}, {chosen[1].status}).
+            {chosen[0].title || chosen[0].id} ({chosen[0].mode}, {chosen[0].status}) and {chosen[1].title || chosen[1].id} ({chosen[1].mode}, {chosen[1].status}).
           </p>
-          <p className="mt-1 text-muted-foreground">Release 1 shows the headline run fields. Assumption values stay on Sources and assumptions for the project that owns each run.</p>
+          {assumptionDiffs.length === 0 ? (
+            <p className="mt-2 text-muted-foreground">No differing assumption fields were stored for this pair.</p>
+          ) : (
+            <table className="mt-3 w-full">
+              <caption className="sr-only">Assumption differences</caption>
+              <thead>
+                <tr className="micro text-left">
+                  <th>Field</th>
+                  <th>First</th>
+                  <th>Second</th>
+                </tr>
+              </thead>
+              <tbody>
+                {assumptionDiffs.map((row) => (
+                  <tr key={`${row.group}-${row.key}`} className="border-t border-border">
+                    <td>{row.group}.{row.key}</td>
+                    <td className="tabular">{row.left}</td>
+                    <td className="tabular">{row.right}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
     </Region>
