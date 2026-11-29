@@ -74,7 +74,7 @@ This environment is a Cursor cloud agent, not native Grok Bot. Observed runtimes
 | `pnpm --dir apps/web build` | Typecheck and Vite build completed. |
 | `pnpm --dir apps/web exec playwright test` | 1 passed. The fictional case shows DEMO / FIXTURE and Paid API off. Axe reported no serious or critical violations at 1440px. Screenshots: `docs/screenshots/`. |
 
-The commit SHA for this section is the dashboard commit on `cursor/venturelab-foundation-67b4` after this file was saved. It is not Astra's `7f916de`.
+Dashboard commits on `cursor/venturelab-foundation-67b4`: `489a7ea` adds the UI and API, and `5c43e71` points that API at Astra's finance and workflow. This status note is a later docs commit. It is not Astra's `7f916de`.
 
 ### Section 23 rows touched by this slice
 
