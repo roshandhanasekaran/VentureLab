@@ -100,7 +100,7 @@ def test_bibliographic_records_are_metadata_and_requests_stay_gated():
     assert openalex["text"] == "The study reports a laboratory measurement."
     assert openalex["published_on"] == date(2024, 5, 4)
     ukri = build_request("ukri", "thermostat", ResearchConfig(live=True))
-    assert ukri.url.startswith("https://gtr.ukri.org/api/search/project?")
+    assert ukri.url.startswith("https://gtr.ukri.org/gtr/api/projects?")
     assert "/api/content/" not in ukri.url
     cordis = build_request("cordis", "heating", ResearchConfig(live=True))
     assert cordis.url.startswith("https://cordis.europa.eu/search/en?")

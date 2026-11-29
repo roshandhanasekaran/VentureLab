@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import http.client
 import socket
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
@@ -18,6 +19,7 @@ from urllib.parse import urljoin
 
 from venturelab.research.config import ResearchConfig
 from venturelab.research.errors import DestinationRejected, ResearchDisabled
+from venturelab.research.identity import canonical_url
 from venturelab.research.safety import (
     Resolver,
     approved_ip,
@@ -63,6 +65,7 @@ class FetchedPage:
     reason: str
     hops: tuple[str, ...]
     truncated: bool = False
+    depth: int = 0
 
 
 @dataclass(frozen=True)
@@ -209,9 +212,23 @@ class UrllibTransport:
         return FetchExchange(status, headers, body, truncated)
 
 
-def _closed(url: str, status: str, reason: str, hops: tuple[str, ...]) -> FetchedPage:
+class PageBudget:
+    """Shared page cap so several sessions in one run cannot each open the full allowance."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.opened = 0
+
+    def allow(self) -> bool:
+        if self.opened >= self.limit:
+            return False
+        self.opened += 1
+        return True
+
+
+def _closed(url: str, status: str, reason: str, hops: tuple[str, ...], *, depth: int = 0) -> FetchedPage:
     access = status if status in {"blocked", "unavailable", "partial"} else "blocked"
-    return FetchedPage(url, None, None, b"", "", access, reason, hops, False)
+    return FetchedPage(url, None, None, b"", "", access, reason, hops, False, depth)
 
 
 class FetchSession:
@@ -229,11 +246,19 @@ class FetchSession:
         self.resolver = resolver or socket_resolver
         self.allowed_hosts = allowed_hosts
         self.transport = transport
-        self.opened = 0
+        self.budget = PageBudget(min(config.max_pages, config.max_run_pages))
+        self._depth_by_url: dict[str, int] = {}
 
     @property
     def page_limit(self) -> int:
-        return min(self.config.max_pages, self.config.max_run_pages)
+        return self.budget.limit
+
+    @property
+    def opened(self) -> int:
+        return self.budget.opened
+
+    def share_budget(self, budget: PageBudget) -> None:
+        self.budget = budget
 
     def _request_headers(self) -> tuple[tuple[str, str], ...]:
         return (("User-Agent", USER_AGENT), ("Accept", _ACCEPT))
@@ -248,14 +273,22 @@ class FetchSession:
         return self.transport
 
     def open_permitted_url(self, url: str, *, depth: int = 0) -> FetchedPage:
+        """Fetch one seed URL. ``depth`` from the caller is ignored; seeds start at zero."""
+        del depth
+        return self._open(url, depth=0)
+
+    def _open(self, url: str, *, depth: int) -> FetchedPage:
         """Fetch one URL, or record why it was not fetched."""
-        blocked = blocked_page_reason(url)
+        try:
+            blocked = blocked_page_reason(url)
+        except (ValueError, UnicodeError):
+            return _closed(url, "blocked", "destination was rejected", (url,), depth=depth)
         if blocked:
-            return _closed(url, "blocked", blocked, (url,))
+            return _closed(url, "blocked", blocked, (url,), depth=depth)
         if not self.config.live:
             raise ResearchDisabled("web", "VENTURELAB_RESEARCH_LIVE is false")
         if depth > self.config.max_depth:
-            return _closed(url, "unavailable", "link depth limit reached", (url,))
+            return _closed(url, "unavailable", "link depth limit reached", (url,), depth=depth)
         current = url.strip()
         hops: list[str] = []
         followed = 0
@@ -266,42 +299,77 @@ class FetchSession:
                 )
             except DestinationRejected as exc:
                 access = exc.status if exc.status in {"blocked", "unavailable"} else "blocked"
-                return _closed(url, access, exc.reason, tuple([*hops, current]))
-            if self.opened >= self.page_limit:
-                return _closed(url, "unavailable", "page limit reached", tuple([*hops, current]))
+                return _closed(url, access, exc.reason, tuple([*hops, current]), depth=depth)
+            except (ValueError, UnicodeError, http.client.HTTPException):
+                return _closed(url, "blocked", "destination was rejected", tuple([*hops, current]), depth=depth)
+            if not self.budget.allow():
+                return _closed(url, "unavailable", "page limit reached", tuple([*hops, current]), depth=depth)
             hops.append(destination.url)
-            try:
-                exchange = self._transport().exchange(
-                    FetchRequest("GET", destination.url, self._request_headers())
-                )
-            except DestinationRejected as exc:
-                access = exc.status if exc.status in {"blocked", "unavailable"} else "blocked"
-                return _closed(url, access, exc.reason, tuple(hops))
-            except TimeoutError:
-                return _closed(url, "unavailable", "request timed out", tuple(hops))
-            except OSError:
-                return _closed(url, "unavailable", "request failed", tuple(hops))
-            self.opened += 1
+            outcome = self._exchange(FetchRequest("GET", destination.url, self._request_headers()))
+            if isinstance(outcome, FetchedPage):
+                return outcome
+            if not isinstance(outcome, FetchExchange):
+                reason = "request timed out" if outcome == "timeout" else "request failed"
+                access = "unavailable"
+                if isinstance(outcome, DestinationRejected):
+                    access = outcome.status if outcome.status in {"blocked", "unavailable"} else "blocked"
+                    reason = outcome.reason
+                return _closed(url, access, reason, tuple(hops), depth=depth)
+            exchange = outcome
             if exchange.status in _REDIRECTS:
                 followed += 1
                 location = _header(exchange.headers, "location")
                 if not location:
-                    return _closed(url, "blocked", "redirect had no destination", tuple(hops))
+                    return _closed(url, "blocked", "redirect had no destination", tuple(hops), depth=depth)
                 if followed > self.config.max_redirects:
-                    return _closed(url, "blocked", "redirect limit reached", tuple(hops))
-                current = urljoin(destination.url, location.strip())
+                    return _closed(url, "blocked", "redirect limit reached", tuple(hops), depth=depth)
+                try:
+                    current = urljoin(destination.url, location.strip())
+                except (ValueError, UnicodeError):
+                    return _closed(url, "blocked", "destination was rejected", tuple(hops), depth=depth)
                 continue
-            return _interpret(url, destination.url, exchange, tuple(hops), self.config.max_bytes)
+            page = _interpret(url, destination.url, exchange, tuple(hops), self.config.max_bytes, depth)
+            self._depth_by_url[canonical_url(page.final_url or url)] = depth
+            return page
+
+    def _exchange(self, request: FetchRequest) -> FetchExchange | FetchedPage | DestinationRejected | str:
+        """Run one request under the overall deadline. A slow body cannot reset it."""
+        holder: dict[str, object] = {}
+
+        def run() -> None:
+            try:
+                holder["value"] = self._transport().exchange(request)
+            except DestinationRejected as exc:
+                holder["rejected"] = exc
+            except (TimeoutError, OSError, ValueError, UnicodeError, http.client.HTTPException, urllib.error.HTTPError):
+                holder["failed"] = True
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(self.config.timeout_seconds)
+        if thread.is_alive():
+            return "timeout"
+        if "rejected" in holder:
+            rejected = holder["rejected"]
+            return rejected if isinstance(rejected, DestinationRejected) else "failed"
+        if "value" in holder and isinstance(holder["value"], FetchExchange):
+            return holder["value"]
+        return "failed"
 
     def open_observed_link(
-        self, parent_url: str, observed_hrefs: Sequence[str], href: str, *, depth: int
+        self, parent_url: str, observed_hrefs: Sequence[str], href: str, *, depth: int = 0
     ) -> FetchedPage:
-        """Open a link only when that exact target was present on the parent page."""
-        absolute = urljoin(parent_url, href)
-        observed = {urljoin(parent_url, item) for item in observed_hrefs}
+        """Open a link present on the parent. Caller-supplied depth is not used."""
+        del depth
+        try:
+            absolute = urljoin(parent_url, href)
+            observed = {urljoin(parent_url, item) for item in observed_hrefs}
+        except (ValueError, UnicodeError):
+            return _closed(href, "blocked", "destination was rejected", ())
         if absolute not in observed:
             return _closed(href, "blocked", "link was not observed on the fetched page", ())
-        return self.open_permitted_url(absolute, depth=depth)
+        parent_depth = self._depth_by_url.get(canonical_url(parent_url), 0)
+        return self._open(absolute, depth=parent_depth + 1)
 
     def search_public_web(self, question: str, seeds: Sequence[str]) -> DiscoveryResult:
         """Open permitted seeds. There is no separate web-search provider."""
@@ -348,27 +416,46 @@ class FetchSession:
 
 
 def _interpret(
-    requested: str, final: str, exchange: FetchExchange, hops: tuple[str, ...], max_bytes: int
+    requested: str,
+    final: str,
+    exchange: FetchExchange,
+    hops: tuple[str, ...],
+    max_bytes: int,
+    depth: int,
 ) -> FetchedPage:
     content_type = _header(exchange.headers, "content-type") or ""
+    encoding = (_header(exchange.headers, "content-encoding") or "").lower()
+    if any(token in encoding for token in ("gzip", "deflate", "br")):
+        return FetchedPage(
+            requested,
+            final,
+            exchange.status,
+            b"",
+            content_type,
+            "unavailable",
+            "compressed body was not requested",
+            hops,
+            False,
+            depth,
+        )
     truncated = exchange.truncated or len(exchange.body) > max_bytes
     body = exchange.body[:max_bytes]
     status = exchange.status
     if status in {401, 403}:
         return FetchedPage(
-            requested, final, status, b"", content_type, "blocked", f"HTTP {status}", hops, False
+            requested, final, status, b"", content_type, "blocked", f"HTTP {status}", hops, False, depth
         )
     if status == 429:
         return FetchedPage(
-            requested, final, status, b"", content_type, "unavailable", "rate limited", hops, False
+            requested, final, status, b"", content_type, "unavailable", "rate limited", hops, False, depth
         )
     if status in {404, 410}:
         return FetchedPage(
-            requested, final, status, b"", content_type, "unavailable", f"HTTP {status}", hops, False
+            requested, final, status, b"", content_type, "unavailable", f"HTTP {status}", hops, False, depth
         )
     if status not in {200, 203}:
         return FetchedPage(
-            requested, final, status, b"", content_type, "unavailable", f"HTTP {status}", hops, False
+            requested, final, status, b"", content_type, "unavailable", f"HTTP {status}", hops, False, depth
         )
     if truncated:
         return FetchedPage(
@@ -381,9 +468,12 @@ def _interpret(
             "response truncated at the size limit",
             hops,
             True,
+            depth,
         )
     if not body:
         return FetchedPage(
-            requested, final, status, b"", content_type, "partial", "empty response", hops, False
+            requested, final, status, b"", content_type, "partial", "empty response", hops, False, depth
         )
-    return FetchedPage(requested, final, status, body, content_type, "accessible", "fetched", hops, False)
+    return FetchedPage(
+        requested, final, status, body, content_type, "accessible", "fetched", hops, False, depth
+    )

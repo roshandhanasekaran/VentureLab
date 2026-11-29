@@ -9,7 +9,8 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def block_network(request, monkeypatch):
-    if request.module.__name__.endswith("test_live_opt_in"):
+    name = request.module.__name__
+    if name.endswith("test_live_opt_in") or name.endswith("test_qa_ssrf_timeout"):
         yield
         return
 

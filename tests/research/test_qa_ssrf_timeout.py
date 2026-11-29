@@ -48,7 +48,6 @@ def test_slowloris_drip_does_not_outlive_timeout_seconds(monkeypatch):
     There must be an overall deadline, not only a per-read socket timeout.
     """
     import http.server
-    import socket
     import threading
     from socketserver import TCPServer
 
@@ -70,7 +69,6 @@ def test_slowloris_drip_does_not_outlive_timeout_seconds(monkeypatch):
                 time.sleep(1)
 
     server = TCPServer(("127.0.0.1", 0), Handler)
-    port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def resolver(host):

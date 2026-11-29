@@ -108,8 +108,8 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         (),
         public=True,
         notes=(
-            "Uses https://gtr.ukri.org/api/search/project. The November 2026 getting-started "
-            "path /api/content/search/project returned HTTP 404 when checked."
+            "Uses the documented https://gtr.ukri.org/gtr/api/projects route. "
+            "The November 2026 content path /api/content/search/project returned HTTP 404."
         ),
     ),
     AdapterSpec(
@@ -251,9 +251,13 @@ def build_request(adapter_id: str, query: str, config: ResearchConfig) -> FetchR
         return FetchRequest("GET", url, tuple(headers))
     if adapter_id == "youtube":
         url = "https://www.googleapis.com/youtube/v3/search?" + urlencode(
-            {"part": "snippet", "type": "video", "maxResults": 5, "q": terms, "key": config.youtube_api_key}
+            {"part": "snippet", "type": "video", "maxResults": 5, "q": terms}
         )
-        return FetchRequest("GET", url, _json_headers())
+        return FetchRequest(
+            "GET",
+            url,
+            (*_json_headers(), ("X-Goog-Api-Key", config.youtube_api_key)),
+        )
     if adapter_id == "crossref":
         url = "https://api.crossref.org/works?" + urlencode({"query": terms, "rows": 5})
         agent = USER_AGENT
@@ -267,9 +271,7 @@ def build_request(adapter_id: str, query: str, config: ResearchConfig) -> FetchR
             headers.append(("Authorization", f"Bearer {config.openalex_api_key}"))
         return FetchRequest("GET", url, tuple(headers))
     if adapter_id == "ukri":
-        url = "https://gtr.ukri.org/api/search/project?" + urlencode(
-            {"term": terms, "page": 1, "fetchSize": 5}
-        )
+        url = "https://gtr.ukri.org/gtr/api/projects?" + urlencode({"q": terms, "p": 1, "s": 5})
         return FetchRequest("GET", url, _json_headers())
     if adapter_id == "cordis":
         expression = " AND ".join(search_terms(query))
@@ -302,7 +304,7 @@ def execute(
     if adapter_id == "reddit":
         return _reddit(query, config, transport, resolver)
     request = build_request(adapter_id, query, config)
-    _check(request.url, resolver)
+    _check(request.url, resolver, adapter_id)
     return transport.exchange(request)
 
 
@@ -322,16 +324,28 @@ def _json_headers() -> tuple[tuple[str, str], ...]:
     return (("User-Agent", USER_AGENT), ("Accept", "application/json"))
 
 
-def _check(url: str, resolver: Resolver) -> None:
+_API_HOSTS: dict[str, frozenset[str]] = {
+    "reddit": frozenset({"www.reddit.com", "oauth.reddit.com"}),
+    "github": frozenset({"api.github.com"}),
+    "youtube": frozenset({"www.googleapis.com"}),
+    "ukri": frozenset({"gtr.ukri.org"}),
+    "cordis": frozenset({"cordis.europa.eu"}),
+    "crossref": frozenset({"api.crossref.org"}),
+    "openalex": frozenset({"api.openalex.org"}),
+    "hackernews": frozenset({"hn.algolia.com"}),
+}
+
+
+def _check(url: str, resolver: Resolver, adapter_id: str) -> None:
     try:
-        validate_destination(url, resolver=resolver, allow_platform_api=True)
+        validate_destination(url, resolver=resolver, api_hosts=_API_HOSTS.get(adapter_id, frozenset()))
     except DestinationRejected as exc:
-        raise ResearchDisabled("destination", exc.reason) from exc
+        raise ResearchDisabled(adapter_id, exc.reason) from exc
 
 
 def _reddit(query: str, config: ResearchConfig, transport: Transport, resolver: Resolver) -> FetchExchange:
     token_url = "https://www.reddit.com/api/v1/access_token"
-    _check(token_url, resolver)
+    _check(token_url, resolver, "reddit")
     basic = base64.b64encode(f"{config.reddit_client_id}:{config.reddit_client_secret}".encode()).decode(
         "ascii"
     )
@@ -356,7 +370,7 @@ def _reddit(query: str, config: ResearchConfig, transport: Transport, resolver: 
     search = "https://oauth.reddit.com/search?" + urlencode(
         {"q": terms, "limit": 5, "type": "link", "restrict_sr": 0}
     )
-    _check(search, resolver)
+    _check(search, resolver, "reddit")
     return transport.exchange(
         FetchRequest(
             "GET",
