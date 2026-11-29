@@ -462,6 +462,7 @@ def create_assumption(session: Session, project_id: str, payload: dict) -> Assum
     session.add(row)
     session.flush()
     _mark_family_stale(session, project.id, family_id, row.id)
+    session.commit()
     return row
 
 
