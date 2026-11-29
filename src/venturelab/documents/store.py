@@ -193,6 +193,7 @@ class DocumentStore:
             raise DocumentRejected("document bytes are required")
         if len(data) > self.max_bytes:
             raise DocumentRejected("document exceeds the size limit")
+        _check_declared_bytes(data, media_type)
         digest = hashlib.sha256(data).hexdigest()
         identity = document_id or f"doc-{digest[:16]}"
         _require_id(identity, "document_id")
@@ -331,9 +332,10 @@ class DocumentStore:
         if category is not None and category not in CATEGORIES:
             raise DocumentRejected("unknown source category")
         match = _match_query(query)
-        with self._transaction(write=False) as db:
-            rows = db.execute(
-                """SELECT c.project_id, c.document_id, c.version, c.chunk_id, c.locator, c.page,
+        try:
+            with self._transaction(write=False) as db:
+                rows = db.execute(
+                    """SELECT c.project_id, c.document_id, c.version, c.chunk_id, c.locator, c.page,
                           c.text, c.extraction_quality, d.category, d.fictional,
                           EXISTS (
                             SELECT 1 FROM doc_grants g
@@ -358,15 +360,17 @@ class DocumentStore:
                      )
                    ORDER BY rank
                    LIMIT 50""",
-                {
-                    "destination": destination,
-                    "match": match,
-                    "project": project_id,
-                    "category": category,
-                    "document": document_id,
-                    "pinned": version,
-                },
-            ).fetchall()
+                    {
+                        "destination": destination,
+                        "match": match,
+                        "project": project_id,
+                        "category": category,
+                        "document": document_id,
+                        "pinned": version,
+                    },
+                ).fetchall()
+        except sqlite3.OperationalError as exc:
+            raise DocumentRejected("the search could not be parsed") from exc
         allowed: list[Hit] = []
         withheld: list[WithheldHit] = []
         for row in rows:
@@ -502,7 +506,17 @@ def _match_query(query: str) -> str:
     tokens = re.findall(r"[0-9A-Za-z]+", query or "")
     if not tokens or len(tokens) > 32:
         raise DocumentRejected("query must contain 1 to 32 searchable tokens")
-    return " AND ".join(tokens)
+    return " AND ".join(f'"{token}"' for token in tokens)
+
+
+def _check_declared_bytes(data: bytes, media_type: str) -> None:
+    if media_type.startswith("text/"):
+        if b"\x00" in data:
+            raise DocumentRejected("text documents cannot contain NUL bytes")
+        if data.startswith(b"%PDF-"):
+            raise DocumentRejected("PDF bytes were declared as text")
+    elif media_type == "application/pdf" and not data.startswith(b"%PDF-"):
+        raise DocumentRejected("the bytes are not a PDF")
 
 
 def _metadata_name(filename: str) -> str:
