@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -60,5 +62,7 @@ jobs:
           uv run pytest tests/api/test_core_bridge.py -q
       - name: Install Playwright Chromium
         run: pnpm --dir apps/web exec playwright install --with-deps chromium
+      - name: Check Jev types
+        run: uv run --locked mypy --strict --follow-imports=silent src/venturelab/judgments
       - name: Browser and accessibility checks
         run: pnpm --dir apps/web exec playwright test

@@ -155,8 +155,8 @@ class RequestIntent:
             r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}", self.model
         ):
             raise ValueError("invalid model identifier")
-        if self.provider != "xai" or not isinstance(self.bound, RequestBound):
-            raise ValueError("expected priced xAI API request")
+        if self.provider not in {"xai", "typesafe"} or not isinstance(self.bound, RequestBound):
+            raise ValueError("expected a priced xAI or TypeSafe request")
         if not isinstance(self.input_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", self.input_hash):
             raise ValueError("input_hash must be a lowercase SHA-256 digest")
         _integer(self.attempt, minimum=1)

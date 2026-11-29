@@ -8,6 +8,9 @@ from typing import Literal
 
 from venturelab.contracts import Claim, Source, SourceChunk, SourceRef
 
+# Jev and TypeSafe record probabilities. They are not reviewers and cannot change support.
+_MODEL_REVIEWERS = frozenset({"jev", "typesafe"})
+
 
 @dataclass(frozen=True)
 class PassageReview:
@@ -119,7 +122,13 @@ def adjudicate(
             passages[key] = chunk
     by_digest: dict[str, list[PassageReview]] = {}
     for review in reviews:
-        if review.reviewer_id.strip() and review.reviewer_id != author_id and review.rationale.strip():
+        reviewer = review.reviewer_id.strip()
+        if (
+            reviewer
+            and reviewer != author_id
+            and reviewer.casefold() not in _MODEL_REVIEWERS
+            and review.rationale.strip()
+        ):
             by_digest.setdefault(review.digest, []).append(review)
 
     reasons = []
