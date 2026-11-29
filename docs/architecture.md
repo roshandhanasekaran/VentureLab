@@ -65,7 +65,7 @@ Measure lock wait, oldest eligible task age, event lag and output store growth u
 
 Two layers are still in use. Roshan and Astra decide whether that remains.
 
-The dashboard `POST /api/projects/{id}/runs` path stores projects, files, jobs and its own task rows. It does not call `Workflow.admit`. An earlier version did, and the resulting `wf_run` stayed at admission because the dashboard worker never calls `claim` or `complete`.
+The dashboard `POST /api/projects/{id}/runs` path stores projects, files, jobs and its own task rows. It also calls `Workflow.admit` and then copies the dashboard status onto that core run, so `Workflow.snapshot` and `GET /api/runs/{id}` name the same status. The dashboard worker still does not call `claim` or `complete`. The copied status is a mirror, not a proof that the core graph executed the tasks.
 
 `POST /api/graph/fixture` is the path that uses the core. It calls `run_graph_fixture`, which admits the commercial profile and drives it to a terminal snapshot. Cost display reads `CostLedger.summary`. Finance display reads `customer_value`, `customer_scenarios` and `vendor_forecast`.
 

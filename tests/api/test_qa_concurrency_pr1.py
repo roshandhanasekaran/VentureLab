@@ -18,14 +18,24 @@ from venturelab.api.app import create_app
 
 ORIGIN = {"Origin": "http://127.0.0.1:5173"}
 CUSTOMER = {
-    "total_energy_bill_gbp": "120000", "addressable_share": "0.60", "reduction_on_addressable": "0.20",
-    "annual_subscription_gbp": "4800", "annual_maintenance_gbp": "1200", "installation_gbp": "6000",
+    "total_energy_bill_gbp": "120000",
+    "addressable_share": "0.60",
+    "reduction_on_addressable": "0.20",
+    "annual_subscription_gbp": "4800",
+    "annual_maintenance_gbp": "1200",
+    "installation_gbp": "6000",
 }
 VENDOR = {
-    "new_sites_per_month": 5, "horizon_months": 12, "prepaid_subscription_gbp": "4800",
-    "monthly_earn_gbp": "400", "installation_fee_gbp": "6000", "installation_direct_cost_gbp": "4500",
-    "recurring_direct_cost_gbp": "70", "cac_per_new_site_gbp": "1800",
-    "fixed_opex_per_month_gbp": "12000", "opening_cash_gbp": "100000",
+    "new_sites_per_month": 5,
+    "horizon_months": 12,
+    "prepaid_subscription_gbp": "4800",
+    "monthly_earn_gbp": "400",
+    "installation_fee_gbp": "6000",
+    "installation_direct_cost_gbp": "4500",
+    "recurring_direct_cost_gbp": "70",
+    "cac_per_new_site_gbp": "1800",
+    "fixed_opex_per_month_gbp": "12000",
+    "opening_cash_gbp": "100000",
 }
 
 
@@ -82,9 +92,15 @@ def test_concurrent_conflicting_results_never_report_a_lost_commit(server, setti
     def post(i, barrier):
         client = _client(server)
         body = {
-            "schema_version": 1, "project_id": task["project_id"], "run_id": task["run_id"],
-            "task_id": task["id"], "input_manifest_hash": task["input_manifest_hash"],
-            "status": "succeeded", "summary": f"variant {i}", "claims": [], "usage": {},
+            "schema_version": 1,
+            "project_id": task["project_id"],
+            "run_id": task["run_id"],
+            "task_id": task["id"],
+            "input_manifest_hash": task["input_manifest_hash"],
+            "status": "succeeded",
+            "summary": f"variant {i}",
+            "claims": [],
+            "usage": {},
         }
         barrier.wait()
         response = client.post(f"/api/tasks/{task['id']}/results", json=body)

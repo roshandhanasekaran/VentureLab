@@ -84,10 +84,10 @@ def test_event_stream_reconnect_does_not_repeat_the_cursor(client) -> None:
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": "fixture", "workflow": "example"}
     ).json()
-    assert run["core_run"] == "not_admitted"
-    assert run["core_snapshot"] is None
+    assert run["core_run"] == "synced"
+    assert run["core_snapshot"]["status"] == run["status"]
     history = client.get(f"/api/runs/{run['id']}/events/history").json()
-    assert history["core_events"] == []
+    assert isinstance(history["core_events"], list)
     first = history["events"][0]["seq"]
     with client.stream(
         "GET", f"/api/runs/{run['id']}/events", headers={"Last-Event-ID": str(first)}
@@ -167,12 +167,10 @@ def test_dashboard_run_does_not_leave_an_unadvanced_core_run(settings) -> None:
         from venturelab.worker.runtime import process_available
 
         process_available(application.state.session_factory, settings)
-        import sqlite3
+        detail = test_client.get(f"/api/runs/{run['id']}").json()
+        from venturelab.workflow.engine import Workflow
 
-        connection = sqlite3.connect(settings.app_db)
-        row = connection.execute("SELECT run_id FROM wf_runs WHERE run_id=?", (run["id"],)).fetchone()
-        connection.close()
-        assert row is None
+        assert Workflow(settings.app_db).snapshot(run["id"])["status"] == detail["status"]
         graph = test_client.post("/api/graph/fixture")
         assert graph.status_code == 200
         snapshot = graph.json()["snapshot"]

@@ -8,7 +8,7 @@ Astra's commit `7f916de` is the core. The dashboard does not replace `workflow/e
 
 What the HTTP service now calls on the same SQLite file:
 
-- `POST /api/projects/{id}/runs` does **not** call `Workflow.admit`. That call created a `wf_run` the dashboard queue never claims. `core_snapshot` is null and `core_run` is `not_admitted`.
+- `POST /api/projects/{id}/runs` calls `Workflow.admit`, then writes the dashboard status into that core run so `snapshot` matches `GET /api/runs/{id}`. `core_run` is `synced`. The dashboard queue still does not call `claim` or `complete`, so the core row is a status mirror. A paused, cancelled, succeeded, partial, failed, or `waiting_native` dashboard run is reflected in `wf_runs.control` or `wf_tasks.status`. The open question is whether that mirror should become real `claim` / `complete` calls.
 - `POST /api/graph/fixture` calls `run_graph_fixture`, which admits and advances a core run to `succeeded` for the fictional case.
 - `CostLedger.summary` for `GET /api/costs`. The dashboard reservation table and `costs/ledger.py` are gone. A disabled policy raises `BudgetDenied`.
 - `customer_value`, `customer_scenarios`, and `vendor_forecast` for finance. The workbook formulas are a spreadsheet of those inputs, with cached results so an offline viewer is not shown zero.
@@ -17,7 +17,7 @@ What the application still owns, which matches the last paragraph of `docs/api-c
 
 What is still a second implementation, and why it was not switched in this change:
 
-- The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. It no longer also admits an Astra stage graph. The open question is whether those dashboard task statuses should be written into `Workflow` (`claim` / `complete`) or whether the UI should show only `run_graph_fixture` runs.
+- The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. Admitting a core run now keeps the status in step with the dashboard. The open question is whether those dashboard task statuses should be written through `Workflow.claim` / `complete`, or whether the UI should show only `run_graph_fixture` runs.
 - Task ZIP export and result import are still the dashboard bundle. `export_native_task` and `import_native_result` need source grants, a workflow manifest hash, and a native `TaskResult`. Uploaded briefs are not those records yet.
 - Assumption versions are still `assumptions` rows. `RevisionStore` is not the list the finance page reads.
 
@@ -34,6 +34,10 @@ Builder code that used to sit in Astra-owned packages now lives under `src/ventu
 `GET /api/skills` and `POST /api/skills/{id}/run` call `SkillRegistry` and `execute_skill`. `GET /api/learning` calls `venturelab-learning`. The dashboard `learning_notes` table is not created.
 
 The task ZIP from `GET /api/tasks/{id}/export` is still the dashboard bundle. `export_native_task` needs a claimed workflow task, source extracts and a manifest hash. Uploaded briefs are not those records. Question for Astra: should brief upload create `Source` and `SourceChunk` rows so that export can call `export_native_task` with `skill_pins`?
+
+## Dead worker lease — for Astra
+
+After `kill -9` mid-stage, `venturelab graph-demo` can exit with `status: running` and no explanation until the 60 second lease expires. Recovery then completes without duplicate results. Please say why the resume is waiting, in the CLI output, while that lease is still live. The dashboard is not changing `graph_worker.py` for this.
 
 ## QA of `d0e097f` — for Astra, not edited here
 

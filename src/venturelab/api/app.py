@@ -221,12 +221,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/api/health")
-    def health():
+    def health(request: Request):
         return {
             "status": "ok",
             "version": "0.1.0",
             "database": "sqlite",
-            "migration_revision": "0001",
+            "migration_revision": _migration_revision(request.app.state.engine),
             "paid_api_enabled": settings.paid_api_enabled,
             "execution_mode": settings.execution_mode,
             "fixture_mode": settings.fixture_mode,
@@ -402,7 +402,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/runs/{run_id}/events")
     def events(run_id: str, request: Request, session: Session = Depends(db)):
-        after = int(request.headers.get("last-event-id") or 0)
+        raw_cursor = request.headers.get("last-event-id") or "0"
+        try:
+            after = int(raw_cursor)
+        except ValueError as exc:
+            raise AppError("invalid_cursor", "Last-Event-ID must be an integer.", 400) from exc
         payload = ops.list_events(session, run_id, after)
 
         def generate():
@@ -423,6 +427,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def cancel(run_id: str, session: Session = Depends(db)):
         return ops.cancel_run(session, run_id)
 
+    @app.post("/api/tasks/{task_id}/retry")
+    def retry_task(task_id: str, session: Session = Depends(db)):
+        return ops.retry_task(session, task_id)
+
     @app.get("/api/tasks/{task_id}/export")
     def export_task(task_id: str, session: Session = Depends(db)):
         data, labels = ops.export_task_bundle(session, settings, task_id)
@@ -441,7 +449,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if raw.startswith(b"PK"):
             payload = ops.read_result_zip(raw)
         else:
-            payload = json.loads(raw.decode("utf-8"))
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except json.JSONDecodeError as exc:
+                raise AppError("invalid_json", "The result body is not JSON.", 400) from exc
         return ops.import_result(session, settings, task_id, payload, request.headers.get("idempotency-key"))
 
     @app.post("/api/tasks/{task_id}/dispatch")
@@ -468,7 +479,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 json={"task_id": task.id},
                 timeout=settings.request_timeout_seconds,
             )
-        except httpx.TimeoutException:
+        except httpx.HTTPError:
             task.dispatch_state = "dispatch_unknown"
             task.status = "dispatch_unknown"
             ops.add_event(
@@ -670,6 +681,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
 
     return app
+
+
+def _migration_revision(engine) -> str:
+    from alembic.runtime.migration import MigrationContext
+
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection)
+        return context.get_current_revision() or ""
 
 
 def _error(request: Request, code: str, message: str, retryable: bool, resource: str | None) -> dict:

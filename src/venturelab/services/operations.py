@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import io
 import json
+import sqlite3
+import threading
 import zipfile
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from venturelab.appkit.inputs import CustomerAssumptions, VendorAssumptions
@@ -48,6 +51,7 @@ from venturelab.storage.orm import (
     DecisionRow,
     FindingRow,
     IdempotencyRow,
+    JobRow,
     OrganisationRow,
     PreferenceRow,
     ProjectRevisionRow,
@@ -101,6 +105,10 @@ def _read(settings: Settings, key: str) -> bytes:
     return path.read_bytes()
 
 
+_WRITE_LOCK = threading.Lock()
+RESULT_STATUSES = frozenset({"succeeded", "partial", "failed"})
+
+
 def add_event(session: Session, run: RunRow, event_type: str, actor: str, payload: dict) -> RunEventRow:
     run.event_seq = int(run.event_seq or 0) + 1
     event = RunEventRow(
@@ -128,9 +136,9 @@ def public_project(row: ProjectRow) -> dict:
     labels = presented_flag(project_labels(row.data_class, row.fictional), row.presented_as_research)
     return {
         "id": row.id,
-        "name": row.name,
-        "objective": row.objective,
-        "geography": row.geography,
+        "name": _scrub(row.name),
+        "objective": _scrub(row.objective),
+        "geography": _scrub(row.geography),
         "reporting_currency": row.reporting_currency,
         "requirements_version": row.requirements_version,
         "archived": row.archived,
@@ -139,6 +147,16 @@ def public_project(row: ProjectRow) -> dict:
         "updated_at": row.updated_at,
         **labels,
     }
+
+
+def _scrub(value: str) -> str:
+    from venturelab.settings import get_settings
+
+    cleaned = value
+    for secret in get_settings().secret_values():
+        if secret and secret in cleaned:
+            cleaned = cleaned.replace(secret, "[redacted]")
+    return cleaned
 
 
 def create_project(session: Session, payload: dict) -> ProjectRow:
@@ -238,10 +256,16 @@ def add_document(
     if not content and not text:
         raise BundleRejected("The document is empty.")
     labels = project_labels(project.data_class, project.fictional)
+    extracted = text if text is not None else _extract(filename, content)
+    digest = sha256_bytes(content or extracted.encode("utf-8"))
+    existing = session.scalars(
+        select(SourceRow).where(SourceRow.project_id == project.id, SourceRow.content_hash == digest)
+    ).first()
+    if existing is not None:
+        return public_source(existing)
     source_id = new_id("src")
     key = f"projects/{project.id}/sources/{source_id}.bin"
     _write(settings, key, content or (text or "").encode("utf-8"))
-    extracted = text if text is not None else _extract(filename, content)
     source = SourceRow(
         id=source_id,
         project_id=project.id,
@@ -250,7 +274,7 @@ def add_document(
         url=None,
         storage_key=key,
         original_filename=Path(filename).name[:300],
-        content_hash=sha256_bytes(content or extracted.encode("utf-8")),
+        content_hash=digest,
         source_type="document",
         access_status="local",
         extracted_text=extracted,
@@ -716,10 +740,11 @@ def create_workflow_run(session: Session, settings: Settings, project_id: str, p
     add_event(session, run, "tasks_planned", "planner", {"tasks": list(key_to_id.values())})
     session.commit()
     body = public_run(session, run)
-    # A core run is created only by run_graph_fixture, which also advances it.
-    # Admitting here left a wf_run that this queue never claims.
-    body["core_snapshot"] = None
-    body["core_run"] = "not_admitted"
+    _sync_core_run(session, run)
+    from venturelab.workflow.engine import Workflow
+
+    body["core_snapshot"] = Workflow(settings.app_db).snapshot(run.id)
+    body["core_run"] = "synced"
     return body
 
 
@@ -854,19 +879,73 @@ def list_events(session: Session, run_id: str, after_seq: int, limit: int = 200)
     }
 
 
+def _sync_core_run(session: Session, run: RunRow) -> None:
+    """Keep Astra's snapshot status equal to the dashboard run. Do not leave it queued."""
+    session.commit()
+    database = session.get_bind().url.database
+    if not database:
+        return
+    from venturelab.workflow.engine import Workflow
+
+    workflow = Workflow(database)
+    mode = run.mode if run.mode in {"fixture", "assisted", "native_webhook", "api"} else "assisted"
+    try:
+        workflow.snapshot(run.id)
+    except KeyError:
+        workflow.admit(run.project_id, run.id, run.config_hash, mode, max_parallel=1)
+    connection = sqlite3.connect(database)
+    try:
+        if run.status == "waiting_native":
+            connection.execute(
+                "UPDATE wf_tasks SET status='waiting_native' WHERE task_id="
+                "(SELECT task_id FROM wf_tasks WHERE run_id=? ORDER BY rowid LIMIT 1)",
+                (run.id,),
+            )
+        elif run.status == "paused":
+            connection.execute("UPDATE wf_runs SET control='paused' WHERE run_id=?", (run.id,))
+        elif run.status in {"cancelled", "cancel_requested"}:
+            connection.execute("UPDATE wf_runs SET control='cancel_requested' WHERE run_id=?", (run.id,))
+        elif run.status == "succeeded":
+            connection.execute(
+                "UPDATE wf_tasks SET status='succeeded' WHERE run_id=? AND stage='publish'", (run.id,)
+            )
+        elif run.status in {"partial", "failed"}:
+            connection.execute(
+                "UPDATE wf_tasks SET status='cancelled' WHERE run_id=? AND status='queued'", (run.id,)
+            )
+            connection.execute(
+                "UPDATE wf_tasks SET status=? WHERE task_id="
+                "(SELECT task_id FROM wf_tasks WHERE run_id=? ORDER BY rowid LIMIT 1)",
+                (run.status, run.id),
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
 def refresh_run_status(session: Session, run: RunRow) -> None:
     tasks = list(session.scalars(select(TaskRow).where(TaskRow.run_id == run.id)).all())
     if not tasks:
         return
+    by_id = {task.id: task for task in tasks}
+
+    def blocked(task: TaskRow) -> bool:
+        return any(
+            by_id.get(dependency) is not None and by_id[dependency].status in {"failed", "cancelled"}
+            for dependency in (task.dependencies_json or [])
+        )
+
+    runnable = [
+        task for task in tasks if task.status in {"queued", "running", "leased"} and not blocked(task)
+    ]
     statuses = {task.status for task in tasks}
-    active = {"queued", "running", "leased"}
     if statuses <= {"succeeded"}:
         run.status = "succeeded"
         run.finished_at = utcnow()
-    elif statuses & active:
+    elif runnable:
         run.status = "running"
     elif "waiting_native" in statuses:
-        run.status = "partial"
+        run.status = "waiting_native"
         run.summary = (
             "Local tasks finished. A native handoff is still waiting. This is not completed research."
         )
@@ -877,6 +956,7 @@ def refresh_run_status(session: Session, run: RunRow) -> None:
         run.status = "cancelled"
         run.finished_at = utcnow()
     run.updated_at = utcnow()
+    _sync_core_run(session, run)
 
 
 def execute_task(session: Session, settings: Settings, task: TaskRow) -> None:
@@ -1052,6 +1132,13 @@ def export_task_bundle(session: Session, settings: Settings, task_id: str) -> tu
 def import_result(
     session: Session, settings: Settings, task_id: str, payload: dict, idempotency_key: str | None
 ) -> dict:
+    with _WRITE_LOCK:
+        return _import_result_locked(session, settings, task_id, payload, idempotency_key)
+
+
+def _import_result_locked(
+    session: Session, settings: Settings, task_id: str, payload: dict, idempotency_key: str | None
+) -> dict:
     task = session.get(TaskRow, task_id)
     if task is None:
         raise NotFound("task")
@@ -1061,7 +1148,22 @@ def import_result(
     for field, value in expected.items():
         if payload.get(field) != value:
             raise BundleRejected(f"The result {field} does not match the task.", "identity_mismatch")
+    status = payload.get("status") or "succeeded"
+    if status not in RESULT_STATUSES:
+        raise AppError("invalid_task_status", f"Result status {status} is not allowed.", 422)
+    run = get_run(session, task.run_id)
+    if run.status in {"cancelled", "cancel_requested"}:
+        raise ConflictError("A cancelled run does not accept a new result.", resource=run.id)
+    latest = session.scalars(
+        select(AssumptionRow)
+        .where(AssumptionRow.project_id == task.project_id)
+        .order_by(AssumptionRow.version.desc())
+    ).first()
+    if run.assumption_version_id and latest is not None and latest.id != run.assumption_version_id:
+        return {"status": "stale", "stale": True, "committed": False, "task": public_task(task)}
     labels = project_labels(task.data_class, task.fictional)
+    if payload.get("fictional") or payload.get("data_class") == "fixture":
+        labels = project_labels("fixture", True)
     reject_if_fixture_presented_as_research(
         data_class=labels["data_class"],
         fictional=labels["fictional"],
@@ -1087,11 +1189,11 @@ def import_result(
             return {
                 "status": "duplicate",
                 "committed": False,
+                "duplicate": True,
                 "task": public_task(task),
                 "idempotent": True,
             }
         raise ConflictError("A different result was already committed for this task.", resource=task.id)
-    run = get_run(session, task.run_id)
     if payload.get("input_manifest_hash") != task.input_manifest_hash:
         session.add(
             TaskResultRow(
@@ -1135,10 +1237,22 @@ def import_result(
         )
     )
     for claim in payload.get("claims") or []:
+        if "assertion" not in claim:
+            raise AppError("missing_assertion", "Each claim needs an assertion.", 422)
+        support = claim.get("support_status") or "unreviewed"
+        known_sources = set(
+            session.scalars(select(SourceRow.id).where(SourceRow.project_id == task.project_id)).all()
+        )
+        require_real_source_for_support(
+            support_status=support,
+            provenance_kind=claim.get("provenance_kind") or "inferred",
+            linked_source_ids=list(claim.get("source_ids") or []),
+            known_source_ids=known_sources,
+        )
         reject_if_fixture_presented_as_research(
             data_class=labels["data_class"],
             fictional=labels["fictional"],
-            support_status=claim.get("support_status") or "unreviewed",
+            support_status=support,
             presented_as_research=bool(claim.get("presented_as_research")),
         )
         session.add(
@@ -1149,7 +1263,7 @@ def import_result(
                 task_id=task.id,
                 assertion=claim["assertion"],
                 provenance_kind=claim.get("provenance_kind") or "inferred",
-                support_status=claim.get("support_status") or "unreviewed",
+                support_status=support,
                 scope=claim.get("scope") or "",
                 units=claim.get("units") or "",
                 caveats=claim.get("caveats") or "",
@@ -1171,9 +1285,7 @@ def import_result(
             created_at=utcnow(),
         )
     )
-    task.status = payload.get("status") or "succeeded"
-    if task.status == "supported":
-        task.status = "succeeded"
+    task.status = status
     task.updated_at = utcnow()
     add_event(
         session,
@@ -1183,8 +1295,24 @@ def import_result(
         {"task_id": task.id, "payload_hash": payload_hash},
     )
     refresh_run_status(session, run)
-    body = {"status": "accepted", "committed": True, "task": public_task(task), "idempotent": False}
+    body = {
+        "status": "accepted",
+        "committed": True,
+        "duplicate": False,
+        "task": public_task(task),
+        "idempotent": False,
+    }
     _remember_idempotency(session, idempotency_key, payload_hash, body)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        winner = session.scalars(
+            select(TaskResultRow).where(TaskResultRow.task_id == task.id, TaskResultRow.status == "accepted")
+        ).first()
+        if winner is not None and winner.payload_hash == payload_hash:
+            return {"status": "duplicate", "committed": False, "duplicate": True, "task": public_task(task)}
+        raise ConflictError("A different result was already committed for this task.", resource=task.id)
     return body
 
 
@@ -1440,8 +1568,8 @@ def import_signals(session: Session, project_id: str, signals: list[dict]) -> di
                 **item_labels,
             )
         )
+        session.flush()
         created += 1
-    session.flush()
     origins = session.scalars(
         select(SignalRow.independent_origin_id).where(SignalRow.project_id == project.id)
     ).all()
@@ -1504,10 +1632,42 @@ def list_relationships(session: Session, project_id: str) -> dict:
     }
 
 
+def retry_task(session: Session, task_id: str) -> dict:
+    task = session.get(TaskRow, task_id)
+    if task is None:
+        raise NotFound("task")
+    if task.status != "failed":
+        raise ConflictError("Only a failed task can be retried.", resource=task_id)
+    task.status = "queued"
+    task.updated_at = utcnow()
+    session.add(
+        JobRow(
+            id=new_id("job"),
+            kind="execute_task",
+            payload_json={"task_id": task.id},
+            status="queued",
+            run_id=task.run_id,
+            task_id=task.id,
+            lease_owner=None,
+            lease_expires_at=None,
+            attempts=0,
+            last_error=None,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    run = get_run(session, task.run_id)
+    run.status = "queued"
+    add_event(session, run, "task_retried", "user", {"task_id": task.id})
+    _sync_core_run(session, run)
+    return {"status": "queued", "task_id": task.id}
+
+
 def pause_run(session: Session, run_id: str) -> dict:
     run = get_run(session, run_id)
     run.status = "paused"
     add_event(session, run, "pause_requested", "user", {"remote_pause_supported": False})
+    _sync_core_run(session, run)
     return {
         "status": "paused",
         "remote_pause_supported": False,
@@ -1547,6 +1707,7 @@ def cancel_run(session: Session, run_id: str) -> dict:
         job.status = "cancelled"
     run.status = "cancelled"
     run.finished_at = utcnow()
+    _sync_core_run(session, run)
     add_event(
         session,
         run,

@@ -37,7 +37,7 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | --- | --- | --- |
 | `GET /api/health`, `GET /api/session`, `GET /api/capabilities` | 1 | Application. Capabilities report `paid_api_enabled` from settings. |
 | `GET/POST/PATCH /api/projects`, documents, sources | 1 | Application CRUD and file extraction. |
-| `POST /api/projects/{id}/runs` | 1 | Dashboard planner and job queue only. It does not call `Workflow.admit`, so it does not leave a core run that never advances. `POST /api/graph/fixture` is the call that admits and drives `run_graph_fixture`. |
+| `POST /api/projects/{id}/runs` | 1 | Dashboard planner and job queue. It calls `Workflow.admit`, then mirrors the dashboard status into that core run so the snapshot agrees. It does not call `claim` or `complete`. `POST /api/graph/fixture` is the call that drives `run_graph_fixture`. |
 | `GET /api/runs/{id}/events/history` | 1 | Dashboard `run_events`, plus `core_events` from `Workflow.events`. The cursors are separate. |
 | `GET /api/runs/{id}/events` | 1 | SSE transport over the dashboard event log. `Last-Event-ID` skips that cursor. It does not replace `Workflow.events`. |
 | `POST /api/runs/{id}/pause`, `resume`, `cancel` | 1 | Dashboard run row. Not yet `Workflow.control`. |

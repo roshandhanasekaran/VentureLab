@@ -40,8 +40,11 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
         (violation) => violation.impact === "serious" || violation.impact === "critical",
       );
       expect(blocking, `${name} ${width} ${JSON.stringify(blocking, null, 2)}`).toEqual([]);
+      const shotDir = process.env.UPDATE_SCREENSHOTS === "1"
+        ? "../../docs/screenshots"
+        : "./test-results/screenshots";
       await page.screenshot({
-        path: `../../docs/screenshots/ui-${name}-${width}.png`,
+        path: `${shotDir}/ui-${name}-${width}.png`,
         fullPage: true,
       });
     }
@@ -54,7 +57,8 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
     await handoff.click();
     await expect(page.getByRole("heading", { name: "Grok handoff" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Dispatch" })).toHaveCount(0);
-    await page.screenshot({ path: "../../docs/screenshots/ui-handoff-1440.png", fullPage: true });
+    const shotDir = process.env.UPDATE_SCREENSHOTS === "1" ? "../../docs/screenshots" : "./test-results/screenshots";
+    await page.screenshot({ path: `${shotDir}/ui-handoff-1440.png`, fullPage: true });
   }
 
   await page.goto("/projects");

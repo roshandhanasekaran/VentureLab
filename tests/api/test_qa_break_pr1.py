@@ -56,10 +56,13 @@ def lenient(settings):
 
 def _user_project_with_waiting_task(client, mode: str = "assisted"):
     project = client.post("/api/projects", json={"name": "Real user project"}).json()
-    assert client.post(
-        f"/api/projects/{project['id']}/assumptions",
-        json={"customer": _customer(), "vendor": _vendor()},
-    ).status_code == 201
+    assert (
+        client.post(
+            f"/api/projects/{project['id']}/assumptions",
+            json={"customer": _customer(), "vendor": _vendor()},
+        ).status_code
+        == 201
+    )
     run = client.post(
         f"/api/projects/{project['id']}/runs", json={"mode": mode, "workflow": "example"}
     ).json()
@@ -230,7 +233,9 @@ def test_dispatch_connection_error_becomes_dispatch_unknown(lenient, settings, m
 def test_health_reports_the_applied_migration_head(client, settings) -> None:
     import sqlite3
 
-    applied = sqlite3.connect(settings.app_db).execute("SELECT version_num FROM alembic_version").fetchone()[0]
+    applied = (
+        sqlite3.connect(settings.app_db).execute("SELECT version_num FROM alembic_version").fetchone()[0]
+    )
     assert client.get("/api/health").json()["migration_revision"] == applied
 
 

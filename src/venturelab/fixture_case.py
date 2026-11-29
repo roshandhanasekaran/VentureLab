@@ -72,21 +72,28 @@ VENDOR = {
 
 
 def seed_demo(session, settings: Settings) -> dict:
+    from sqlalchemy.exc import IntegrityError
+
     existing = session.get(ProjectRow, DEMO_PROJECT_ID)
     if existing is not None:
-        return {"project_id": existing.id, "created": False, "demo_label": DEMO_LABEL}
-    project = create_project(
-        session,
-        {
-            "id": DEMO_PROJECT_ID,
-            "name": "Predictive Building Controls",
-            "objective": "Practice commercialisation analysis on a fictional building-controls product.",
-            "geography": "United Kingdom",
-            "reporting_currency": "GBP",
-            "data_class": "fixture",
-            "fictional": True,
-        },
-    )
+        return {"project_id": existing.id, "run_id": None, "created": False, "demo_label": DEMO_LABEL}
+    try:
+        project = create_project(
+            session,
+            {
+                "id": DEMO_PROJECT_ID,
+                "name": "Predictive Building Controls",
+                "objective": "Practice commercialisation analysis on a fictional building-controls product.",
+                "geography": "United Kingdom",
+                "reporting_currency": "GBP",
+                "data_class": "fixture",
+                "fictional": True,
+            },
+        )
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        return {"project_id": DEMO_PROJECT_ID, "run_id": None, "created": False, "demo_label": DEMO_LABEL}
     add_document(
         session,
         settings,
