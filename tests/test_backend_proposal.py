@@ -16,7 +16,8 @@ from venturelab.curriculum.backend import (
 from venturelab.documents import DocumentStore
 
 
-def test_handlers_keep_public_limits_empty_and_round_dcf(tmp_path):
+def test_handlers_keep_public_limits_empty_and_round_dcf(tmp_path, block_network):
+    assert block_network is None
     curriculum = CurriculumStore(tmp_path / "curriculum.sqlite")
     baseline = install_public_curriculum(curriculum, "project-a")
     assert baseline["version"] == 1

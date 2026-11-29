@@ -1,6 +1,5 @@
 """Document location, grants, and the fictional retrieval set. No network."""
 
-import socket
 import sqlite3
 import time
 import zlib
@@ -256,11 +255,8 @@ def test_index_versions_grants_and_project_scope(tmp_path):
         )
 
 
-def test_fictional_retrieval_scores_and_withholds_without_network(tmp_path, monkeypatch):
-    def refuse(*_args, **_kwargs):
-        raise AssertionError("retrieval evaluation opened a network connection")
-
-    monkeypatch.setattr(socket, "create_connection", refuse)
+def test_fictional_retrieval_scores_and_withholds_without_network(tmp_path, block_network):
+    assert block_network is None
     store = DocumentStore(tmp_path / "retrieval.sqlite")
     reports = {item["question_id"]: item for item in evaluate_fictional_retrieval(store, "project-fixture")}
     for question_id in ("q-assessment-outputs", "q-installation-cell", "q-assumption-share"):
