@@ -356,7 +356,9 @@ def _read_pdf_pypdf(data: bytes) -> Extraction:
         return Extraction("application/pdf", "unsupported", "pypdf found encryption.", ())
     chunks: list[ChunkDraft] = []
     for number, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ""
+        text = (page.extract_text() or "").strip()
+        if not text:
+            continue
         for part in _prose(number, None, text):
             chunks.append(
                 ChunkDraft(part.locator, part.page, None, None, None, None, None, None, part.text, "partial")
