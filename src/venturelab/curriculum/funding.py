@@ -48,6 +48,7 @@ def run_funding_scenario(
     listed = [] if candidates is None else [dict(item) for item in candidates]
     excluded = [_candidate(item) for item in listed]
     supplied = [_milestone(item) for item in milestones]
+    _reject_unlinked_committed_receipts(supplied, excluded)
     committed_milestones = [{**item, "scenario_receipts": "0"} for item in supplied]
     base = {
         "fixture": fictional,
@@ -125,6 +126,28 @@ def _candidate(item: dict) -> dict:
         "cash_effect": "excluded",
         "note": "A programme record is not a cash receipt. Put an explicit amount on a milestone to include it.",
     }
+
+
+def _reject_unlinked_committed_receipts(milestones: list[dict], programmes: list[dict]) -> None:
+    """A candidate amount cannot be typed into committed receipts without a committed source."""
+    blocked = {
+        Decimal(item["amount"])
+        for item in programmes
+        if item["status"] in {"candidate", "applied"} and item["amount"] is not None
+    }
+    allowed = {
+        Decimal(item["amount"])
+        for item in programmes
+        if item["status"] in {"committed", "received"} and item["amount"] is not None
+    }
+    for item in milestones:
+        amount = Decimal(item["committed_receipts"])
+        if amount == 0 or amount in allowed:
+            continue
+        if amount in blocked:
+            raise ValueError(
+                "a committed receipt matches an uncommitted programme and is not linked to a committed source"
+            )
 
 
 def _milestone(item: dict) -> dict:
