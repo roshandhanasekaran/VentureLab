@@ -48,6 +48,8 @@ def test_stale_quarantine_reopen_and_accept_original_pin(tmp_path, mode):
     assert "fictional private note" not in str(entries)
     assert reopened.snapshot("r") == before
     assert import_native_result(reopened, encoded(body), **address, dispatch_id=dispatch)
+    stored = next(task for task in reopened.snapshot("r")["tasks"] if task["task_id"] == address["task_id"])
+    assert stored["status"] == "partial"
     assert not import_native_result(engine, encoded(body), **address, dispatch_id=dispatch)
     with pytest.raises(Conflict):
         import_native_result(engine, encoded(body), **address, dispatch_id="other")

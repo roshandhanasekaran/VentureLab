@@ -6,6 +6,7 @@ import json
 import shutil
 import sqlite3
 from contextlib import closing
+from decimal import Decimal
 from pathlib import Path
 from threading import Barrier
 
@@ -84,6 +85,15 @@ def test_terminal_fixture_bound_to_all_twelve_procedures(tmp_path):
     assert {row["skill"] for row in records} == set(policy["skills"])
     assert len(policy["skills"]) == 12
     assert all(row["content_hash"] == policy["skills"][row["skill"]]["content_hash"] for row in records)
+    assert policy["gate_version"] == "1"
+    from venturelab.skill_tools.gates import gate_implementation_pin
+
+    assert policy["gate_pin"] == gate_implementation_pin()
+    assert all(row["output"].get("evidence_outcome") for row in records)
+    assert all(row["output"].get("gate_version") == "1" for row in records)
+    assert any(row["output"].get("unresolved_questions") for row in records)
+    published = next(row for row in records if row["skill"] == "venturelab-publish")
+    assert Decimal(published["output"]["operating_result"]) == Decimal("-33300")
     assert all(row["tool_calls"] and row["output"]["fixture"] for row in records)
 
     def checkpoint_count():
@@ -191,6 +201,21 @@ def test_old_completed_default_reopens_read_only_with_original_thread_and_policy
         with pytest.raises(Conflict, match="answer requires"):
             asyncio.run(run_graph_fixture(db, checkpoints, answer="private-answer"))
     assert Workflow(db).events(before["run_id"]) == old_events
+
+
+def test_unfinished_run_detects_a_changed_gate_helper_without_a_new_registry(tmp_path, monkeypatch):
+    from venturelab.skill_tools import gates
+
+    database, checkpoints = tmp_path / "app.sqlite", tmp_path / "cursor.sqlite"
+    before = asyncio.run(run_graph_fixture(database, checkpoints, require_human=True))
+    assert before["waiting_for_input"] is True
+    events = Workflow(database).events(before["run_id"])
+    pins = SkillRegistry.load().pins
+    monkeypatch.setattr(gates, "gate_implementation_pin", lambda: "0" * 64)
+    with pytest.raises(Conflict, match="original pinned inputs and skills"):
+        asyncio.run(run_graph_fixture(database, checkpoints, require_human=True))
+    assert SkillRegistry.load().pins == pins
+    assert Workflow(database).events(before["run_id"]) == events
 
 
 def test_unfinished_old_fixture_keeps_human_gate_and_refuses_new_procedures(tmp_path, monkeypatch):

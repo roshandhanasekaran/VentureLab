@@ -10,6 +10,7 @@ from venturelab.skills import SkillPin, SkillRegistry
 
 from .decisions import Finance, Funding, Learning, Publish, Review
 from .examples import STAGE_SKILLS, fixture_skill_inputs, skill_input_example, stage_assignment
+from .gates import GATE_VERSION, evidence_gate, gate_implementation_pin, is_blocking
 from .research import Discovery, Feasibility, Intake, IntellectualProperty, Market, Signals, Strategy
 
 _MODELS = {
@@ -74,8 +75,23 @@ def _evaluate(skill_id: str, raw: bytes) -> dict:
     return json.loads(json.dumps(result, default=_wire_value, allow_nan=False))
 
 
+def _require_installed_pin(pin: SkillPin) -> None:
+    """Refuse a pin that is not the catalog this process loaded with the gate.
+
+    SkillRegistry.load is the installed catalog. A registry built from an older
+    tree can still be passed in, and its pin is rejected before the gate runs.
+    """
+    try:
+        installed = SkillRegistry.load().pin(pin.skill_id)
+    except KeyError:
+        raise ValueError("unsupported skill pin") from None
+    if pin != installed:
+        raise ValueError("unsupported skill pin")
+
+
 def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, payload: dict) -> dict:
     """Run an assigned task under local-only grants and return the validated envelope and output."""
+    _require_installed_pin(pin)
     raw = _source_bytes(payload)
     grants = skill_grants(pin.skill_id)
     used = []
@@ -99,14 +115,22 @@ def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, p
             value = session.call(_METHODS[pin.skill_id], data=data)
         else:
             value = _evaluate(pin.skill_id, data)
+        gate = evidence_gate(pin.skill_id, json.loads(data), value)
+        value["evidence_outcome"] = gate["outcome"]
+        value["issues"] = gate["issues"]
+        value["unresolved_questions"] = gate["unresolved_questions"]
+        value["gate_version"] = GATE_VERSION
+        value["gate_pin"] = gate_implementation_pin()
         output.update(value)
         identity = assigned.model_dump(
             include={"schema_version", "project_id", "run_id", "task_id", "input_manifest_hash"}
         )
+        partial = value.get("status") == "blocked" or is_blocking(gate["outcome"])
         return {
             **identity,
-            "status": "partial" if value.get("status") == "blocked" else "succeeded",
+            "status": "partial" if partial else "succeeded",
             "summary": f"Executed {pin.skill_id} against the supplied local records.",
+            "unresolved_questions": gate["unresolved_questions"],
             "usage": {"billing_kind": "fixture" if value["fixture"] else "local", "actual_cost_usd": "0"},
         }
 

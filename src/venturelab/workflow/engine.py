@@ -357,12 +357,22 @@ class Workflow:
                 self._event(db, run_id, "dispatch_acknowledged", task_id)
 
     def complete(
-        self, lease, summary, *, status="succeeded", decision=None, write_records=None, records_hash=None
+        self,
+        lease,
+        summary,
+        *,
+        status="succeeded",
+        decision=None,
+        unresolved_questions=None,
+        write_records=None,
+        records_hash=None,
     ):
         """Complete a deterministic fixture task. Other executors submit their observed usage."""
         with self._tx(write=False) as db:
             if self._run(db, lease.run_id)["mode"] != "fixture":
                 raise Conflict("use submit with the executor's result")
+        if unresolved_questions is None:
+            unresolved_questions = [summary] if status == "partial" else []
         result = TaskResult.model_validate(
             {
                 "schema_version": 1,
@@ -373,7 +383,7 @@ class Workflow:
                 "status": status,
                 "summary": summary,
                 "usage": {"billing_kind": "fixture", "actual_cost_usd": "0"},
-                "unresolved_questions": [summary] if status == "partial" else [],
+                "unresolved_questions": unresolved_questions,
             }
         )
         if lease.stage == "independent_review" and status == "succeeded" and decision is None:

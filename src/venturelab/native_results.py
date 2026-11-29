@@ -97,6 +97,17 @@ def import_native_result(
     replay returns False. The canonical workflow transaction fences acceptance.
     """
     result = _parse(payload)
+    if (
+        result.status == "succeeded"
+        and not result.claim_ids
+        and not result.finding_ids
+        and not result.output_artifact_ids
+    ):
+        question = "A success summary does not attest gate completion without supporting records."
+        questions = list(result.unresolved_questions)
+        if question not in questions:
+            questions.append(question)
+        result = result.model_copy(update={"status": "partial", "unresolved_questions": questions})
     if (result.project_id, result.run_id, result.task_id) != (project_id, run_id, task_id):
         raise Conflict("Native result identity differs from the authorised task")
     if result.usage.billing_kind != "native_subscription":
