@@ -150,10 +150,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "450872e664d8597f579dfc7d2917bfed8ab15fd844b2c28a7e3aa93429f5d1d5",
+        "input_manifest_hash": "3c3a2180115a05a0eb84cbe941c67a5fb810061382c829f02edf76600e1d25f0",
         "decision": "accept",
         "findings": [],
         "checks": 4,
@@ -272,10 +272,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "6450c5cf57dd56a6b119f2a5a1f5e97638d9838feb49861cde624adc070aee46",
+        "input_manifest_hash": "94df76328cb439ddafc28b7d898cd88c4c02d003f95141bf04ada700ee84fd0f",
         "decision": "accept",
         "findings": [],
         "checks": 4,
@@ -362,10 +362,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "ade11986d6369c11d58cf250010e0e17820f6f314159696cd9d5bfa278d75c4d",
+        "input_manifest_hash": "6ccf69043b3bdac38ce8bdd3131f64a7d8abd85611a9ec166b9fdc8ea3f09083",
         "decision": "repair",
         "findings": [
           {
@@ -481,10 +481,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "e9be52f8a5f12d04f5c92501ed724f00fd962bead0388b1017f772138edc7275",
+        "input_manifest_hash": "1e9b8a9f5aba864fc07c0794800894e277f756c7aef1a5fac79da3dd8db2b62a",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -594,10 +594,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "88c078da5bf8c37d1d597a497937d48690293f395cd5079caa85827a5970a0dd",
+        "input_manifest_hash": "3273b836429bd6a159a2a81af95fb994292abeb237a78c213fab8b3ffe37be1d",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -707,10 +707,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "76d30eb67eb4b7eaa159d31f5639f80f6c347a3642e2998f8feb1d64a05f4dfc",
+        "input_manifest_hash": "f20a9a1efd90a623d79d9a5d1b77e655dbcf887ed44a924189641edd1e58eb66",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -837,10 +837,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "4cb8a221e03feb6befe7aaeab375242aa23a6134b8af032ff5597985c684bed6",
+        "input_manifest_hash": "6dbc8c3e952e716fa154ab3a3bfe76c29a4b4ae89c95521c02a563b7b26eb3f2",
         "decision": "accept",
         "findings": [],
         "checks": 2,
@@ -930,10 +930,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "21f585979d4880f9c7a8e15abacff9777683b22f174ebc30a263eeca2c5bd6cf",
+        "input_manifest_hash": "5bdc796b568c879ce08a62b862d859a12d451d514ca5bac6d82273b11188edc5",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1023,10 +1023,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "059a4070acadfcb8ce5df3bb552589b1b36de22df967b1661e0eeb517b8d90d8",
+        "input_manifest_hash": "5623d64dbaede4f70dfbde9fb9cfc999e8f361c1f5a8ee640e9a639af6c6fc9b",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1108,10 +1108,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "50d9401d2322dd768b8ad7fb3ed77d2079d1986f2ad032c788347129260aacf5",
+        "input_manifest_hash": "9d8c517a5b4bf15df54eb36471de958df97d93ef828ff0bf4dea026b1e8ee8cf",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1201,10 +1201,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "e53a5362f681eea1bbacc0f670a242ab50767ca72e1ef069f857a96959af3b97",
+        "input_manifest_hash": "db98c96e183a062ed5896603f7ee9fcc3d7b81acfc971e852110c1d65b5d99c2",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1304,10 +1304,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "42e9d0d48a5db7df393ee9cd5429b8b0fba3a31e300701b58a28c72f77bb4364",
+        "input_manifest_hash": "df78002a6a4dfe82d71b6d8b0523244be1984e9d97560124ba85682e67cb156f",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1407,10 +1407,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "86a37ce109e760324ed95003f03af4235c882ed3b34b3fee0cbb3624307852de",
+        "input_manifest_hash": "295e7a10d1ed7030a11f9cb9d1a9bf6f8b136486645b2802f5ad1c6c506eb319",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1510,10 +1510,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "c3d4a34260cef55b2cbab89e99bab0c9df4636ecf04a34781d8f1de169ab2c75",
+        "input_manifest_hash": "10071c68d63298e680ad77d2729c141679dd5c3ccf388210a0bbe22fe1f73e95",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1613,10 +1613,10 @@
         "pin": {
           "skill_id": "venturelab-review",
           "version": "1.1.0",
-          "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+          "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
           "role": "independent_reviewer"
         },
-        "input_manifest_hash": "33b293cbed3f6ec284d31b589094b466ca91eab24a4f4dc534a321b6830818c3",
+        "input_manifest_hash": "1440ff2aba76c6a8f3eb762348f631ff01862e2cf59bd6bcee6c1e1cfc280ed6",
         "decision": "accept",
         "findings": [],
         "checks": 1,
@@ -1714,7 +1714,7 @@
       "skill_pin": {
         "skill_id": "venturelab-review",
         "version": "1.1.0",
-        "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+        "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
         "role": "independent_reviewer"
       },
       "tools": [
@@ -1722,7 +1722,7 @@
         "review_evidence"
       ],
       "synthetic_validation": true,
-      "input_manifest_hash": "a284b51b21f4cbe1247f5603911a87fc31ae9a0443eda6408acb47e854a63200",
+      "input_manifest_hash": "6579335d1b23d0bdafa525859ac5f3c44f60993455266ae6a256b6b84c32c8ae",
       "checks": []
     },
     {
@@ -1749,7 +1749,7 @@
       "skill_pin": {
         "skill_id": "venturelab-review",
         "version": "1.1.0",
-        "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+        "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
         "role": "independent_reviewer"
       },
       "tools": [
@@ -1757,7 +1757,7 @@
         "review_evidence"
       ],
       "synthetic_validation": true,
-      "input_manifest_hash": "b751ba872440020bb9089ba1cb8d5c88416f861e5cb30c14708e291c29dfb74d",
+      "input_manifest_hash": "ea32dcba08aa98845113c333c51d9abc799240d98dffbad0d738cbcf223c8a35",
       "checks": [
         {
           "label": "gross-profit",
@@ -1792,7 +1792,7 @@
       "skill_pin": {
         "skill_id": "venturelab-review",
         "version": "1.1.0",
-        "content_hash": "70f12aa4ba2e1c43b04445f59ab7fc0f6d8fed6a7a95c9f52b8e5b78f7bfa782",
+        "content_hash": "2016baf0dcb18f66a8c1b54da5b1b526e70a675c861a47eee86183ae439da756",
         "role": "independent_reviewer"
       },
       "tools": [
@@ -1800,7 +1800,7 @@
         "review_evidence"
       ],
       "synthetic_validation": true,
-      "input_manifest_hash": "70a5829dd5ce3bd1ddf47952ff6f37bcb63dc1f3ba3699837f303d6c0d8d0049",
+      "input_manifest_hash": "be5ae2c01f73523151f63796f7d2bf1b01ab467c615305f196ed83ed7f3ad15f",
       "checks": [
         {
           "label": "gross-profit",
@@ -1900,13 +1900,13 @@
       "skill_pin": {
         "skill_id": "venturelab-discovery",
         "version": "1.1.0",
-        "content_hash": "8d97fb152c6a78700acd6dec8766ddca40442562f01dd0d6d4a2a50af58a8da2",
+        "content_hash": "5ad9e34ae69f99fef66af8821f9916190919fe3cfedc2bd1ac485b721cdcff41",
         "role": "commercial_analyst"
       },
       "tools": [
         "read_project_sources"
       ],
-      "input_manifest_hash": "08be0844a84782b431cad36698d9ede329e64f72f5aed76ffc4136c459857817"
+      "input_manifest_hash": "05fb47ffb85b2ac338278e0a28caa0c4665282435ebaffdcaa91f1dddfc94693"
     }
   ]
 }

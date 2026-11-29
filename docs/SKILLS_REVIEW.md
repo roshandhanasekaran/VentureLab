@@ -37,7 +37,7 @@ These are proposals. This branch does not change `src/venturelab`.
 
 1. Local task status is `succeeded` unless a publish exercise sets `status: blocked`, which the runner maps to `partial`. Other skills cannot return `insufficient_evidence` as a task status. Map that outcome to `partial`, and copy the outstanding questions into `unresolved_questions`, without inventing the missing facts.
 2. Intake cannot represent document kind or alignment `unmapped`. An offer letter with a source and a locator is confirmed.
-3. The runner does not execute `skills/<id>/scripts/`, and the handoff bundle does not include them.
+3. Done in this branch, still needs Astra's sign-off: `run_task_skill` calls the evidence gate, which loads every `scripts/` file, and the native handoff writes those files under `procedure/scripts/`.
 4. The runner sends the whole `SKILL.md`, including the worked example, as model instructions. Prefer the procedure body, and load references only when the task needs them.
-5. The procedure pin is the SHA-256 of `SKILL.md` only. The new scripts are not in that hash and are not in the handoff bundle. Pin them with the procedure, or fold the same gates into the executor, before relying on the pin as a complete review.
+5. Done in this branch, still needs Astra's sign-off: the procedure pin is SHA-256 of `SKILL.md`, a NUL, and each script body in filename order. Editing `mastered()` in `learning/screen.py` changes the pin. The handoff bundle includes the same script bytes.
 6. Skill-specific executor gaps are in the Still open column above. They include document kind, a named market bottleneck, signal fingerprints and `second_hand`, a job map, patent observation dates, competitor proof on a route, varying tariffs, programme evidence on funding cash, passage adjudication, rendered Office files, and a learning concept other than `roi` or `prepaid_service`. GBP, USD, and EUR labels, and publish unit checks, are already in the executor.

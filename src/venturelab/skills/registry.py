@@ -80,15 +80,15 @@ def installed_skill_root() -> Path:
 
 
 def fingerprint_procedure(skill_markdown: bytes, scripts: tuple[tuple[str, bytes], ...]) -> str:
-    """Hash the procedure and every script shipped beside it, in name order."""
-    hasher = hashlib.sha256()
-    hasher.update(skill_markdown)
-    for name, data in scripts:
-        hasher.update(b"\0")
-        hasher.update(name.encode("utf-8"))
-        hasher.update(b"\0")
-        hasher.update(data)
-    return hasher.hexdigest()
+    """Hash SKILL.md and every script body, in filename order, separated by NUL.
+
+    A single script is sha256(skill_md + NUL + script_bytes). The filename is not
+    part of the digest; changing the script bytes changes the pin.
+    """
+    payload = skill_markdown
+    for _name, data in scripts:
+        payload += b"\0" + data
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _script_files(skill_dir: Path) -> tuple[tuple[str, bytes], ...]:
@@ -218,6 +218,11 @@ class SkillRegistry:
     def __init__(self, definitions: Mapping[str, SkillDefinition], *, clock: Callable[[], float]):
         self._definitions = MappingProxyType(dict(definitions))
         self._clock = clock
+
+    @classmethod
+    def from_default(cls, *, clock: Callable[[], float] = time.monotonic):
+        """Load the installed twelve-skill catalog."""
+        return cls.load(clock=clock)
 
     @classmethod
     def load(cls, directory: Path | str | None = None, *, clock: Callable[[], float] = time.monotonic):
