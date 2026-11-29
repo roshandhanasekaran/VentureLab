@@ -64,6 +64,8 @@ class DcfResult:
     terminal_value_at_horizon: Decimal
     present_value_of_inflows: Decimal
     npv: Decimal
+    npv_exact: Decimal
+    npv_rounded: Decimal | None
     rounding: str
     assumptions: tuple[str, ...]
 
@@ -90,16 +92,32 @@ def discount_cash_flows(inputs: DiscountInputs) -> DcfResult:
         raise ValueError("minor_unit must be positive when rounding is requested")
     with localcontext(_CONTEXT):
         one = Decimal(1) + rate
-        present = []
+        exact_values: list[Decimal] = []
+        rounded_values: list[Decimal] = []
         factor = Decimal(1)
         last = len(flows)
         for index, cash in enumerate(flows, start=1):
             factor *= one
             amount = cash + (terminal_amount if index == last else Decimal(0))
-            present.append(_money(amount / factor, unit))
-        rounded_investment = _money(investment, unit)
-        inflows = sum(present, start=Decimal(0))
-    rounding = "exact" if unit is None else f"half_up:{unit}"
+            discounted = amount / factor
+            exact_values.append(discounted)
+            if unit is not None:
+                rounded_values.append(_money(discounted, unit))
+        exact_inflows = sum(exact_values, start=Decimal(0))
+        npv_exact = exact_inflows - investment
+        if unit is None:
+            present = exact_values
+            inflows = exact_inflows
+            reported_investment = investment
+            npv_rounded = None
+            npv = npv_exact
+        else:
+            present = rounded_values
+            inflows = sum(rounded_values, start=Decimal(0))
+            reported_investment = _money(investment, unit)
+            npv_rounded = inflows - reported_investment
+            npv = npv_rounded
+    rounding = "exact" if unit is None else f"exact_and_half_up:{unit}"
     assumptions = (
         "Caller-supplied incremental period-end cash flows.",
         "The discount rate applies to one stated period and is not converted.",
@@ -114,11 +132,13 @@ def discount_cash_flows(inputs: DiscountInputs) -> DcfResult:
         inputs.period,
         inputs.cash_flow_basis,
         rate,
-        rounded_investment,
+        reported_investment,
         tuple(present),
         terminal_amount,
         inflows,
-        inflows - rounded_investment,
+        npv,
+        npv_exact,
+        npv_rounded,
         rounding,
         assumptions,
     )

@@ -39,7 +39,7 @@ def test_three_period_npv_matches_the_closed_discount():
     with localcontext(Context(prec=40)):
         exact = Decimal(expected.numerator) / Decimal(expected.denominator)
     assert abs(result.npv - exact) < Decimal("1e-20")
-    assert result.present_value_of_inflows - result.time_zero_investment == result.npv
+    assert abs(result.present_value_of_inflows - result.time_zero_investment - result.npv) < Decimal("1e-20")
     assert result.terminal_value_at_horizon == 0
     assert result.rounding == "exact"
     assert "No tax" in " ".join(result.assumptions)
@@ -64,8 +64,12 @@ def test_penny_rounding_is_half_up_on_each_present_value():
         for period in (1, 2, 3)
     )
     assert result.present_values == rounded
-    assert result.npv == sum(rounded, start=Decimal(0)) - Decimal(1000)
-    assert result.npv == Decimal("243.43")
+    assert result.npv_rounded == sum(rounded, start=Decimal(0)) - Decimal(1000)
+    assert result.npv == result.npv_rounded == Decimal("243.43")
+    exact = -1000 + Fraction(5000, 11) + Fraction(50000, 121) + Fraction(500000, 1331)
+    with localcontext(Context(prec=40)):
+        exact_npv = Decimal(exact.numerator) / Decimal(exact.denominator)
+    assert abs(result.npv_exact - exact_npv) < Decimal("1e-20")
 
 
 def test_gordon_terminal_uses_the_supplied_next_cash_flow():

@@ -205,6 +205,8 @@ def appraise(body: dict) -> dict:
                 "period": result.period,
                 "cash_flow_basis": result.cash_flow_basis,
                 "npv": format(result.npv, "f"),
+                "npv_exact": format(result.npv_exact, "f"),
+                "npv_rounded": None if result.npv_rounded is None else format(result.npv_rounded, "f"),
                 "terminal_value_at_horizon": format(result.terminal_value_at_horizon, "f"),
                 "rounding": result.rounding,
                 "assumptions": list(result.assumptions),

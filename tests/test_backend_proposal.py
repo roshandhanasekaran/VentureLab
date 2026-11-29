@@ -56,6 +56,8 @@ def test_handlers_keep_public_limits_empty_and_round_dcf(tmp_path):
         }
     )
     assert Decimal(appraisal["npv"]) == Decimal("243.43")
+    assert Decimal(appraisal["npv_rounded"]) == Decimal("243.43")
+    assert Decimal(appraisal["npv_exact"]) != Decimal(appraisal["npv_rounded"])
     assert appraisal["assumptions"]
     ambiguous = appraise(
         {
