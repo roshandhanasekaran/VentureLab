@@ -1,0 +1,43 @@
+{
+  "content": {
+    "hits": [
+      {
+        "source": {
+          "id": "101010",
+          "acronym": "EXAMPLEHEAT",
+          "title": "Example European heating collaboration",
+          "objective": "The consortium compares control methods. Participation is not a purchase order.",
+          "totalCost": "1000000",
+          "ecMaxContribution": "800000",
+          "startDate": "2024-01-01",
+          "endDate": "2026-12-31",
+          "status": "SIGNED",
+          "relations": {
+            "associations": [
+              {
+                "contenttype": "organization",
+                "id": "999000001",
+                "legalName": "Example Coordinator University",
+                "vatNumber": "GB000000000",
+                "address": {"street": "1 Example Street", "country": "UK"},
+                "attributes": {"type": "coordinator", "ecContribution": "400000", "totalCost": "500000"}
+              },
+              {
+                "contenttype": "organization",
+                "id": "999000002",
+                "legalName": "Example Partner Institute",
+                "address": {"street": "2 Example Street", "country": "DE"},
+                "attributes": {"type": "participant"}
+              },
+              {
+                "contenttype": "programme",
+                "frameworkProgramme": "HORIZON",
+                "attributes": {"type": "relatedTopic"}
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

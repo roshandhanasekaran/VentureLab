@@ -1,0 +1,11 @@
+# Local SearXNG for VentureLab search. Bind to loopback only.
+# SEARXNG_SECRET is a local setting, not a committed credential.
+services:
+  searxng:
+    image: searxng/searxng:latest
+    ports:
+      - "127.0.0.1:8088:8080"
+    environment:
+      SEARXNG_BASE_URL: http://127.0.0.1:8088/
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-local-dev-only-change-me}
+    restart: "no"
