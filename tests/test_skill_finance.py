@@ -20,6 +20,40 @@ def _thirteen(renewals):
     return data
 
 
+def test_sixty_site_fixture_and_twelve_site_plan_stay_separate():
+    """The section 16 vendor year and the strategy cap are different fictional cases."""
+    from venturelab.skill_tools import run_fixture_stage
+
+    previous = {}
+    for stage in (
+        "intake",
+        "scope",
+        "technology",
+        "market",
+        "signals",
+        "evidence_review",
+        "strategy",
+        "finance",
+        "funding",
+    ):
+        previous[stage] = run_fixture_stage(stage, previous)
+    vendor = previous["finance"]["vendor_years"][0]["closing"]
+    assert vendor["active_sites"] == 60
+    assert Decimal(vendor["cash"]) == Decimal("198700")
+    plan = previous["finance"]["commercial_forecast"]
+    assert plan["plan"]["first_year_starts"] == 12
+    assert plan["plan"]["channel"] == previous["strategy"]["provisional_route"] == "direct"
+    assert Decimal(plan["months"][-1]["closing"]["cash"]) == Decimal("-89630")
+    assert plan["months"][-1]["closing"]["active_sites"] == 12
+    funding = previous["funding"]
+    assert Decimal(funding["peak_unfunded_need"]) == Decimal("89630")
+    assert Decimal(funding["capital_to_maintain_buffer"]) == Decimal("119630")
+    toy = execute_skill("venturelab-funding", skill_input_example("venturelab-funding"))
+    assert Decimal(toy["capital_to_maintain_buffer"]) == Decimal("8000")
+    assert Decimal(toy["peak_unfunded_need"]) == Decimal("0")
+    assert Decimal(toy["schedule"][-1]["closing_cash"]) == Decimal("22000")
+
+
 def test_procedure_separates_cash_from_profit_and_labels_the_fixture():
     text = assert_procedure("venturelab-finance")
     assert "no_payback" in text
