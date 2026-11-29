@@ -42,6 +42,7 @@ src/venturelab/
     benchmarks/                 Public product cases, dated baselines, evaluation trials and comparisons
     benchmarks/service.py       Optional FastAPI service and SQLite history for local benchmark runs
     review/                     Citation adjudication, market scope, retrieval and revision tracking
+    research/                   Permitted fetch, extraction, signals, citations and consortium records
     observability.py            Allowlisted operational events and privacy-safe correlation
 tests/                          Unit, contract, concurrency, CLI and process-recovery acceptance
 scripts/verify_core.py          Locked test suite and separate base/graph wheel installation checks

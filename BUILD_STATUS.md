@@ -183,3 +183,23 @@ Rebased onto `main` at `367b547`. `dashboard/` is Astra's 15-product benchmark U
 Assisted handoff is provisional, Nico, awaiting Roshan. `GET /api/learning` lists PR #2's nine concepts and does not write mastery. Live signal search stays behind `VENTURELAB_RESEARCH_LIVE`. The local HTTP guard and the Hacker News, GitHub, Crossref and OpenAlex clients are temporary until PR #4's fetch layer lands. A Devin check is not part of this result.
 
 Recorded after `b8ee47c`. `uv run pytest -q` reported **342 passed**. `pnpm --dir apps/web test` reported **4 passed**. `pnpm --dir apps/web lint` reported **0 errors and 4 warnings**, all `react-refresh/only-export-components`. Playwright passed one test: axe on the eleven main screens at 1440, 1024 and 390, plus overview overflow at 768 and 1280, dark mode, and 200% zoom. Screenshots from that run stay under `apps/web/test-results` unless `UPDATE_SCREENSHOTS=1`. CI also runs `uv sync --locked --extra graph` and an OpenAPI drift check. LibreOffice recalculation is still `not_run`.
+## Research milestone 3 · 29 November 2026
+
+`src/venturelab/research/` adds permitted fetch, extraction, citations, social adapters and consortium records. It calls Astra's public `adjudicate` and uses `rs_` tables. It does not edit the dashboard, FastAPI routes, or Astra's workflow, review, finance, or provider modules. Details and open interface questions are in [research adapters](docs/research-m3.md).
+
+| Check | Status | Evidence |
+| --- | --- | --- |
+| Public-destination and redirect rejection, page and size limits | verified | `tests/research/test_safety.py`, `tests/research/test_fetch.py` |
+| HTML, plain text, and simple PDF literal extraction with locators | verified on fixtures | `tests/research/test_extract.py` |
+| Docling and pypdf | unverified | Neither was installed or run. |
+| Original-byte capture and opening a claim at its passage | verified | `tests/research/test_capture.py`, `tests/research/test_m3_gates.py` |
+| Stored claims remain unreviewed; an unsupported conclusion stays insufficient | verified | `tests/research/test_m3_gates.py` |
+| Social fixtures for X, Reddit, LinkedIn, YouTube, Hacker News and GitHub | verified offline | `tests/fixtures/research/`, `tests/research/test_social.py` |
+| Blocked LinkedIn fetch and curated import | verified | `tests/research/test_m3_gates.py`. A LinkedIn token is not sent. |
+| Reposts and copied releases count as one origin | verified | `tests/research/test_social.py`, `tests/research/test_m3_gates.py` |
+| UKRI, CORDIS, Crossref and OpenAlex parsers, with grant and total cost kept apart | verified on fixtures | `tests/research/test_public_data.py` |
+| Live calls to those services, and a real xAI X-search dispatch | unverified | X search is not dispatched. `tests/research/test_live_opt_in.py` is skipped unless `VENTURELAB_RESEARCH_LIVE_TESTS=true`. |
+| Stdlib TLS against the public internet | unverified | The transport was exercised with a fake opener and a fake socket. |
+| Signals and Organisations screens | not in this change | Those screens belong to the dashboard work. |
+
+`uv run ruff check src tests` passed and `uv run pytest -q` reported **347 passed, 1 skipped**. The skip is the live opt-in test. It was not run, and it is not counted as a live-service pass. On 29 November 2026 an opt-in smoke query, which is also outside the default suite, got HTTP 200 and 5 hits from Hacker News, OpenAlex, Crossref, CORDIS, and GitHub. Jina Reader returned HTTP 200. Jina Search required a key. Reddit public JSON returned HTTP 403. SearXNG was not started. This package does not call Jev. A read of UKRI `GET /api/search/project` returned HTTP 200 with the faceted project document. That read is not a stored capability probe.
