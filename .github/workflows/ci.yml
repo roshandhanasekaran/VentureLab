@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install from the lockfile
+        run: uv sync --locked --group dev
+      - name: Ruff
+        run: uv run ruff check src tests scripts
+      - name: Ruff format
+        run: uv run ruff format --check src/venturelab/judgments tests/test_judgments.py scripts/smoke_jev.py
+      - name: Mypy
+        run: uv run mypy --strict --follow-imports=silent src/venturelab/judgments
+      - name: Pytest
+        run: uv run pytest -q
