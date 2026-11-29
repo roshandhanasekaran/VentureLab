@@ -161,3 +161,11 @@ The Paid API badge reads `capabilities.paid_api_enabled`. The header DEMO badge 
 | `pnpm --dir apps/web exec playwright test` | **1 passed** after the design pass. Axe had no serious or critical violations on Projects, Overview, Brief, Inputs, Runs, Evidence, Scenarios, Review, Downloads, History and Settings at 1440, 1024 and 390. Screenshots are `docs/screenshots/ui-*.png`. |
 
 Branch protection and the repository licence were not changed.
+
+## Current check · 29 November 2026
+
+Rebased onto `main` at `367b547`. `dashboard/` is Astra's 15-product benchmark UI and is unchanged. `apps/web` is the project workbench. The workbench is not routed through Astra's graph. `POST /api/graph/fixture` is the route that calls `run_graph_fixture`. A dashboard run admits a core row and mirrors status. It does not call `claim` or `complete`.
+
+Assisted handoff is provisional, Nico, awaiting Roshan. `GET /api/learning` lists PR #2's nine concepts and does not write mastery. Live signal search stays behind `VENTURELAB_RESEARCH_LIVE`. The local HTTP guard and the Hacker News, GitHub, Crossref and OpenAlex clients are temporary until PR #4's fetch layer lands. A Devin check is not part of this result.
+
+Recorded after `b8ee47c`. `uv run pytest -q` reported **342 passed**. `pnpm --dir apps/web test` reported **4 passed**. `pnpm --dir apps/web lint` reported **0 errors and 4 warnings**, all `react-refresh/only-export-components`. Playwright passed one test: axe on the eleven main screens at 1440, 1024 and 390, plus overview overflow at 768 and 1280, dark mode, and 200% zoom. Screenshots from that run stay under `apps/web/test-results` unless `UPDATE_SCREENSHOTS=1`. CI also runs `uv sync --locked --extra graph` and an OpenAPI drift check. LibreOffice recalculation is still `not_run`.
