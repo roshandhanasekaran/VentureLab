@@ -38,6 +38,7 @@ def capture_fetched(
     published_on: date | None = None,
     permitted_processing: tuple[str, ...] = ("local",),
     independent_origin_id: str | None = None,
+    data_label: str = "real",
 ) -> CaptureResult:
     """Persist original bytes and passages. Blocked fetches store no invented text."""
     if any(item not in _PROCESSING for item in permitted_processing) or not permitted_processing:
@@ -56,6 +57,7 @@ def capture_fetched(
             independent_origin_id=independent_origin_id,
             extraction=None,
             body=b"",
+            data_label=data_label,
         )
     extraction = extract_visible_evidence(fetched.body, fetched.content_type)
     return _store(
@@ -71,6 +73,7 @@ def capture_fetched(
         independent_origin_id=independent_origin_id,
         extraction=extraction,
         body=fetched.body,
+        data_label=data_label,
     )
 
 
@@ -88,6 +91,7 @@ def _store(
     independent_origin_id: str | None,
     extraction: Extraction | None,
     body: bytes,
+    data_label: str,
 ) -> CaptureResult:
     location = fetched.final_url or fetched.requested_url
     canonical = canonical_url(location) if "://" in location else None
@@ -121,6 +125,7 @@ def _store(
         access_status=access_status,
         permitted_processing=list(permitted_processing),
         independent_origin_id=origin,
+        data_label=data_label if data_label in {"real", "fixture", "curated_unverified"} else "real",
     )
     chunks: list[SourceChunk] = []
     if content_hash and passages:

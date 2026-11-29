@@ -214,9 +214,10 @@ def test_linkedin_fetch_is_blocked_and_curated_import_does_not_fetch(tmp_path):
         classification="opinion",
     )
     stored = store.load_source("project-demo", signal.source.source_id, signal.source.version)
-    assert stored.source.access_status == "accessible"
+    assert stored.source.access_status == "partial"
     assert stored.source.source_type == "curated_import"
-    assert "not fetched" in stored.access_reason
+    assert stored.source.data_label == "curated_unverified"
+    assert "unverified" in stored.access_reason
     assert transport_calls == []
     with pytest.raises(ValueError):
         import_curated_post(

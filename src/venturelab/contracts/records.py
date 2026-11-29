@@ -20,7 +20,7 @@ from .base import (
     Version,
 )
 
-Processing = Literal["local", "native_grok", "xai_api"]
+Processing = Literal["local", "native_grok", "xai_api", "typesafe_api"]
 Mode = Literal["fixture", "assisted", "native_webhook", "api"]
 
 
@@ -90,6 +90,7 @@ class Source(ProjectRecord):
     access_status: Literal["accessible", "partial", "blocked", "unavailable", "deleted"]
     permitted_processing: list[Processing]
     independent_origin_id: Id
+    data_label: Literal["real", "fixture", "curated_unverified"] | None = None
 
     @model_validator(mode="after")
     def check_capture(self) -> Self:

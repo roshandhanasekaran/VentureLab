@@ -69,11 +69,12 @@ def parse_github(payload: dict) -> tuple[ParsedPost, ...]:
         url = _text(item.get("html_url"))
         user = item.get("user") if isinstance(item.get("user"), dict) else {}
         excerpt = _excerpt(_text(item.get("body")) or _text(item.get("title")))
-        if post_id and url and excerpt:
+        identity = _github_identity(url, post_id)
+        if identity and url and excerpt:
             posts.append(
                 ParsedPost(
                     "github",
-                    post_id,
+                    identity,
                     url,
                     _text(user.get("login")),
                     None,
@@ -250,8 +251,15 @@ def record_posts(
         if not excerpt or "://" not in post.url:
             continue
         canonical = canonical_url(post.url)
-        origin = safe_id("origin-", post.repost_of or canonical)
+        fingerprint = None if post.platform == "github" else fingerprint_text(excerpt)
+        origin = store.claim_origin(
+            project_id, fingerprint, safe_id("origin-", post.repost_of or fingerprint or canonical)
+        )
         key = f"new-{index}"
+        if any(row["canonical_url"] == canonical for row in existing_rows) or any(
+            item.canonical_url == canonical for item in fresh
+        ):
+            continue
         fresh.append(
             DedupItem(
                 key,
@@ -260,7 +268,7 @@ def record_posts(
                 post.repost_of,
                 canonical,
                 origin,
-                fingerprint_text(excerpt),
+                fingerprint,
                 "repost" if post.repost_of else post.classification,
                 post.posted_on,
             )
@@ -270,6 +278,11 @@ def record_posts(
     saved: list[Signal] = []
     for key, post in paired:
         assignment = assignments[key]
+        if assignment.duplicate and canonical_url(post.url) in {
+            item.canonical_url for item in fresh if item.key != key
+        }:
+            # Same canonical URL as another post in this batch. Keep one row.
+            continue
         signal = _save_post(
             store,
             data_root,
@@ -310,8 +323,9 @@ def _save_post(
     body = post.excerpt.encode()
     digest = sha256_hex(body)
     storage_key = write_blob(data_root, body)
-    access = "accessible" if route == "curated" else "partial"
-    quality = "complete" if route == "curated" else "partial"
+    access = "partial"
+    quality = "partial"
+    data_label = "curated_unverified" if route == "curated" else ("fixture" if fictional else "real")
     source_type = (
         "curated_import"
         if route == "curated"
@@ -334,6 +348,7 @@ def _save_post(
         access_status=access,
         permitted_processing=["local"],
         independent_origin_id=assignment_origin,
+        data_label=data_label,
     )
     locator = "excerpt"
     chunk = SourceChunk(
@@ -348,7 +363,7 @@ def _save_post(
         source,
         (chunk,),
         canonical_url=canonical,
-        access_reason="curated import; the platform was not fetched"
+        access_reason="curated, unverified; the platform was not fetched"
         if route == "curated"
         else "supplied excerpt; the original page was not opened",
         media_type="text/plain",
@@ -388,6 +403,16 @@ def _list(value) -> list[dict]:
     if not isinstance(value, list):
         return []
     return [item for item in value if isinstance(item, dict)]
+
+
+def _github_identity(url: str, fallback: str) -> str:
+    # github.com/owner/repo/issues/55 -> owner/repo#55
+    host_parts = url.split("/")
+    if "github.com" in url and len(host_parts) >= 7:
+        owner, repo, kind, number = host_parts[3], host_parts[4], host_parts[5], host_parts[6]
+        if kind in {"issues", "pull"} and number:
+            return f"{owner}/{repo}#{number}"
+    return fallback
 
 
 def _text(value) -> str:

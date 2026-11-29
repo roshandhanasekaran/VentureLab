@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,7 +76,17 @@ _SCHEMA = """
         fictional INTEGER NOT NULL,
         route TEXT NOT NULL,
         payload TEXT NOT NULL,
+        expires_at TEXT,
+        data_label TEXT,
         PRIMARY KEY (project_id, signal_id, version)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS rs_signals_canonical
+        ON rs_signals(project_id, canonical_url);
+    CREATE TABLE IF NOT EXISTS rs_fingerprint_origins(
+        project_id TEXT NOT NULL,
+        content_fingerprint TEXT NOT NULL,
+        independent_origin_id TEXT NOT NULL,
+        PRIMARY KEY (project_id, content_fingerprint)
     );
     CREATE INDEX IF NOT EXISTS rs_signals_fingerprint ON rs_signals(project_id, content_fingerprint);
     CREATE INDEX IF NOT EXISTS rs_signals_url ON rs_signals(project_id, canonical_url);
@@ -129,22 +140,57 @@ def initialize(connection: sqlite3.Connection) -> None:
                 connection.execute(statement)
         versions = [row[0] for row in connection.execute("SELECT version FROM rs_version")]
         if versions == [1]:
+            _migrate_v1(connection)
+            return
+        if versions == [2]:
             return
         if versions:
             raise ValueError("unsupported research database version")
-        connection.execute("INSERT INTO rs_version VALUES (1)")
+        connection.execute("INSERT INTO rs_version VALUES (2)")
+
+
+def _migrate_v1(connection: sqlite3.Connection) -> None:
+    signal_columns = {row[1] for row in connection.execute("PRAGMA table_info(rs_signals)")}
+    if "expires_at" not in signal_columns:
+        connection.execute("ALTER TABLE rs_signals ADD COLUMN expires_at TEXT")
+    if "data_label" not in signal_columns:
+        connection.execute("ALTER TABLE rs_signals ADD COLUMN data_label TEXT")
+    connection.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS rs_signals_canonical
+           ON rs_signals(project_id, canonical_url)"""
+    )
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS rs_fingerprint_origins(
+            project_id TEXT NOT NULL,
+            content_fingerprint TEXT NOT NULL,
+            independent_origin_id TEXT NOT NULL,
+            PRIMARY KEY (project_id, content_fingerprint)
+        )"""
+    )
+    connection.execute("UPDATE rs_version SET version=2")
 
 
 def write_blob(root: Path, body: bytes) -> str:
-    """Store bytes under a generated hash name and return that key."""
+    """Store bytes under a generated hash name. Each writer uses its own temp file."""
     key = sha256_hex(body)
     directory = root / "research-blobs"
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / key
-    if not target.exists():
-        temporary = directory / f".{key}.tmp"
-        temporary.write_bytes(body)
-        os.replace(temporary, target)
+    if target.is_file():
+        return key
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{key}.", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(body)
+        os.replace(temporary_name, target)
+    except BaseException:
+        try:
+            os.unlink(temporary_name)
+        except OSError:
+            pass
+        if target.is_file():
+            return key
+        raise
     return key
 
 
@@ -323,6 +369,25 @@ class ResearchStore:
         if row is None:
             raise KeyError(claim_id)
         return Claim.model_validate_json(row["payload"])
+
+    def claim_origin(self, project_id: str, fingerprint: str | None, proposed: str) -> str:
+        """One fingerprint maps to one origin, including across concurrent writers."""
+        if not fingerprint:
+            return proposed
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute(
+                """INSERT OR IGNORE INTO rs_fingerprint_origins(
+                    project_id, content_fingerprint, independent_origin_id
+                ) VALUES (?, ?, ?)""",
+                (project_id, fingerprint, proposed),
+            )
+            row = self._db.execute(
+                """SELECT independent_origin_id FROM rs_fingerprint_origins
+                   WHERE project_id=? AND content_fingerprint=?""",
+                (project_id, fingerprint),
+            ).fetchone()
+        return str(row["independent_origin_id"]) if row else proposed
 
     def save_signal(
         self,

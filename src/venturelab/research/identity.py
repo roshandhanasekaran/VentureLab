@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
-_TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid"}
+_TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid", "msclkid", "dclid", "twclid", "igshid", "ref"}
 # Short strings collide too easily to count as the same press release.
 _MIN_FINGERPRINT = 40
 
@@ -18,7 +19,8 @@ def sha256_hex(data: bytes) -> str:
 
 def fingerprint_text(text: str) -> str | None:
     """Hash normalised wording. Short excerpts do not count as the same origin."""
-    normalized = " ".join(text.casefold().split())
+    normalized = unicodedata.normalize("NFKC", text)
+    normalized = " ".join(normalized.casefold().split())
     if len(normalized) < _MIN_FINGERPRINT:
         return None
     return sha256_hex(normalized.encode())
