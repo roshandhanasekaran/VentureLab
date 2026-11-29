@@ -36,6 +36,7 @@ def test_matching_fixture_is_a_draft_packet_not_a_rendered_file():
     assert screen.loss_called_profit(Decimal("-33300"), "The cash increase is profit") is True
     assert screen.loss_called_profit(Decimal("-33300"), "The year produced a cash surplus") is True
     assert screen.loss_called_profit(Decimal("-33300"), "Collections put the vendor in the black") is True
+    assert screen.loss_called_profit(Decimal("-33300"), "Despite the operating loss, the year is profit") is True
     assert screen.loss_called_profit(Decimal("-33300"), "Operating loss with a cash increase") is False
 
 

@@ -4,37 +4,26 @@ Eligibility and rates stay null unless a current page was actually recorded.
 This module never fills either one.
 """
 
-_STATUSES = frozenset({"candidate", "applied", "committed", "received"})
-_REQUIRED = ("name", "source_url", "retrieved_on", "deadline", "status")
 _VALUATION = ("method", "period", "discount_rate", "tax", "terminal_convention")
 
 
 def programme_status(record: dict) -> dict:
-    missing = [field for field in _REQUIRED if not record.get(field)]
-    if missing or record.get("status") not in _STATUSES:
-        return {
-            "outcome": "insufficient_evidence",
-            "eligible": None,
-            "committed_amount": None,
-            "missing": missing,
-        }
-    if record["status"] in {"candidate", "applied"} or not record.get("evidence_id"):
-        outcome = "candidate" if record["status"] in {"candidate", "applied"} else "insufficient_evidence"
-        return {"outcome": outcome, "eligible": None, "committed_amount": None, "missing": []}
+    from venturelab.skill_tools.gates import programme_cash
+
+    cash = programme_cash(record)
     return {
-        "outcome": record["status"],
-        "eligible": None,
-        "committed_amount": record.get("amount"),
-        "missing": [],
+        "outcome": cash["outcome"],
+        "eligible": cash["eligible"],
+        "committed_amount": cash["committed_amount"],
+        "missing": cash["missing"],
     }
 
 
 def receipt_slot(record: dict) -> str | None:
-    """Only evidenced committed or received amounts belong in committed receipts."""
-    screened = programme_status(record)
-    if screened["outcome"] in {"committed", "received"} and screened["committed_amount"] is not None:
-        return "committed_receipts"
-    return None
+    """Only an accessible, scoped, dated receipt belongs in committed cash."""
+    from venturelab.skill_tools.gates import programme_cash
+
+    return programme_cash(record)["slot"]
 
 
 _OFFICIAL_PAGES = {

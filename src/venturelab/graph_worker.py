@@ -81,6 +81,8 @@ def _register(engine, project, run, policy, mode):
 
 
 def _policy(registry, source_hash, require_human, *, allowed_tools=(), max_output_tokens=1024):
+    from venturelab.skill_tools.gates import GATE_VERSION, gate_implementation_pin
+
     if not isinstance(source_hash, str) or re.fullmatch("[a-f0-9]{64}", source_hash) is None:
         raise ValueError("source snapshot requires a SHA-256 digest")
     if type(max_output_tokens) is not int or max_output_tokens < 1 or type(require_human) is not bool:
@@ -90,6 +92,8 @@ def _policy(registry, source_hash, require_human, *, allowed_tools=(), max_outpu
         "source_hash": source_hash,
         "human": require_human,
         "skills": {x.skill_id: asdict(x) for x in registry.pins},
+        "gate_version": GATE_VERSION,
+        "gate_pin": gate_implementation_pin(),
         "stages": STAGE_SKILLS,
         "allowed_tools": sorted(set(allowed_tools)),
         "max_output_tokens": max_output_tokens,
@@ -202,6 +206,7 @@ def _fixture_step(engine, registry, policy, lease):
         summary=result.summary,
         status=result.status,
         decision=decision,
+        unresolved_questions=result.unresolved_questions,
         write_records=save,
         records_hash=hashlib.sha256(data).hexdigest(),
     )
@@ -244,6 +249,10 @@ async def _drive(engine, checkpoints, run_id, registry, *, adapter=None, ledger=
         if _digest(policy) != run["seed"] or policy["skills"] != {
             p.skill_id: asdict(p) for p in registry.pins
         }:
+            raise Conflict("local runtime differs from the graph's pinned configuration")
+        from venturelab.skill_tools.gates import GATE_VERSION, gate_implementation_pin
+
+        if policy.get("gate_version") != GATE_VERSION or policy.get("gate_pin") != gate_implementation_pin():
             raise Conflict("local runtime differs from the graph's pinned configuration")
         thread = _thread_id(db, run_id)
         mode = run["mode"]

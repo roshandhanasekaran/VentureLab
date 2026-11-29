@@ -106,11 +106,23 @@ class Milestone(StrictModel):
     scenario_receipts: Amount = Decimal(0)
 
 
+class Programme(StrictModel):
+    name: Text
+    status: Text
+    amount: Text | None = None
+    evidence_id: Text | None = None
+    access_status: Text | None = None
+    project_id: Text | None = None
+    version: Text | None = None
+    received_on: Text | None = None
+
+
 class Funding(Exercise):
     currency: Id
     opening_cash: Amount
     minimum_buffer: Amount = Decimal(0)
     milestones: list[Milestone]
+    programmes: list[Programme] = Field(default_factory=list)
 
     def evaluate(self):
         by_month = {}
@@ -212,15 +224,18 @@ _PROFIT_PHRASES = ("profit", "surplus", "in the black")
 
 
 def negative_result_called_profit(operating_result: Decimal | None, texts: list[str]) -> bool:
-    """A negative operating result must not be described as a profit.
+    """A negative structured result is blocked when the caption claims profit.
 
-    Phrases live in _PROFIT_PHRASES. 'loss' and 'not profit' are explicit denials.
+    The word loss in the same caption does not hide that claim. A denial such as
+    'not a profit' is not a claim. Wording without a structured result is left
+    for review by the gate instead of being blocked here.
     """
     if operating_result is None or operating_result >= 0:
         return False
+    denials = ("not profit", "not a profit", "no profit", "is not profit")
     for text in texts:
         lowered = " ".join(text.lower().split())
-        if "loss" in lowered or "not profit" in lowered:
+        if any(denial in lowered for denial in denials):
             continue
         if any(phrase in lowered for phrase in _PROFIT_PHRASES):
             return True

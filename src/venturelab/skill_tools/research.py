@@ -95,9 +95,14 @@ class Market(Exercise):
     annual_price: Amount
     assumptions_version: Id
     alternatives: list[Text]
+    input_sources: dict[str, str] = Field(default_factory=dict)
 
     def evaluate(self):
-        spec = {k: getattr(self, k) for k in type(self).model_fields if k not in {"fixture", "alternatives"}}
+        spec = {
+            k: getattr(self, k)
+            for k in type(self).model_fields
+            if k not in {"fixture", "alternatives", "input_sources"}
+        }
         scope = MarketScope(**{key: spec.pop(key) for key in MarketScope.__dataclass_fields__})
         estimate = market_size(scope, **spec)
         return {
@@ -118,15 +123,21 @@ class Post(StrictModel):
     kind: Literal["first_hand", "promotional", "opinion", "repost"]
 
 
+class SignalRelation(StrictModel):
+    relationship_type: Text
+    procurement_kind: Text | None = None
+    procurement_evidence: Text | None = None
+    document_kind: Text | None = None
+
+
 class Signals(Exercise):
     posts: list[Post]
+    relationships: list[SignalRelation] = Field(default_factory=list)
 
     def evaluate(self):
-        from venturelab.skill_tools.gates import SCRIPTS, _module
+        from venturelab.skill_tools.origin import independent_origins
 
-        summary = _module("venturelab-signals", SCRIPTS["venturelab-signals"]).independent_origins(
-            [post.model_dump() for post in self.posts]
-        )
+        summary = independent_origins([post.model_dump() for post in self.posts])
         clusters = defaultdict(set)
         for post in self.posts:
             clusters[post.theme].add(post.origin.strip().casefold())

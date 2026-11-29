@@ -84,6 +84,12 @@ def test_terminal_fixture_bound_to_all_twelve_procedures(tmp_path):
     assert {row["skill"] for row in records} == set(policy["skills"])
     assert len(policy["skills"]) == 12
     assert all(row["content_hash"] == policy["skills"][row["skill"]]["content_hash"] for row in records)
+    assert policy["gate_version"] == "1"
+    from venturelab.skill_tools.gates import gate_implementation_pin
+
+    assert policy["gate_pin"] == gate_implementation_pin()
+    assert all(row["output"].get("evidence_outcome") for row in records)
+    assert all(row["output"].get("gate_version") == "1" for row in records)
     assert all(row["tool_calls"] and row["output"]["fixture"] for row in records)
 
     def checkpoint_count():

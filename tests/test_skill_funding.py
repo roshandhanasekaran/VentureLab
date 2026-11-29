@@ -75,40 +75,37 @@ def test_programmes_and_valuations_do_not_invent_amounts():
     unpaid = screen.programme_status(
         {
             "name": "Innovate UK",
-            "source_url": "https://example.org/innovate",
-            "retrieved_on": "2026-11-29",
-            "deadline": "2026-12-01",
             "status": "committed",
             "amount": "10000",
+            "evidence_id": "award:1",
         }
     )
-    assert unpaid["outcome"] == "insufficient_evidence" and unpaid["committed_amount"] is None
-    paid = screen.programme_status(
-        {
-            "name": "Innovate UK",
-            "source_url": "https://example.org/innovate",
-            "retrieved_on": "2026-11-29",
-            "deadline": "2026-12-01",
-            "status": "received",
-            "amount": "10000",
-            "evidence_id": "receipt:1",
-        }
-    )
-    assert (
-        paid["eligible"] is None
-        and screen.receipt_slot(
-            {
-                "name": "Innovate UK",
-                "source_url": "https://example.org/innovate",
-                "retrieved_on": "2026-11-29",
-                "deadline": "2026-12-01",
-                "status": "received",
-                "amount": "10000",
-                "evidence_id": "receipt:1",
-            }
-        )
-        == "committed_receipts"
-    )
+    assert unpaid["outcome"] == "not_cash" and unpaid["committed_amount"] is None
+    blocked = {
+        "name": "Innovate UK",
+        "status": "received",
+        "amount": "10000",
+        "evidence_id": "receipt:1",
+        "access_status": "blocked",
+        "project_id": "project-1",
+        "version": "1",
+        "received_on": "2026-11-29",
+    }
+    assert screen.programme_status(blocked)["committed_amount"] is None
+    assert screen.receipt_slot(blocked) is None
+    paid = {
+        "name": "Innovate UK",
+        "status": "received",
+        "amount": "10000",
+        "evidence_id": "receipt:1",
+        "access_status": "accessible",
+        "project_id": "project-1",
+        "version": "1",
+        "received_on": "2026-11-29",
+    }
+    assert screen.programme_status(paid)["eligible"] is None
+    assert screen.receipt_slot(paid) == "committed_receipts"
+    assert screen.programme_status(paid)["committed_amount"] == "10000"
     assert screen.valuation(None)["value"] is None
     assert (
         screen.valuation(

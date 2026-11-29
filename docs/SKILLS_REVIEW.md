@@ -27,7 +27,7 @@ The plan says to add methods inside the twelve workflows rather than a separate 
 
 ## Astra sign-off
 
-The twelve procedures are version 1.1.0. Those version bumps, and the evidence gate now called from `run_task_skill`, need Astra's sign-off. Do not merge this branch while a fixture run is in progress: the procedure fingerprint covers `SKILL.md` and `scripts/`, so a run pinned to the previous hash will not match.
+The twelve procedures are version 1.1.0. Those version bumps, and the registered evidence gate called from `run_task_skill`, need Astra's sign-off. The gate is trusted package code. Its version and implementation pin are stored on the graph policy and checked before a run resumes. Skill scripts stay data: their bytes are in the procedure pin and the handoff bundle, and the executor does not load them. Do not merge while a fixture run is in progress.
 
 Open gaps in the fictional case are labelled `gap` and the task stays `succeeded`. The commercial graph schedules a child only after every parent has succeeded, so marking the designed gaps partial would stop the fixture before publish. Conflict, a blocked publication, and a hard insufficient result do set the task to `partial`. That includes an intake word-limit conflict, an untied repost, an empty IP screen, and a negative operating result described as profit. Two constant helpers (`reject_headline_share` and `missing_figure`) were removed. The repair round limit stays on `Workflow.admit(max_reviews=2)`.
 

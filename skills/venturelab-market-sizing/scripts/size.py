@@ -8,6 +8,7 @@ It does not invent a count.
 from decimal import ROUND_FLOOR, Decimal
 
 from venturelab.review.market import MarketScope, market_size
+from venturelab.skill_tools.gates import traceable_reference
 
 _COUNTED = (
     "total_units",
@@ -34,7 +35,7 @@ def input_status(inputs: dict) -> dict:
     missing = []
     for name in _COUNTED:
         label = sources.get(name)
-        if not isinstance(label, str) or not (label.startswith("source:") or label.startswith("assumption:")):
+        if not traceable_reference(label):
             missing.append(name)
     return {"outcome": "insufficient_evidence" if missing else "traceable", "missing": missing}
 

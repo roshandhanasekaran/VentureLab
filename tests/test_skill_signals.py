@@ -17,7 +17,22 @@ def _post(origin, kind, **extra):
     return item
 
 
-def test_an_empty_collection_is_insufficient_rather_than_zero_demand():
+def test_two_reposts_without_an_upstream_do_not_become_two_origins():
+    posts = [
+        _post("wrap-a", "repost", link="https://news.example/a"),
+        _post("wrap-b", "repost", link="https://news.example/b"),
+    ]
+    output = execute_skill("venturelab-signals", {"fixture": True, "posts": posts})
+    assert output["origin_count"] is None
+    assert output["evidence_outcome"] == "insufficient_evidence"
+    tender = {
+        "relationship_type": "buying_intent",
+        "procurement_kind": "invitation_to_tender",
+        "procurement_evidence": "purchase_order",
+    }
+    from venturelab.skill_tools.origin import purchase_is_completed
+
+    assert purchase_is_completed(tender) is False
     from venturelab.skill_tools import run_local_skill
     from venturelab.skills import SkillRegistry
 

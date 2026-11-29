@@ -131,3 +131,5 @@ def test_same_scenario_values_do_not_create_a_spread_and_assumptions_can_be_labe
     assert status == {"outcome": "traceable", "missing": []}
     labelled["input_sources"]["annual_price"] = "memory"
     assert "annual_price" in screen.input_status(labelled)["missing"]
+    labelled["input_sources"]["annual_price"] = "source:"
+    assert screen.input_status(labelled)["outcome"] == "insufficient_evidence"
