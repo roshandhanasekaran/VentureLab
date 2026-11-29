@@ -1,6 +1,7 @@
 import { api, type Capabilities, type Project } from "@/api/client";
 import { DemoBadge, ModePill, PaidApiBadge } from "@/components/demo-badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -96,6 +97,7 @@ export function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
+  const [commandIndex, setCommandIndex] = useState(0);
   const projects = useQuery({
     queryKey: ["projects"],
     queryFn: () => api<{ projects: Project[] }>("/api/projects"),
@@ -127,13 +129,33 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const hits = useMemo(() => {
+  const commands = useMemo(() => {
+    const pages = [
+      { id: "projects", label: "Go to Projects", to: "/projects" },
+      { id: "history", label: "Go to History", to: "/history" },
+      { id: "settings", label: "Go to Settings", to: "/settings" },
+      { id: "learning", label: "Go to Learning", to: "/learning" },
+      ...(project ? projectLinks(project.id).map((item) => ({ id: item.to, label: item.label, to: item.to })) : []),
+    ];
     const needle = query.trim().toLowerCase();
-    if (needle.length < 1) {
-      return list.slice(0, 8);
-    }
-    return list.filter((item) => item.name.toLowerCase().includes(needle)).slice(0, 8);
-  }, [list, query]);
+    const pagesMatched = needle ? pages.filter((item) => item.label.toLowerCase().includes(needle)) : pages;
+    const projectsMatched = (needle ? list.filter((item) => item.name.toLowerCase().includes(needle)) : list)
+      .slice(0, 8)
+      .map((item) => ({ id: item.id, label: item.name, to: `/p/${item.id}` }));
+    return [...pagesMatched, ...projectsMatched];
+  }, [list, project, query]);
+
+  function closePalette() {
+    setSearchOpen(false);
+    setQuery("");
+    setCommandIndex(0);
+    searchButton.current?.focus();
+  }
+
+  function runCommand(to: string) {
+    navigate(to);
+    closePalette();
+  }
 
   function chooseTheme(next: string) {
     setTheme(next);
@@ -273,42 +295,60 @@ export function Shell() {
           </div>
         </header>
         {fixture && <div aria-hidden className="hatch h-[3px]" />}
-        {searchOpen && (
-          <div className="border-b border-border bg-card px-4 py-3" role="dialog" aria-label="Search">
+        <Dialog
+          open={searchOpen}
+          onOpenChange={(next) => {
+            if (!next) {
+              closePalette();
+            }
+          }}
+        >
+          <DialogContent className="top-24 translate-y-0">
+            <DialogHeader>
+              <DialogTitle>Command palette</DialogTitle>
+              <DialogDescription>Jump to a page or a project. Escape closes the palette.</DialogDescription>
+            </DialogHeader>
             <Input
               autoFocus
-              aria-label="Search projects"
+              aria-label="Command palette"
               value={query}
-              placeholder="Projects, or press Escape"
-              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Pages and projects"
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setCommandIndex(0);
+              }}
               onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  setSearchOpen(false);
-                  searchButton.current?.focus();
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setCommandIndex((index) => Math.min(index + 1, Math.max(commands.length - 1, 0)));
                 }
-                if (event.key === "Enter" && hits[0]) {
-                  navigate(`/p/${hits[0].id}`);
-                  setSearchOpen(false);
+                if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setCommandIndex((index) => Math.max(index - 1, 0));
+                }
+                if (event.key === "Enter" && commands[commandIndex]) {
+                  event.preventDefault();
+                  runCommand(commands[commandIndex].to);
                 }
               }}
             />
-            <ul className="mt-2 text-sm">
-              {hits.map((item) => (
+            <ul className="max-h-64 space-y-1 overflow-y-auto text-sm" role="listbox" aria-label="Commands">
+              {commands.map((item, index) => (
                 <li key={item.id}>
                   <button
-                    className="w-full rounded-md px-2 py-1 text-left hover:bg-accent"
-                    onClick={() => {
-                      navigate(`/p/${item.id}`);
-                      setSearchOpen(false);
-                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={index === commandIndex}
+                    className={`w-full rounded-md px-2 py-1 text-left ${index === commandIndex ? "bg-accent" : "hover:bg-accent"}`}
+                    onClick={() => runCommand(item.to)}
                   >
-                    {item.name}
+                    {item.label}
                   </button>
                 </li>
               ))}
             </ul>
-          </div>
-        )}
+          </DialogContent>
+        </Dialog>
         <main id="content" className="min-w-0 overflow-x-auto px-4 py-6 md:px-6 xl:px-8">
           <Outlet />
         </main>

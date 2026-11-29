@@ -105,6 +105,11 @@ test("main screens keep the fixture label and pass axe", async ({ page }) => {
   }
 
   await page.goto("/projects");
+  await page.getByRole("button", { name: "Search" }).focus();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Search" })).toBeFocused();
   await page.getByRole("button", { name: "Create project" }).press("Enter");
   await page.getByLabel("Project name").fill(`Keyboard ${Date.now()}`);
   await page.getByRole("button", { name: "Create and continue to brief" }).click();
