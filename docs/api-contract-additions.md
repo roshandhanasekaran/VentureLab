@@ -1,0 +1,71 @@
+# Proposed API additions for curriculum, documents, and appraisal
+
+This is a proposal for the FastAPI service. The handlers are not mounted. They live in `venturelab.curriculum.backend` and the document store, and they do not change Astra's workflow tables or the dashboard application.
+
+Call them only after the service has checked the project ACL. Errors use `error_code`, `message`, `retryable`, and `resource`. These handlers do not contact the network.
+
+## Curriculum configuration
+
+`POST /api/projects/{project_id}/curriculum/baseline` calls `install_public_curriculum`. It creates version 1 from the public EnterpriseTECH page retrieved on 29 November 2026, or returns the current version if one already exists.
+
+The cited page is `https://www.jbs.cam.ac.uk/entrepreneurship/programmes/enterprisetech/schedule/` (plan source S17). The stored quotation is: "Assessments are a commercial feasibility report, a video infomercial as well as your pitch and pitch deck." Theme titles are the public lecture titles. Workflow ids are VentureLab skills. Alignment is `provisional` for those themes and `unmapped` for supplemental finance. Word, page, slide, and duration limits are null. Programme dates are stored as programme dates, not assignment deadlines. Nothing in this response is a university endorsement or a private project pack.
+
+`GET /api/projects/{project_id}/curriculum?version=` calls `read_curriculum`. An unknown version returns `not_found`.
+
+`POST /api/projects/{project_id}/curriculum/requirements` calls `add_requirement` with `expected_version`. The body is a supplied requirement:
+
+| Field | Rule |
+| --- | --- |
+| `basis` | `cohort` or `practice` |
+| `source_id`, `locator` | Required. A number without a source is rejected. |
+| `page`, `word_limit`, `page_limit`, `slide_limit`, `duration_seconds` | Positive integer or null. Null means the source did not state that number. |
+| `permitted_processing` | One or more of `local`, `native_grok`, `xai_api` |
+| `alignment_status` | `confirmed` only for a cohort source with a locator. Practice stays `provisional`. |
+| `workflow_id` | An installed skill id |
+
+A stale `expected_version` returns `version_conflict` and does not write. Two cohort sources with different numbers for the same deliverable return `constraint_conflict` when the new row asks to be confirmed. A provisional copy of that disagreement is stored only when the caller asks for `provisional`, and the conflict is listed on the new version. Version 1 remains readable.
+
+## Documents and retrieval
+
+`POST /api/projects/{project_id}/documents` calls `upload_document`. The bytes are the body; the JSON fields are `media_type`, `category`, `fictional`, `permitted_processing`, and optional `filename` and `document_id`. `fictional` is required. Categories are `course_requirements`, `academic_methods`, `project_inventor`, `external_intelligence`, and `working_assumptions`.
+
+The filename is metadata. The store hashes the bytes and keeps earlier versions. Text, Markdown, and CSV chunks keep page, heading, and table-cell locators. PDF support is a limited text reader for uncompressed or FlateDecode streams. It does not recover PDF tables or scans, and it does not use pypdf or Docling. An encrypted or unreadable PDF is stored with `extraction_status=unsupported` and no invented text.
+
+`POST /api/projects/{project_id}/retrieval/query` calls `query_documents`. The body has `query`, `destination`, and optional `k`, `category`, `document_id`, and `version`. Allowed hits include text. Withheld hits include the locator and category and omit the text. The default version is the latest. Another project's chunks are not returned.
+
+`POST /api/projects/{project_id}/retrieval/evaluate` calls `evaluate_retrieval`. It loads a small fictional corpus, including one short public assessment quotation, and scores the answerable questions with `score_retrieval`. The installation amount in that corpus is the fictional section 16 fixture, labelled in the chunk. A remote destination that lacks a grant is reported as withheld and is not scored as a hit.
+
+## Learning, experiments, and funding
+
+`GET /api/projects/{project_id}/learning/{concept_id}` calls `read_lesson`. The parts are, in order: method, evidence, calculation, main uncertainty, defend prompt. Supplemental finance calculates the fictional Predictive Building Controls customer case through `customer_value` and labels it fictional. Other concepts have no calculation. Team dynamics returns an empty responsibility list when no team pack exists.
+
+`POST /api/projects/{project_id}/learning/{concept_id}/explanation` stores the learner's text and does not grant mastery.
+
+`POST /api/projects/{project_id}/learning/{concept_id}/artifacts` records a report, deck, video, workbook, or script. `mastery_status` does not change. `mastered_by_artifact` is false.
+
+`POST /api/projects/{project_id}/learning/{concept_id}/assessment` is the only mastery write. The body is `actor`, `mastered`, and `rationale`.
+
+`POST /api/projects/{project_id}/experiments` opens an experiment. `fictional` is required. `POST /api/projects/{project_id}/experiments/{experiment_id}/outcomes` records `evidence_kind` of `interview`, `social`, `simulated`, or `paid_pilot`. An interview or paid pilot needs `reference_id`. Social and simulated outcomes are not primary. `refutes: true` is not counted as support. `GET /api/projects/{project_id}/experiments` returns the counts.
+
+`POST /api/projects/{project_id}/funding/scenarios` calls the installed `venturelab-funding` procedure. `candidates` are returned with `cash_effect: excluded`. A programme amount does not enter cash unless the caller also puts that amount on a milestone receipt. Set `fictional: true` for the acceptance examples. The response says `presented_as_research: false`.
+
+## Appraisal
+
+`POST /api/projects/{project_id}/finance/appraisal` calls `appraise`. It does not read the operating forecast.
+
+`method: dcf` requires `currency`, `period` (`year` or `month`), `discount_rate_per_period`, `cash_flow_basis` (`equity` or `firm`), `time_zero_investment`, `period_end_cash_flows`, and `terminal`. The rate matches the period and is not divided by twelve. Terminal `kind` is `none`, `explicit`, or `gordon`. Gordon requires `next_cash_flow` and `growth_rate_per_period`, and the growth rate must be below the discount rate. `minor_unit` rounds each present value half-up before the net present value is summed. Decimal inputs are strings.
+
+`method: irr` uses the same investment and period-end flows. `status` is `unique`, `ambiguous`, `no_sign_change`, or `no_root_in_range`. More than one sign change is `ambiguous`. A missing root is not returned as infinity. Use a rate only when `status` is `unique`.
+
+The hand references covered by tests are: three annual inflows of 500 discounted at 10 percent against an investment of 1000, which is 243.43 when rounded to a penny; a Gordon terminal of 1275 from a supplied next cash flow of 102, a 10 percent discount rate, and 2 percent growth; and an IRR of the quadratic root for inflows 600 and 600 on an investment of 1000. Two sign changes at rates 0 and 1 stay ambiguous.
+
+## Open questions
+
+1. The private project pack is still absent. Which file should become the cohort source for word, page, slide, and video limits?
+2. Should supplemental finance stay `unmapped`, given that the public page mentions financial literacy but not this formula?
+3. The dashboard branch maps concepts to workflow ids such as `example` and `finance-calculate`, and its learning note can set `understands` directly. This proposal uses Astra skill ids and a separate assessment write. Which record should the Learning screen read?
+4. pypdf and Docling are not dependencies of the core package. Should the Lead add them before PDF table extraction is promised?
+5. DCF and IRR are not wired to the vendor forecast. Which cash-flow definition should include tax, debt, capital expenditure, and the terminal value?
+6. A committed programme still stays out of cash until a milestone receipt is entered. Is that the rule when an award has no payment date?
+7. Who may grant `native_grok` or `xai_api` processing for the project pack? The public baseline grants `local` only.
+8. Cohort 19 and 20 dates on the public page are programme dates. Are assignment deadlines only in the pack?
