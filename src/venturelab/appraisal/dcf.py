@@ -80,6 +80,10 @@ def discount_cash_flows(inputs: DiscountInputs) -> DcfResult:
     rate = _decimal(inputs.discount_rate_per_period, "discount_rate_per_period")
     if rate <= -1:
         raise ValueError("discount_rate_per_period must be greater than -1")
+    if rate > 1:
+        raise ValueError(
+            "discount_rate_per_period must be a fraction such as 0.20, not a whole-number percentage"
+        )
     investment = _decimal(inputs.time_zero_investment, "time_zero_investment")
     if investment < 0:
         raise ValueError("time_zero_investment is a nonnegative outflow")
