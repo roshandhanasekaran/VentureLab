@@ -3,7 +3,8 @@
 The installed venturelab-funding procedure adds scenario receipts into the same
 cash line. This module does not change that skill. It calls the procedure twice:
 once with scenario receipts removed, and once with them kept. The first result
-is the default path. A programme record still does not enter either path.
+is the default path. A received programme is added to that committed path.
+Candidate and applied programmes stay out of cash.
 """
 
 import json
@@ -49,6 +50,7 @@ def run_funding_scenario(
     excluded = [_candidate(item) for item in listed]
     supplied = [_milestone(item) for item in milestones]
     _reject_unlinked_committed_receipts(supplied, excluded)
+    supplied = _include_received(supplied, excluded)
     committed_milestones = [{**item, "scenario_receipts": "0"} for item in supplied]
     base = {
         "fixture": fictional,
@@ -125,9 +127,35 @@ def _candidate(item: dict) -> dict:
         "status": status,
         "amount": None if amount is None else str(amount),
         "source_id": source_id,
-        "cash_effect": "excluded",
-        "note": "A programme record is not a cash receipt. Put an explicit amount on a milestone to include it.",
+        "cash_effect": "included" if status == "received" and amount is not None else "excluded",
+        "note": (
+            "Received programme cash is included on the committed path."
+            if status == "received" and amount is not None
+            else "Candidate, applied, and unlinked committed programmes stay out of cash."
+        ),
     }
+
+
+def _include_received(milestones: list[dict], programmes: list[dict]) -> list[dict]:
+    present = {Decimal(item["committed_receipts"]) for item in milestones}
+    combined = list(milestones)
+    for item in programmes:
+        if item["cash_effect"] != "included" or item["amount"] is None:
+            continue
+        amount = Decimal(item["amount"])
+        if amount in present:
+            continue
+        present.add(amount)
+        combined.append(
+            {
+                "month": 1,
+                "objective": f"Received programme {item['name']}",
+                "cost": "0",
+                "committed_receipts": format(amount, "f"),
+                "scenario_receipts": "0",
+            }
+        )
+    return combined
 
 
 def _reject_unlinked_committed_receipts(milestones: list[dict], programmes: list[dict]) -> None:
@@ -179,10 +207,15 @@ def _hand_cash(opening_cash: str, minimum_buffer: str, milestones: list[dict]) -
     """Independent identity used only as a guard against dropping a milestone field."""
     cash = Decimal(opening_cash)
     lowest = cash
-    for item in sorted(milestones, key=lambda row: int(row["month"])):
-        cash += (
+    by_month: dict[int, Decimal] = {}
+    for item in milestones:
+        month = int(item["month"])
+        movement = (
             Decimal(item["committed_receipts"]) + Decimal(item["scenario_receipts"]) - Decimal(item["cost"])
         )
+        by_month[month] = by_month.get(month, Decimal(0)) + movement
+    for month in sorted(by_month):
+        cash += by_month[month]
         lowest = min(lowest, cash)
     return {
         "peak_unfunded_need": max(Decimal(0), -lowest),
