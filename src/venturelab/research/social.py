@@ -8,7 +8,7 @@ evidence of demand.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from venturelab.contracts import Signal, Source, SourceChunk
@@ -221,6 +221,7 @@ def record_posts(
     retrieved_at: datetime,
     route: str,
     fictional: bool,
+    retention_days: int = 5,
 ) -> tuple[Signal, ...]:
     """Store posts after repost and syndication deduplication."""
     if not hypothesis.strip():
@@ -295,7 +296,8 @@ def record_posts(
             route=route,
             fictional=fictional,
             canonical=canonical_url(post.url),
-            fingerprint=fingerprint_text(post.excerpt),
+            fingerprint=fingerprint_text(post.excerpt) if post.platform != "github" else None,
+            retention_days=retention_days,
         )
         if signal is not None:
             saved.append(signal)
@@ -316,6 +318,7 @@ def _save_post(
     fictional: bool,
     canonical: str,
     fingerprint: str | None,
+    retention_days: int = 5,
 ) -> Signal | None:
     signal_id = safe_id("sig-", f"{post.platform}:{post.post_id}:{canonical}")
     if any(row["signal_id"] == signal_id for row in store.list_signals(project_id)):
@@ -393,6 +396,8 @@ def _save_post(
         fingerprint=fingerprint,
         fictional=fictional,
         route=route,
+        expires_at=(retrieved_at + timedelta(days=retention_days)).isoformat(),
+        data_label=data_label,
     )
     return signal
 

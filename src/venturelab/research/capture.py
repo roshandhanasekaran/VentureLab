@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -9,12 +10,13 @@ from urllib.parse import urlsplit
 
 from venturelab.contracts import Source, SourceChunk
 from venturelab.contracts.base import SourceRef
+from venturelab.pdfread import EXTRACTOR_VERSION
 from venturelab.research.extract import Extraction, extract_visible_evidence
 from venturelab.research.http import FetchedPage
 from venturelab.research.identity import canonical_url, safe_id, sha256_hex
 from venturelab.research.store import ResearchStore, write_blob
 
-_PROCESSING = {"local", "native_grok", "xai_api"}
+_PROCESSING = {"local", "native_grok", "xai_api", "typesafe_api"}
 
 
 @dataclass(frozen=True)
@@ -148,5 +150,7 @@ def _store(
         access_reason=reason,
         media_type=fetched.content_type or None,
         storage_key=storage_key,
+        redirect_chain=json.dumps(list(fetched.hops)),
+        extractor_version=EXTRACTOR_VERSION,
     )
     return CaptureResult(stored, stored_chunks, reason, storage_key, canonical)

@@ -30,6 +30,8 @@ _SCHEMA = """
         access_reason TEXT NOT NULL,
         media_type TEXT,
         storage_key TEXT,
+        redirect_chain TEXT,
+        extractor_version TEXT,
         payload TEXT NOT NULL,
         PRIMARY KEY (project_id, source_id, version)
     );
@@ -82,6 +84,15 @@ _SCHEMA = """
     );
     CREATE UNIQUE INDEX IF NOT EXISTS rs_signals_canonical
         ON rs_signals(project_id, canonical_url);
+    CREATE TABLE IF NOT EXISTS rs_signal_counts(
+        project_id TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        classification TEXT NOT NULL,
+        independent_origin_id TEXT NOT NULL,
+        canonical_url TEXT NOT NULL,
+        purged INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (project_id, platform, classification, independent_origin_id, canonical_url)
+    );
     CREATE TABLE IF NOT EXISTS rs_fingerprint_origins(
         project_id TEXT NOT NULL,
         content_fingerprint TEXT NOT NULL,
@@ -143,10 +154,13 @@ def initialize(connection: sqlite3.Connection) -> None:
             _migrate_v1(connection)
             return
         if versions == [2]:
+            _migrate_v2(connection)
+            return
+        if versions == [3]:
             return
         if versions:
             raise ValueError("unsupported research database version")
-        connection.execute("INSERT INTO rs_version VALUES (2)")
+        connection.execute("INSERT INTO rs_version VALUES (3)")
 
 
 def _migrate_v1(connection: sqlite3.Connection) -> None:
@@ -168,6 +182,27 @@ def _migrate_v1(connection: sqlite3.Connection) -> None:
         )"""
     )
     connection.execute("UPDATE rs_version SET version=2")
+    _migrate_v2(connection)
+
+
+def _migrate_v2(connection: sqlite3.Connection) -> None:
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(rs_sources)")}
+    if "redirect_chain" not in columns:
+        connection.execute("ALTER TABLE rs_sources ADD COLUMN redirect_chain TEXT")
+    if "extractor_version" not in columns:
+        connection.execute("ALTER TABLE rs_sources ADD COLUMN extractor_version TEXT")
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS rs_signal_counts(
+            project_id TEXT NOT NULL,
+            platform TEXT NOT NULL,
+            classification TEXT NOT NULL,
+            independent_origin_id TEXT NOT NULL,
+            canonical_url TEXT NOT NULL,
+            purged INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (project_id, platform, classification, independent_origin_id, canonical_url)
+        )"""
+    )
+    connection.execute("UPDATE rs_version SET version=3")
 
 
 def write_blob(root: Path, body: bytes) -> str:
@@ -234,6 +269,8 @@ class ResearchStore:
         access_reason: str,
         media_type: str | None,
         storage_key: str | None,
+        redirect_chain: str | None = None,
+        extractor_version: str | None = None,
     ) -> tuple[Source, tuple[SourceChunk, ...]]:
         with self._db:
             self._db.execute("BEGIN IMMEDIATE")
@@ -262,8 +299,9 @@ class ResearchStore:
             self._db.execute(
                 """INSERT INTO rs_sources(
                     project_id, source_id, version, canonical_url, content_hash, access_status,
-                    independent_origin_id, access_reason, media_type, storage_key, payload
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    independent_origin_id, access_reason, media_type, storage_key, redirect_chain,
+                    extractor_version, payload
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     stored.project_id,
                     stored.source_id,
@@ -275,6 +313,8 @@ class ResearchStore:
                     access_reason,
                     media_type,
                     storage_key,
+                    redirect_chain,
+                    extractor_version,
                     stored.model_dump_json(),
                 ),
             )
@@ -398,6 +438,8 @@ class ResearchStore:
         fingerprint: str | None,
         fictional: bool,
         route: str,
+        expires_at: str | None = None,
+        data_label: str | None = None,
     ) -> None:
         if route not in {"fixture", "curated", "live"}:
             raise ValueError("unknown signal route")
@@ -406,8 +448,8 @@ class ResearchStore:
             self._db.execute(
                 """INSERT INTO rs_signals(
                     project_id, signal_id, version, platform, post_id, canonical_url, content_fingerprint,
-                    classification, independent_origin_id, fictional, route, payload
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    classification, independent_origin_id, fictional, route, payload, expires_at, data_label
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     signal.project_id,
                     signal.signal_id,
@@ -421,6 +463,8 @@ class ResearchStore:
                     int(fictional),
                     route,
                     signal.model_dump_json(),
+                    expires_at,
+                    data_label,
                 ),
             )
 
