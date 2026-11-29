@@ -76,6 +76,15 @@ def test_perturbing_an_input_leaves_the_dependent_formula(tmp_path: Path) -> Non
     assert "14400" not in again["Customer Value"]["B3"].value
 
 
+def test_inspection_fails_when_one_expected_cell_is_not_a_formula(tmp_path: Path) -> None:
+    path = tmp_path / "model.xlsx"
+    write_workbook(path, _customer(), _vendor(), True)
+    book = load_workbook(path)
+    book["Sales"]["B5"] = 5
+    book.save(path)
+    assert inspect_workbook_formulas(path) == "failed"
+
+
 def test_formula_inspection_fails_when_a_required_sheet_has_no_formula(tmp_path: Path) -> None:
     path = tmp_path / "empty.xlsx"
     book = Workbook()

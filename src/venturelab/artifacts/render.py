@@ -271,22 +271,43 @@ def inspect_workbook_formulas(path: Path) -> str:
     }
     if not required.issubset(set(book.sheetnames)):
         return "failed"
-    formula_sheets = ("Sales", "Revenue", "Costs", "Cash Flow", "Scenarios", "Dashboard", "Checks")
-    for name in formula_sheets:
-        found = False
-        for row in book[name].iter_rows():
-            for cell in row:
-                if isinstance(cell.value, str) and cell.value.startswith("="):
-                    found = True
-                    break
-            if found:
-                break
-        if not found:
-            return "failed"
+    expected = {
+        "Customer Value": ("B2", "B3", "B4", "B5", "B6", "B7", "B8"),
+        "Checks": ("A4", "B4"),
+        "Dashboard": ("B2", "B3", "B4"),
+        "Scenarios": ("B2", "C2", "D2", "E2", "B3", "C3", "D3", "E3", "B4", "C4", "D4", "E4"),
+    }
+    for name, cells in expected.items():
+        for ref in cells:
+            if not _is_formula(book[name][ref].value):
+                return "failed"
+    if not _monthly_formulas(book):
+        return "failed"
     check = book["Checks"]["A4"].value
     if not isinstance(check, str) or "Customer Value" not in check:
         return "failed"
     return "passed"
+
+
+def _is_formula(value: object) -> bool:
+    return isinstance(value, str) and value.startswith("=")
+
+
+def _monthly_formulas(book) -> bool:
+    """Every generated month row keeps a formula in each calculated column."""
+    row = 5
+    seen = False
+    while _is_formula(book["Sales"][f"A{row}"].value):
+        seen = True
+        for column in "ABCDE":
+            if not _is_formula(book["Sales"][f"{column}{row}"].value):
+                return False
+        for sheet in ("Revenue", "Costs", "Cash Flow"):
+            for column in "BCDE":
+                if not _is_formula(book[sheet][f"{column}{row}"].value):
+                    return False
+        row += 1
+    return seen
 
 
 def write_report(path: Path, project_name: str, model: dict) -> None:
