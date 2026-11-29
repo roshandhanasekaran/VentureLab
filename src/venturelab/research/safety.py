@@ -154,8 +154,14 @@ def validate_destination(
     *,
     resolver: Resolver,
     allowed_hosts: frozenset[str] | None = None,
+    allow_platform_api: bool = False,
 ) -> Destination:
-    """Validate one absolute http(s) URL, including its resolved address."""
+    """Validate one absolute http(s) URL, including its resolved address.
+
+    ``allow_platform_api`` is only for a named adapter calling its own API host.
+    Ordinary page fetches leave it false so LinkedIn, X, Reddit and YouTube
+    pages are not collected as anonymous HTML.
+    """
     parts = urlsplit(url.strip())
     displayed = url.strip()
     if parts.scheme not in {"http", "https"} or not parts.hostname:
@@ -163,7 +169,7 @@ def validate_destination(
     if parts.username is not None or parts.password is not None:
         raise DestinationRejected(displayed, "credentials in a URL are not permitted")
     host = parts.hostname.lower().rstrip(".")
-    platform = _host_blocked(host)
+    platform = None if allow_platform_api else _host_blocked(host)
     if platform:
         raise DestinationRejected(displayed, platform)
     if (

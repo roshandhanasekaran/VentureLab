@@ -1,0 +1,17 @@
+{
+  "data": {
+    "children": [
+      {
+        "data": {
+          "id": "abc123",
+          "permalink": "/r/examplefacilities/comments/abc123/preheat_failed/",
+          "author": "example-user",
+          "title": "Preheat failed",
+          "selftext": "The preheat failed on the last cold morning and we used the old timer as a workaround.",
+          "created_utc": 1767225600,
+          "subreddit": "examplefacilities"
+        }
+      }
+    ]
+  }
+}
