@@ -1,0 +1,172 @@
+"""Offline, bounded execution of the commercial procedures against supplied JSON."""
+
+import json
+from dataclasses import asdict
+from decimal import Decimal, localcontext
+from hashlib import sha256
+
+from venturelab.contracts import Limits, TaskEnvelope
+from venturelab.skills import SkillPin, SkillRegistry
+
+from .decisions import Finance, Funding, Learning, Publish, Review
+from .examples import STAGE_SKILLS, fixture_skill_inputs, skill_input_example, stage_assignment
+from .research import Discovery, Feasibility, Intake, IntellectualProperty, Market, Signals, Strategy
+
+_MODELS = {
+    "venturelab-intake": Intake,
+    "venturelab-feasibility": Feasibility,
+    "venturelab-market-sizing": Market,
+    "venturelab-signals": Signals,
+    "venturelab-discovery": Discovery,
+    "venturelab-ip": IntellectualProperty,
+    "venturelab-strategy": Strategy,
+    "venturelab-finance": Finance,
+    "venturelab-funding": Funding,
+    "venturelab-review": Review,
+    "venturelab-publish": Publish,
+    "venturelab-learning": Learning,
+}
+_METHODS = {
+    "venturelab-market-sizing": "calculate_market",
+    "venturelab-finance": "calculate_finance",
+    "venturelab-review": "review_evidence",
+    "venturelab-publish": "render_artifact",
+}
+_MAX_BYTES = 256 * 1024
+_LIMITS = Limits(max_opened_pages=0, max_model_calls=0, max_seconds=30)
+
+
+def local_limits() -> Limits:
+    """Upper bounds supported by the offline evaluator."""
+    return _LIMITS.model_copy()
+
+
+def skill_grants(skill_id: str) -> list[str]:
+    """Minimum grant for the local executor. None of these handlers perform network I/O."""
+    if skill_id not in _MODELS:
+        raise ValueError("Unknown local skill")
+    return ["read_project_sources"] + ([_METHODS[skill_id]] if skill_id in _METHODS else [])
+
+
+def _wire_value(value):
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    raise TypeError("Unexpected result value")
+
+
+def _source_bytes(payload: dict) -> bytes:
+    if not isinstance(payload, dict):
+        raise ValueError("Skill input must be a JSON object")
+    raw = json.dumps(
+        payload, allow_nan=False, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode()
+    if len(raw) > _MAX_BYTES:
+        raise ValueError("Local skill input exceeds 256 KiB")
+    return raw
+
+
+def _evaluate(skill_id: str, raw: bytes) -> dict:
+    data = _MODELS[skill_id].model_validate_json(raw)
+    with localcontext() as context:
+        # The shared contract allows up to 38 decimal digits and absolute scale 38.
+        context.prec = 180
+        result = {"fixture": data.fixture, **data.evaluate()}
+    return json.loads(json.dumps(result, default=_wire_value, allow_nan=False))
+
+
+def run_task_skill(registry: SkillRegistry, pin: SkillPin, task: TaskEnvelope, payload: dict) -> dict:
+    """Run an assigned task under local-only grants and return the validated envelope and output."""
+    raw = _source_bytes(payload)
+    grants = skill_grants(pin.skill_id)
+    used = []
+    output = {}
+
+    def read():
+        used.append("read_project_sources")
+        return raw
+
+    def calculate(*, data):
+        used.append(_METHODS[pin.skill_id])
+        return _evaluate(pin.skill_id, data)
+
+    handlers = {"read_project_sources": read}
+    if pin.skill_id in _METHODS:
+        handlers[_METHODS[pin.skill_id]] = calculate
+
+    def execute(assigned, session):
+        data = session.call("read_project_sources")
+        if pin.skill_id in _METHODS:
+            value = session.call(_METHODS[pin.skill_id], data=data)
+        else:
+            value = _evaluate(pin.skill_id, data)
+        output.update(value)
+        identity = assigned.model_dump(
+            include={"schema_version", "project_id", "run_id", "task_id", "input_manifest_hash"}
+        )
+        return {
+            **identity,
+            "status": "partial" if value.get("status") == "blocked" else "succeeded",
+            "summary": f"Executed {pin.skill_id} against the supplied local records.",
+            "usage": {"billing_kind": "fixture" if value["fixture"] else "local", "actual_cost_usd": "0"},
+        }
+
+    result = registry.run(
+        pin, task, execute=execute, handlers=handlers, trusted_tools=set(grants), limits=_LIMITS
+    )
+    return {
+        "skill": pin.skill_id,
+        "skill_version": pin.version,
+        "content_hash": pin.content_hash,
+        "pin": asdict(pin),
+        "result": result.model_dump(mode="json"),
+        "output": output,
+        "tool_calls": used,
+    }
+
+
+def run_local_skill(registry: SkillRegistry, pin: SkillPin, payload: dict) -> dict:
+    """Pin a standalone invocation to its supplied JSON snapshot and the installed skill."""
+    raw = _source_bytes(payload)
+    digest = sha256(pin.content_hash.encode() + b"\0" + raw).hexdigest()
+    task = TaskEnvelope(
+        schema_version=1,
+        project_id="local",
+        run_id="local-" + digest,
+        task_id=pin.skill_id,
+        input_manifest_hash=digest,
+        role=pin.role,
+        skill=pin.skill_id,
+        skill_version=pin.version,
+        objective=registry.describe(pin.skill_id).description,
+        dependencies=[],
+        allowed_tools=skill_grants(pin.skill_id),
+        limits=_LIMITS,
+        required_outputs=["output.json"],
+        success_conditions=["Validate and evaluate the pinned local inputs."],
+        status="running",
+    )
+    return run_task_skill(registry, pin, task, payload)
+
+
+def execute_skill(skill_id: str, payload: dict) -> dict:
+    registry = SkillRegistry.load()
+    return run_local_skill(registry, registry.pin(skill_id), payload)["output"]
+
+
+def run_fixture_stage(stage: str, previous: dict[str, dict]) -> dict:
+    skill_id, payload = stage_assignment(stage, previous)
+    return execute_skill(skill_id, payload)
+
+
+__all__ = [
+    "STAGE_SKILLS",
+    "execute_skill",
+    "fixture_skill_inputs",
+    "run_fixture_stage",
+    "run_local_skill",
+    "run_task_skill",
+    "local_limits",
+    "skill_grants",
+    "skill_input_example",
+    "stage_assignment",
+]

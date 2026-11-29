@@ -1,6 +1,6 @@
 # VentureLab
 
-VentureLab is a commercialisation research workbench. Its Python core runs the fictional Predictive Building Controls case locally, checks the financial results and saves the workflow history in SQLite.
+VentureLab is a commercialisation research workbench. The Python core runs twelve versioned skills against a fictional Predictive Building Controls case, checks the financial results and saves the work in SQLite. [Documentation and repository map](docs/README.md)
 
 ## Collaboration
 
@@ -11,17 +11,17 @@ This repository is intended for development with human contributors and AI codin
 Install Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). From the repository root, run:
 
 ```sh
-uv sync --locked
+uv sync --locked --extra graph
 uv run --frozen venturelab doctor
-uv run --frozen venturelab demo
-uv run --frozen venturelab history
-uv run --frozen venturelab history --stage finance
+uv run --frozen venturelab skills list
+uv run --frozen venturelab --log-json graph-demo
+uv run --frozen venturelab history --run-id building-controls-graph-v1 --stage publish
 uv run --frozen pytest -q
 ```
 
-The demo reports £2,400 in first-year customer benefit under the fictional assumptions, alongside its evidence gap. It writes to `data/venturelab.sqlite`. Running it again reopens the same case. Use `--db PATH` to select a database or `--run-id ID` to create a separate run. The fixture runs entirely on your machine after installation.
+The case reports £2,400 in first-year customer benefit under the fictional assumptions. The graph writes business records to `data/venturelab.sqlite` and execution checkpoints to `data/checkpoints.sqlite`. Running it again reopens the same case. Use `--run-id ID` for a separate case. The original ten-stage `venturelab demo` also runs with a base installation. Both examples operate locally after installation.
 
-For integration, start with the [Astra handoff](BUILD_STATUS.md), [architecture](docs/architecture.md), [API contract](docs/api-contract.md) and [research decisions](docs/research-decisions.md). Use `uv run --frozen venturelab schemas` to print the current JSON schemas.
+To run an individual skill with your own JSON, use the [skills guide](docs/skills.md). For human decisions, safe restart and operational logging, follow the [operations guide](docs/operations.md). The [Astra handoff](BUILD_STATUS.md) and [responsibility map](docs/astra-coverage.md) identify the integration points for Grok.
 
 ## Implementation plan
 

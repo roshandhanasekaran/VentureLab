@@ -56,7 +56,7 @@ class TaskEnvelope(TaskIdentity):
 
 
 class Usage(StrictModel):
-    billing_kind: Literal["native_subscription", "api", "fixture"]
+    billing_kind: Literal["native_subscription", "api", "fixture", "local"]
     actual_cost_usd: Amount | None
 
     @model_validator(mode="after")
@@ -65,6 +65,8 @@ class Usage(StrictModel):
             raise ValueError("native subscription usage has no API charge measurement")
         if self.billing_kind == "fixture" and self.actual_cost_usd not in (None, 0):
             raise ValueError("fixture execution cannot accrue charges")
+        if self.billing_kind == "local" and self.actual_cost_usd != 0:
+            raise ValueError("deterministic local execution has zero provider charges")
         return self
 
 

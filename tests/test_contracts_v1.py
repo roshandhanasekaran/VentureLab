@@ -180,6 +180,13 @@ def test_provider_request_distinguishes_rejection_from_unknown_usage():
             ProviderRequest(**base, dispatch_state=state, actual_cost_usd="0.01")
 
 
+def test_local_unbilled_execution_is_distinct_from_fictional_fixture_data():
+    assert Usage(billing_kind="local", actual_cost_usd="0").actual_cost_usd == 0
+    for cost in (None, "0.01"):
+        with pytest.raises(ValidationError):
+            Usage(billing_kind="local", actual_cost_usd=cost)
+
+
 def test_assumed_expression_remains_assumed_after_review():
     claim = {
         "schema_version": 1,

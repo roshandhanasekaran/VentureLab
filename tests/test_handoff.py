@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
@@ -8,6 +9,7 @@ import pytest
 
 from venturelab.contracts import Limits, Project, Source, SourceChunk, TaskEnvelope
 from venturelab.handoff import Extract, canonical_json, export_native_task, native_manifest
+from venturelab.skills import SkillRegistry
 from venturelab.workflow import Workflow
 
 
@@ -116,6 +118,51 @@ def test_assisted_export_and_actual_result(assignment):
     assert import_native_result(engine, payload, **scope)
     assert not import_native_result(engine, payload, **scope)
     assert engine.claim("run", "worker").stage == "scope"
+
+
+def test_verified_procedure_travels_with_native_assignment(assignment):
+    engine, project, extracts = assignment
+    registry = SkillRegistry.load()
+    pin = registry.pin("venturelab-intake")
+    root = sha256(canonical_json(native_manifest(project, extracts, skill_pins=registry.pins))).hexdigest()
+    engine.admit("p", "pinned-native", root)
+    lease = engine.claim("pinned-native", "worker")
+    _, sample, _ = prepare(assignment)
+    task = sample.model_copy(
+        update={
+            "run_id": lease.run_id,
+            "task_id": lease.task_id,
+            "role": pin.role,
+            "input_manifest_hash": lease.input_manifest_hash,
+            "skill": pin.skill_id,
+            "skill_version": pin.version,
+        }
+    )
+    options = dict(
+        workflow_manifest=engine.input_manifest(lease.run_id, lease.task_id),
+        limits=sample.limits,
+        allowed_tools={"read_project_sources"},
+    )
+    with ZipFile(
+        BytesIO(
+            export_native_task(
+                task, project, extracts, **options, registry=registry, skill_pins=registry.pins
+            )
+        )
+    ) as bundle:
+        assert sha256(bundle.read("procedure/SKILL.md")).hexdigest() == pin.content_hash
+        assert sha256(bundle.read("sources.json")).hexdigest() == root
+    with pytest.raises(ValueError):
+        export_native_task(task, project, extracts, **options)
+    with pytest.raises(ValueError):
+        export_native_task(
+            task,
+            project,
+            extracts,
+            **options,
+            registry=registry,
+            skill_pins=(replace(pin, content_hash="0" * 64),),
+        )
 
 
 def test_export_rechecks_grants_and_pinned_content(assignment):

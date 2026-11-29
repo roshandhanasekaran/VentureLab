@@ -95,6 +95,7 @@ class APIDispatch:
         error = None
         with self.workflow._tx() as db, self.ledger.in_transaction(db) as ledger:
             identity, task, link = self._context(db, run_id, task_id, intent_id)
+            previous_state = ledger.record(intent_id).dispatch_state
             outcome = accept_response(ledger, intent_id, identity, response, mode="api")
             if outcome.status in ("pending", "unknown_response"):
                 # Delayed acknowledgements must not undo an accepted terminal response.
@@ -106,6 +107,8 @@ class APIDispatch:
                 if outcome.status == "pending" and task["status"] != "waiting_provider":
                     db.execute("UPDATE wf_tasks SET status='waiting_provider' WHERE task_id=?", (task_id,))
                     self.workflow._event(db, run_id, "api_dispatch_acknowledged", task_id)
+                elif outcome.status == "unknown_response" and previous_state == "dispatching":
+                    self.workflow._event(db, run_id, "api_response_unknown", task_id)
                 return outcome
 
             result = outcome.result
@@ -179,7 +182,8 @@ class APIDispatch:
             if not link["verified_result"] or not isinstance(receipt, dict):
                 raise Conflict("a terminal provider outcome is required")
             provider_id = receipt.get("id")
-            if not provider_id or provider_id != ledger.record(intent_id).provider_id:
+            prior = ledger.record(intent_id)
+            if not provider_id or provider_id != prior.provider_id:
                 raise Conflict("billing receipt does not match this response")
             usage = receipt.get("usage")
             if not isinstance(usage, dict) or type(usage.get("cost_in_usd_ticks")) is not int:
@@ -187,3 +191,5 @@ class APIDispatch:
             ledger.reconcile(
                 intent_id, actual_ticks=usage["cost_in_usd_ticks"], provider_request_id=provider_id
             )
+            if prior.dispatch_state != "settled":
+                self.workflow._event(db, run_id, "api_cost_reconciled", task_id)

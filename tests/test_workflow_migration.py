@@ -31,3 +31,17 @@ def test_unknown_schema_version_rejected_without_downgrade(tmp_path):
         Workflow(path)
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("SELECT version FROM wf_version").fetchone() == (10,)
+
+
+def test_v2_populated_fixture_keeps_its_original_topology(tmp_path):
+    path = tmp_path / "v2.sqlite"
+    initial = run_demo(path, "original")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("ALTER TABLE wf_runs DROP COLUMN profile")
+        db.execute("UPDATE wf_version SET version=2")
+    restored = Workflow(path).snapshot("original")
+    assert restored["profile"] == "core-v1"
+    assert {task["stage"] for task in restored["tasks"]}.isdisjoint(
+        {"ip", "learning", "discovery", "funding"}
+    )
+    assert run_demo(path, "original") == initial

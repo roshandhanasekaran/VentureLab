@@ -16,8 +16,16 @@ DEFAULT_RUN = "building-controls-fixture-v1"
 
 
 def fixture_stage(database: Path, run_id: str, stage: str) -> dict:
-    """Read the exact committed fixture input or output without recomputing it."""
+    """Read the last committed fixture output for a stage across both fixture runners."""
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='graph_outputs'").fetchone():
+            row = db.execute(
+                """SELECT o.record FROM graph_outputs o JOIN wf_tasks t ON t.task_id=o.task_id
+                                WHERE t.run_id=? AND t.stage=? ORDER BY t.round DESC LIMIT 1""",
+                (run_id, stage),
+            ).fetchone()
+            if row is not None:
+                return json.loads(row[0])
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='fixture_outputs'").fetchone():
             row = db.execute(
                 "SELECT payload FROM fixture_outputs WHERE run_id=? AND stage=?", (run_id, stage)
@@ -50,7 +58,7 @@ def _review(model: dict) -> dict:
     return {"fixture": True, "checked": list(checks), "failures": failures}
 
 
-def run_demo(database: Path, run_id: str = DEFAULT_RUN) -> dict:
+def run_demo(database: Path, run_id: str = DEFAULT_RUN, *, operations=None) -> dict:
     """Run or resume the pinned case. Repeat calls reuse committed output and events."""
     inputs = finance_fixture_inputs()
     case = {
@@ -63,7 +71,7 @@ def run_demo(database: Path, run_id: str = DEFAULT_RUN) -> dict:
     }
     seed = {"workflow_version": "fixture-v1", "case": case, "assumptions": inputs}
     database.parent.mkdir(parents=True, exist_ok=True)
-    engine = Workflow(database)
+    engine = Workflow(database, operations=operations)
     with closing(sqlite3.connect(database)) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS fixture_outputs (
             run_id TEXT NOT NULL, stage TEXT NOT NULL, task_id TEXT NOT NULL UNIQUE,

@@ -1,12 +1,13 @@
 """Prepare exact, permission-checked inputs for a native Grok task."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 from io import BytesIO
 from zipfile import ZipFile
 
 from .contracts import Limits, Project, Source, SourceChunk, TaskEnvelope, validate_task_scope
+from .skills import SkillPin, SkillRegistry
 
 
 def canonical_json(value: object) -> bytes:
@@ -24,7 +25,9 @@ class Extract:
     chunk: SourceChunk
 
 
-def native_manifest(project: Project, extracts: list[Extract]) -> dict:
+def native_manifest(
+    project: Project, extracts: list[Extract], *, skill_pins: tuple[SkillPin, ...] = ()
+) -> dict:
     """Build the v1 input manifest from current, server-authorised source records.
 
     During export the caller reloads these records and the current project
@@ -69,7 +72,12 @@ def native_manifest(project: Project, extracts: list[Extract]) -> dict:
                 "sha256": sha256(payload).hexdigest(),
             }
         )
-    return {"schema_version": 1, "project_id": project.project_id, "files": entries}
+    manifest = {"schema_version": 1, "project_id": project.project_id, "files": entries}
+    if skill_pins:
+        if len({pin.skill_id for pin in skill_pins}) != len(skill_pins):
+            raise ValueError("Duplicate skill assignment in the run manifest")
+        manifest["skill_pins"] = [asdict(pin) for pin in sorted(skill_pins, key=lambda pin: pin.skill_id)]
+    return manifest
 
 
 def export_native_task(
@@ -81,12 +89,23 @@ def export_native_task(
     allowed_tools: set[str],
     limits: Limits,
     approved_answers_hash: str | None = None,
+    skill_pins: tuple[SkillPin, ...] = (),
+    registry: SkillRegistry | None = None,
 ) -> bytes:
     """Build a ZIP of task.json, manifest.json and the exact pinned UTF-8 extracts."""
     if task.project_id != project.project_id:
         raise ValueError("Task belongs to a different project")
     validate_task_scope(task, allowed_tools=allowed_tools, limits=limits)
-    manifest = native_manifest(project, extracts)
+    procedure = None
+    if registry is not None or skill_pins:
+        if not registry or not skill_pins:
+            raise ValueError("Skill-aware exports require the pinned catalog and installed registry")
+        pin = next((entry for entry in skill_pins if entry.skill_id == task.skill), None)
+        if pin is None:
+            raise ValueError("Assigned skill is missing from the admitted catalog")
+        registry.validate_assignment(pin, task, trusted_tools=allowed_tools, limits=limits)
+        procedure = registry.describe(pin.skill_id).instructions
+    manifest = native_manifest(project, extracts, skill_pins=skill_pins)
     manifest_bytes = canonical_json(manifest)
     if sha256(workflow_manifest).hexdigest() != task.input_manifest_hash:
         raise ValueError("Workflow manifest differs from the admitted task")
@@ -104,6 +123,8 @@ def export_native_task(
         bundle.writestr("task.json", task.model_dump_json())
         bundle.writestr("manifest.json", workflow_manifest)
         bundle.writestr("sources.json", manifest_bytes)
+        if procedure is not None:
+            bundle.writestr("procedure/SKILL.md", procedure)
         for entry in manifest["files"]:
             bundle.writestr(entry["path"], by_id[entry["chunk_id"]])
     return out.getvalue()

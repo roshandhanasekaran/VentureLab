@@ -44,7 +44,7 @@ def _quarantine(db, result, digest):
         envelope_hash TEXT NOT NULL, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(project_id, run_id, task_id, envelope_hash)
     )""")
-    db.execute(
+    inserted = db.execute(
         """INSERT OR IGNORE INTO native_quarantine
         (project_id,run_id,task_id,input_hash,envelope_hash) VALUES(?,?,?,?,?)""",
         (result.project_id, result.run_id, result.task_id, result.input_manifest_hash, digest),
@@ -55,6 +55,7 @@ def _quarantine(db, result, digest):
         ORDER BY entry_id DESC LIMIT -1 OFFSET ?)""",
         (result.project_id, result.project_id, QUARANTINE_LIMIT_PER_PROJECT),
     )
+    return inserted.lastrowid if inserted.rowcount else None
 
 
 def quarantined_results(engine: Workflow, *, project_id: str, run_id: str, task_id: str) -> list[dict]:
@@ -119,8 +120,10 @@ def import_native_result(
         if stale:
             if target[1] not in ("waiting_native", "dispatch_unknown"):
                 raise Conflict("Native dispatch no longer awaits a result")
-            _quarantine(db, result, sha256(payload).hexdigest())
+            receipt = _quarantine(db, result, sha256(payload).hexdigest())
     if stale:
+        if receipt is not None and engine.operations:
+            engine.operations._quarantined(receipt, run_id, task_id)
         raise StaleResult("Quarantined a result for different input versions")
     return engine.submit(
         run_id,

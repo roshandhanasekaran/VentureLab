@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from venturelab.contracts import TaskIdentity, TaskResult, validate_result_identity
+from venturelab.observability import OperationalLog
 
 from .schema import initialize
 
@@ -33,6 +34,13 @@ class Lease:
 
 BRANCHES = ("technology", "market", "signals")
 DOWNSTREAM = ("evidence_review", "strategy", "finance", "independent_review")
+PROFILES = {
+    "core-v1": (BRANCHES, DOWNSTREAM),
+    "commercial-v1": (
+        (*BRANCHES, "ip"),
+        ("evidence_review", "discovery", "strategy", "finance", "funding", "independent_review"),
+    ),
+}
 EXTERNAL = ("dispatch_unknown", "waiting_native", "waiting_provider", "waiting_commit")
 
 
@@ -60,9 +68,10 @@ class Workflow:
     by the application. No network or paid operation is performed here.
     """
 
-    def __init__(self, db_path, *, clock=time.time):
+    def __init__(self, db_path, *, clock=time.time, operations: OperationalLog | None = None):
         self.path = Path(db_path)
         self.clock = clock
+        self.operations = operations
         db = self._connect()
         try:
             # An initial WAL transition can return BUSY immediately despite busy_timeout.
@@ -92,15 +101,20 @@ class Workflow:
     @contextmanager
     def _tx(self, *, write=True):
         db = self._connect()
+        operations = self.operations if write else None
         try:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            mark = operations._watermark(db) if operations else None
             yield db
+            events = operations._collect(db, mark) if operations else ()
             db.commit()
         except BaseException:
             db.rollback()
             raise
         finally:
             db.close()
+        for event in events:
+            operations._emit(event)
 
     def _event(self, db, run, kind, task=None, actor="coordinator"):
         db.execute(
@@ -117,13 +131,21 @@ class Workflow:
         db.executemany("INSERT INTO wf_edges VALUES(?,?)", [(task_id, parent) for parent in parents])
         return task_id
 
-    def _tail(self, db, run, round_number, parents):
-        for stage in DOWNSTREAM:
+    def _tail(self, db, run, round_number, parents, profile):
+        for stage in PROFILES[profile][1]:
             task_id = self._add(db, run, stage, round_number, parents)
             parents = [task_id]
 
     def admit(
-        self, project_id, run_id, input_manifest_hash, mode="assisted", *, max_parallel=3, max_reviews=2
+        self,
+        project_id,
+        run_id,
+        input_manifest_hash,
+        mode="assisted",
+        *,
+        max_parallel=3,
+        max_reviews=2,
+        profile="core-v1",
     ):
         if not all(
             isinstance(x, str) and re.fullmatch("[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", x)
@@ -140,23 +162,26 @@ class Workflow:
             or not 0 <= max_reviews <= 20
         ):
             raise ValueError("invalid parallelism or repair budget")
-        settings = (project_id, input_manifest_hash, mode, max_parallel, max_reviews)
+        if profile not in PROFILES:
+            raise ValueError("Unknown workflow profile")
+        settings = (project_id, input_manifest_hash, mode, max_parallel, max_reviews, profile)
         with self._tx() as db:
             old = db.execute(
-                "SELECT project_id,seed,mode,max_parallel,max_reviews FROM wf_runs WHERE run_id=?", (run_id,)
+                "SELECT project_id,seed,mode,max_parallel,max_reviews,profile FROM wf_runs WHERE run_id=?",
+                (run_id,),
             ).fetchone()
             if old:
                 if tuple(old) != settings:
                     raise Conflict("run ID already has different pinned inputs")
                 return
             db.execute(
-                "INSERT INTO wf_runs(run_id,project_id,seed,mode,max_parallel,max_reviews) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO wf_runs(run_id,project_id,seed,mode,max_parallel,max_reviews,profile) VALUES(?,?,?,?,?,?,?)",
                 (run_id, *settings),
             )
             intake = self._add(db, run_id, "intake", 0)
             scope = self._add(db, run_id, "scope", 0, [intake])
-            branches = [self._add(db, run_id, stage, 0, [scope]) for stage in BRANCHES]
-            self._tail(db, run_id, 0, branches)
+            branches = [self._add(db, run_id, stage, 0, [scope]) for stage in PROFILES[profile][0]]
+            self._tail(db, run_id, 0, branches, profile)
             self._event(db, run_id, "admitted")
 
     @staticmethod
@@ -477,18 +502,20 @@ class Workflow:
             if review and run["control"] != "cancel_requested":
                 round_number = task["round"]
                 if decision == "accept":
-                    self._add(db, run_id, "publish", round_number, [task_id])
+                    parent = task_id
+                    if run["profile"] == "commercial-v1":
+                        parent = self._add(db, run_id, "learning", round_number, [task_id])
+                    self._add(db, run_id, "publish", round_number, [parent])
                 elif round_number < run["max_reviews"]:
                     repair = self._add(db, run_id, "repair", round_number + 1, [task_id])
                     parents = [
                         r[0]
                         for r in db.execute(
-                            "SELECT task_id FROM wf_tasks WHERE run_id=? AND stage IN ('technology','market','signals')"
-                            " AND replaced_by IS NULL",
-                            (run_id,),
+                            "SELECT parent FROM wf_edges WHERE child=? ORDER BY parent",
+                            (_stage_id(run_id, "evidence_review", 0),),
                         )
                     ]
-                    self._tail(db, run_id, round_number + 1, [*parents, repair])
+                    self._tail(db, run_id, round_number + 1, [*parents, repair], run["profile"])
                 else:
                     db.execute("UPDATE wf_runs SET control='review_exhausted' WHERE run_id=?", (run_id,))
                     self._event(db, run_id, "review_budget_exhausted", task_id)
@@ -504,7 +531,7 @@ class Workflow:
                 or task["replaced_by"]
             ):
                 raise Conflict("task cannot be retried")
-            if task["stage"] not in BRANCHES:
+            if task["stage"] not in PROFILES[self._run(db, run_id)["profile"]][0]:
                 raise Conflict("retry a non-branch failure in a new run")
             attempt = task["round"] + 1
             if attempt > 2:
@@ -603,6 +630,7 @@ class Workflow:
             "run_id": run["run_id"],
             "project_id": run["project_id"],
             "mode": run["mode"],
+            "profile": run["profile"],
             "status": status,
             "tasks": tasks,
             "sequence": seq,

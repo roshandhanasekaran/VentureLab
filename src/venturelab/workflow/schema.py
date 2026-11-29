@@ -32,14 +32,14 @@ CREATE TABLE IF NOT EXISTS wf_events(
 
 
 def initialize(db: sqlite3.Connection) -> None:
-    """Install v2 or atomically upgrade a populated v1 workspace in place."""
+    """Install v3 or atomically preserve populated v1/v2 graphs and their topology."""
     with db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS wf_version(version INTEGER PRIMARY KEY)")
         versions = [row[0] for row in db.execute("SELECT version FROM wf_version")]
-        if versions == [2]:
+        if versions == [3]:
             return
-        if versions not in ([], [1]):
+        if versions not in ([], [1], [2]):
             raise ValueError("unsupported workflow database version")
         for statement in SCHEMA_V2.strip().split(";"):
             if statement.strip():
@@ -55,6 +55,9 @@ def initialize(db: sqlite3.Connection) -> None:
                     SELECT dispatch_id FROM wf_tasks WHERE wf_tasks.task_id=wf_results.task_id)""")
             if "replaced_by" not in {row[1] for row in db.execute("PRAGMA table_info(wf_tasks)")}:
                 db.execute("ALTER TABLE wf_tasks ADD COLUMN replaced_by TEXT REFERENCES wf_tasks(task_id)")
-            db.execute("UPDATE wf_version SET version=2 WHERE version=1")
+        if "profile" not in {row[1] for row in db.execute("PRAGMA table_info(wf_runs)")}:
+            db.execute("ALTER TABLE wf_runs ADD COLUMN profile TEXT NOT NULL DEFAULT 'core-v1'")
+        if versions:
+            db.execute("UPDATE wf_version SET version=3")
         else:
-            db.execute("INSERT INTO wf_version VALUES(2)")
+            db.execute("INSERT INTO wf_version VALUES(3)")

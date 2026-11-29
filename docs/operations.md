@@ -1,0 +1,66 @@
+# Run and recover the Astra core
+
+Run these commands from a checkout with Python 3.11 or newer and uv. A developer install includes the graph test dependencies. For a wheel install, select the `graph` extra to run the LangGraph worker. Dependency installation needs package access; the examples run locally once installed.
+
+```sh
+uv sync --locked --extra graph
+uv run --frozen venturelab doctor
+uv run --frozen venturelab skills list
+uv run --frozen venturelab skills show venturelab-finance
+uv run --frozen venturelab skills run venturelab-finance --example
+uv run --frozen venturelab --log-json graph-demo
+```
+
+The demo consumes fictional exercise inputs using the installed procedures and local tool handlers. To run an individual skill on supplied data, copy its `example_input` object from `skills show`, replace the fictional values, and change `"fixture": true` to `"fixture": false` (or remove the field). Then use `skills run ID --input PATH`. A local non-fixture run reports `billing_kind=local` and zero provider charges. Use `--expected-hash HEX` to require the exact installed procedure bytes. Read the procedure's acceptance criteria before using a result for a real decision.
+
+### What the commercial fixture executes
+
+`graph-demo` admits the `commercial-v1` profile and uses all twelve catalog procedures. Intake and scope establish the research inputs. Technology, market, signals and IP share a dependency on scope. The local worker claims and runs eligible sibling tasks concurrently, up to the workflow's three active leases, then joins their results for evidence review. Discovery, strategy, finance, funding and independent review consume versioned upstream results. The approved case proceeds to learning and then publication. [Graph worker](../src/venturelab/graph_worker.py) · [Parallelism checks](../tests/test_graph_worker.py)
+
+Admission stores the source snapshot hash, stage map, tool/output limits, human-input policy, and each installed skill's ID, role, semantic version and exact SHA-256 in the business database. Changes to those inputs or the procedure bytes prevent replay under the same run ID. LangGraph's separate SQLite database stores the execution cursor. To reopen the old run, restore the matching procedure distribution and both database files.
+
+## Resume after a human decision
+
+Choose a separate run ID for this example. Keep the run ID, business database, checkpoint path and human-input option consistent between invocations. The second command reads one answer from standard input.
+
+```sh
+uv run --frozen venturelab graph-demo --run-id human-demo --require-human
+uv run --frozen venturelab graph-demo --run-id human-demo --require-human --answer-stdin
+```
+
+Use `--db PATH` for canonical records and `--checkpoints PATH` for LangGraph execution state. Restrict access to both files. Keep them on local storage shared by the worker processes. Use a consistent backup of both databases while workers are stopped and include any application-managed immutable files. SQLite's backup API includes committed changes in WAL mode. Restore to a separate directory and compare run state, accepted outputs and event cursor before resuming.
+
+## Operational logs
+
+`--log-json` precedes the command. Standard output carries the command's JSON result. Standard error carries operational JSON lines. For example:
+
+```sh
+uv run --frozen venturelab --log-json graph-demo --run-id logged-case 2>> venturelab-case.jsonl
+```
+
+Use a new run to observe transitions. Completed runs reuse saved results, so replay can emit no new workflow transitions. Workflow events include a timestamp, severity, event kind, per-run sequence and keyed run reference; task events can include a task reference and stage. The CLI key is process-local. For stable service-side correlation pass a private random key of at least 32 bytes to `OperationalLog.to_stream(..., correlation_key=...)`. Store that key outside the repository. The event stream omits raw IDs, source text, prompts, answers, credentials, exception messages and model output. Command results and the local business database can contain user inputs and need their own access controls.
+
+Workflow events are emitted after the database commit. A rollback produces no committed event. A process can exit between commit and emission, and a log sink can fail. For an audit, recover the authoritative sequence through `Workflow.events(run_id, after_seq=...)` and the current state through `Workflow.snapshot(run_id)`. A standalone skill run can emit a local outcome without a workflow sequence. It does not create a durable run. The library attaches logging only when supplied with an `OperationalLog`.
+
+## Worker recovery decisions
+
+| Observed state | Operator or adapter action |
+| --- | --- |
+| Ready or an expired local lease | Resume the same run and thread. The business database determines which work remains eligible. |
+| Waiting for input | Read the pending question, provide the decision on the same run, and preserve its input history. |
+| Run paused or cancellation requested | Read the durable controls before scheduling new work. Verify any outstanding external call before confirming remote cancellation. |
+| External dispatch uncertain | Look up the linked intent. Reconcile it with a trusted transport receipt. Preserve its budget hold and avoid another send. |
+| Provider pending | Resume polling or apply a trusted completion for the same request. An acknowledgement alone leaves the task pending. |
+| Verified result waiting for a local commit | Retry applying the saved result. Reuse the verified bytes and receipt. |
+| Changed skill pin, input hash or tool grant | Inspect the original run and installed version. Reproduce the pinned environment or admit a new run with the intended changes. |
+| Partial or failed review | Inspect findings, failed branch and remaining repair budget. Successful siblings have durable results. |
+
+The API graph accepts a trusted, text-only Responses transport. Its request body has exactly four fields: `model`, `input`, `max_output_tokens` and `instructions`. The worker checks the bytes against the request intent, checks the model and output ceiling, and compares `instructions` to the pinned procedure. The byte-based input bound includes the input, instructions and framing allowance. The adapter is responsible for pricing additional model-specific overhead, respecting timeout and disabling automatic SDK retries. An out-of-scope tool or changed procedure is rejected before a dispatch grant.
+
+The independent crash cases terminate a subprocess immediately after a local result commit, after a synthetic provider send, and after accepting a synthetic provider receipt. Recovery reopens the business and checkpoint stores. The synthetic transport keeps a separate durable send log so the test can count external effects independently, verify one send per task and reconcile the ledger. A parked human decision also survives repeated polling and reopening. [Crash acceptance tests](../tests/test_graph_acceptance.py)
+
+Account entitlements, configured native routines, live xAI capability checks and billing observations belong to the separate Grok integration. Keep the default budget disabled until that integration has an enforceable price bound and authorisation.
+
+## Verify a checkout and its distribution
+
+Run `python scripts/verify_core.py --python 3.12` from the repository root. The script runs lint, formatting checks and the full test suite, builds the source distribution and wheel, installs the base wheel in a fresh environment, executes all twelve packaged examples, installs the optional graph extra and checks a repeated graph run. It creates temporary environments and databases; package installation can use the network.

@@ -15,9 +15,23 @@ The first supported environment is one local user, one application database and 
 
 `Workflow.admit` persists a run before the service returns its ID. A run ID binds its project, root input hash, mode and limits. Workers obtain fenced leases from `claim`; admission, claim, completion and events use SQLite write transactions. A lease includes the exact input digest, worker, and unique token. Expired leases are recovered on claim. A running worker extends its own lease through `heartbeat`. Native and uncertain external dispatches require a result or an explicit reconciliation decision. Keep provider side effects outside replayed graph nodes.
 
-Three research branches join at evidence review. A failed branch can be replaced while successful siblings remain available. Strategy can suspend for a human answer. A review repair creates a new round with immutable upstream result hashes. Exhausting the configured review budget yields a partial run. Publishing requires successful review. Persist external records and their manifest digest through the trusted callback to `Workflow.submit`; an exception rolls back both the records and the task completion. Binary storage needs the file protocol below.
+The original core profile joins three research branches at evidence review. A failed branch can be replaced while successful siblings remain available. Strategy can suspend for a human answer. A review repair creates a new round with immutable upstream result hashes. Exhausting the configured review budget yields a partial run. Publishing requires successful review. Persist external records and their manifest digest through the trusted callback to `Workflow.submit`. An exception rolls back both the records and the task completion. Binary storage needs the file protocol below.
 
-The optional LangGraph adapter should key its checkpoint thread by project and run, look up committed outputs before dispatch, and resume human input on the original thread. Graph checkpoints own worker position. SQLite owns the business record of what ran and what it produced. The adapter needs a restart test spanning both stores before enabling API mode.
+The optional LangGraph worker uses a separate asynchronous SQLite checkpointer. Its thread ID binds the application database identity and run ID. In the commercial workflow, intake and scope lead into feasibility, market, signals and IP. The evidence join then feeds discovery, strategy, finance, funding and independent review. Accepted review unlocks learning and publication. The original core workflow remains available under its own profile. V3 of the workflow schema pins the profile on admission and preserves the original topology for earlier runs.
+
+```mermaid
+flowchart TD
+    intake[Intake] --> scope[Scope]
+    scope --> tech[Technology feasibility] & market[Market] & signals[Signals] & ip[IP]
+    tech & market & signals & ip --> evidence[Evidence review]
+    evidence --> discovery[Customer discovery] --> strategy[Strategy] --> finance[Finance] --> funding[Funding]
+    funding --> review{Independent review}
+    review -->|Accept| learning[Learning] --> publish[Publish decision packet]
+    review -->|Repair within budget| repair[Repair] --> evidence
+    review -->|Repair budget exhausted| partial[Partial run]
+```
+
+At startup the worker verifies the stored run policy and skill hashes. Before external I/O it obtains a durable dispatch grant and reserves the bounded charge. After a crash it checks committed business records or recovers that same intent. A human answer is stored in the business database and resumes the same checkpoint thread. The answer influences the strategy output. The checkpoint cursor carries identifiers; durable business records hold the analytical output. The worker suppresses ambient tracing around graph execution. [Recovery and logging](operations.md)
 
 ### Storage, versions and event history
 
