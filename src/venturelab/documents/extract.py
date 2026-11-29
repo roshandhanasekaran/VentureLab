@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 MAX_PDF_STREAM = 2_000_000
+MAX_PDF_INFLATED_TOTAL = 8_000_000
+MAX_PDF_STREAMS = 128
 
 Category = Literal[
     "course_requirements",
@@ -336,8 +338,17 @@ def _extract_pdf(data: bytes) -> Extraction:
     return Extraction("application/pdf", "extracted", note, tuple(chunks))
 
 
+class _InflateBudget:
+    """Shared cap so many small streams cannot expand without a limit."""
+
+    def __init__(self) -> None:
+        self.streams = 0
+        self.inflated = 0
+
+
 def _pdf_objects(data: bytes) -> dict[int, tuple[bytes, bytes | None]]:
     found: dict[int, tuple[bytes, bytes | None]] = {}
+    budget = _InflateBudget()
     for match in re.finditer(rb"(\d+)\s+\d+\s+obj\b", data):
         number = int(match.group(1))
         start = match.end()
@@ -362,13 +373,13 @@ def _pdf_objects(data: bytes) -> dict[int, tuple[bytes, bytes | None]]:
             raw = raw[:-2]
         elif raw.endswith(b"\n"):
             raw = raw[:-1]
-        found[number] = (dictionary, _inflate(dictionary, raw))
+        found[number] = (dictionary, _inflate(dictionary, raw, budget))
     if not found:
         raise DocumentRejected("PDF has no objects")
     return found
 
 
-def _inflate(dictionary: bytes, raw: bytes) -> bytes | None:
+def _inflate(dictionary: bytes, raw: bytes, budget: _InflateBudget) -> bytes | None:
     filters = re.findall(
         rb"/(?:FlateDecode|ASCIIHexDecode|ASCII85Decode|LZWDecode|RunLengthDecode|CCITTFaxDecode|JBIG2Decode|DCTDecode|JPXDecode|Crypt)\b",
         dictionary,
@@ -377,12 +388,21 @@ def _inflate(dictionary: bytes, raw: bytes) -> bytes | None:
         return raw
     if filters != [b"/FlateDecode"]:
         return None
+    budget.streams += 1
+    if budget.streams > MAX_PDF_STREAMS:
+        raise DocumentRejected("PDF stream count exceeds the decompression limit")
+    remaining = MAX_PDF_INFLATED_TOTAL - budget.inflated
+    if remaining <= 0:
+        raise DocumentRejected("PDF decompression budget exceeded")
     try:
         decompressor = zlib.decompressobj()
-        inflated = decompressor.decompress(raw, MAX_PDF_STREAM)
+        inflated = decompressor.decompress(raw, min(MAX_PDF_STREAM, remaining))
     except zlib.error:
         return None
+    budget.inflated += len(inflated)
     if decompressor.unconsumed_tail or not decompressor.eof:
+        if budget.inflated >= MAX_PDF_INFLATED_TOTAL:
+            raise DocumentRejected("PDF decompression budget exceeded")
         return None
     return inflated
 

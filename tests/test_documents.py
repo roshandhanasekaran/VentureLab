@@ -2,6 +2,7 @@
 
 import socket
 import sqlite3
+import time
 import zlib
 from dataclasses import fields
 from fractions import Fraction
@@ -66,6 +67,22 @@ def _pdf(pages: list[str], *, flate: bool = False) -> bytes:
             )
         )
     return b"%PDF-1.4\n" + b"".join(blobs) + b"%%EOF\n"
+
+
+def test_pdf_decompression_budget_stops_a_many_stream_bomb():
+    """Many highly compressible streams must not expand without a total cap."""
+    started = time.perf_counter()
+    bomb = _pdf(["\x00" * 500_000] * 20, flate=True)
+    extracted = extract_document(bomb, "application/pdf")
+    elapsed = time.perf_counter() - started
+    assert extracted.status == "unsupported"
+    assert extracted.chunks == ()
+    assert "decompression budget" in extracted.capability_note
+    assert elapsed < 2
+    crowded = _pdf(["x"] * 140, flate=True)
+    crowded_result = extract_document(crowded, "application/pdf")
+    assert crowded_result.status == "unsupported"
+    assert "stream count" in crowded_result.capability_note
 
 
 def test_markdown_keeps_page_and_table_cell_locations():
