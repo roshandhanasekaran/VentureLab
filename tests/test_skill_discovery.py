@@ -66,9 +66,19 @@ def test_leading_questions_are_rejected_and_the_builtin_guide_is_past_behaviour(
     screen = load_script("venturelab-discovery", "screen.py")
     output = execute_skill("venturelab-discovery", skill_input_example("venturelab-discovery"))
     assert screen.guide_outcome(output["interview_guide"]) == "usable"
-    assert all(screen.question_kind(question) == "past_behaviour" for question in output["interview_guide"])
+    assert screen.guide_steps(output["interview_guide"]) == {
+        "outcome": "specified",
+        "commitment": True,
+        "advancement": True,
+    }
+    assert any(screen.question_kind(question) == "past_behaviour" for question in output["interview_guide"])
     assert screen.question_kind("Would you buy this if it saved 20%?") == "leading"
+    assert screen.question_kind("Would you consider buying this for your site?") == "leading"
+    assert screen.question_kind("Are you willing to pay for the pilot?") == "leading"
     assert screen.guide_outcome(["Would you pay £4,800 a year?"]) == "revise"
+    assert screen.guide_outcome(
+        ["When did this last happen?", "What did it cost?"]
+    ) == "insufficient_evidence"
     assert screen.guide_outcome(["Tell me about your strategy."]) == "insufficient_evidence"
     assert screen.guide_outcome([]) == "insufficient_evidence"
     assert screen.experiment_outcome(behaviour=None, stop_rule="two refusals", owner="analyst") == "insufficient_evidence"

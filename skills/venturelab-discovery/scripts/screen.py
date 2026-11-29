@@ -7,7 +7,9 @@ and it never marks a message as sent.
 
 _LEADING = (
     "would you buy",
+    "would you consider buying",
     "would you pay",
+    "willing to pay",
     "would you use",
     "don't you think",
     "do you think this is a good idea",
@@ -42,7 +44,20 @@ def guide_outcome(questions: list[str]) -> str:
         return "revise"
     if "past_behaviour" not in kinds:
         return "insufficient_evidence"
+    steps = guide_steps(questions)
+    if steps["outcome"] != "specified":
+        return "insufficient_evidence"
     return "usable"
+
+
+def guide_steps(questions: list[str]) -> dict:
+    """A usable guide asks for a commitment and names the next advancement."""
+    text = " ".join(questions).lower()
+    commitment = "commitment" in text
+    advancement = "next step" in text
+    if commitment and advancement:
+        return {"outcome": "specified", "commitment": True, "advancement": True}
+    return {"outcome": "insufficient_evidence", "commitment": commitment, "advancement": advancement}
 
 
 def evidence_counts(observations: list[dict]) -> dict:

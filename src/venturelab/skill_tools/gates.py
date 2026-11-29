@@ -89,7 +89,7 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> str:
         return "counted"
     if skill_id == "venturelab-discovery":
         screen = _module(skill_id, SCRIPTS[skill_id])
-        if any(screen.question_kind(question) == "leading" for question in output.get("interview_guide", [])):
+        if screen.guide_outcome(output.get("interview_guide", [])) != "usable":
             return "insufficient_evidence"
         if output.get("documented_interview_references") or output.get("reported_paid_pilot_references"):
             return "recorded"

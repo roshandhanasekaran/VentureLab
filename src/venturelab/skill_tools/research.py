@@ -165,6 +165,8 @@ class Discovery(Exercise):
                 "When did this problem last occur?",
                 "What did you do, and what did it cost?",
                 "Who approved the spend and how long did procurement take?",
+                "What commitment of time, data, or money did you make last time?",
+                "What is the next step, and who has to agree before it happens?",
             ],
         }
 
