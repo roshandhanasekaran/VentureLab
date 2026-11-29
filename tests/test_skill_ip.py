@@ -25,8 +25,16 @@ def test_fixture_application_is_not_a_grant_or_an_entitlement():
     assert screen.owner_is_entitlement(None) is False
     assert screen.clearance(specialist_opinion_reference=None)["legal_clearance"] is False
     assert screen.covers_deployment(output["records"][0], "GB")["covers"] is False
-    assert screen.search_venue("UK IPO")["queried"] is False
-    assert screen.search_venue("Espacenet")["clearance"] is False
+    uk = screen.search_venue("UK IPO")
+    espacenet = screen.search_venue("Espacenet")
+    register = screen.search_venue("European Patent Register")
+    assert uk["queried"] is False and uk["role"] == "uk_register"
+    assert uk["url"] == "https://www.gov.uk/government/organisations/intellectual-property-office"
+    assert espacenet["role"] == "search" and espacenet["clearance"] is False
+    assert register["role"] == "epo_legal_status" and register["url"] == "https://register.epo.org/"
+    rights = screen.other_right_questions()
+    assert [item["right"] for item in rights] == ["trade mark", "design", "copyright"]
+    assert all(item["answered"] is False and item["url"].startswith("https://www.gov.uk/") for item in rights)
 
 
 def test_owner_name_grant_and_other_jurisdiction_still_do_not_clear():

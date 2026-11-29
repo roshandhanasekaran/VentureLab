@@ -46,11 +46,48 @@ def clearance(*, specialist_opinion_reference: str | None) -> dict:
     }
 
 
+_SOURCES = {
+    "UK IPO": (
+        "uk_register",
+        "https://www.gov.uk/government/organisations/intellectual-property-office",
+    ),
+    "European Patent Register": ("epo_legal_status", "https://register.epo.org/"),
+    "Espacenet": ("search", "https://worldwide.espacenet.com/"),
+}
+
+
 def search_venue(name: str) -> dict:
-    """UK IPO and Espacenet are places to look. Naming one does not query it."""
-    if name not in {"UK IPO", "Espacenet"}:
-        return {"outcome": "insufficient_evidence", "queried": False, "clearance": False}
-    return {"outcome": "not_run", "queried": False, "clearance": False, "venue": name}
+    """Naming a register or a search tool does not query it and does not clear anything."""
+    spec = _SOURCES.get(name)
+    if spec is None:
+        return {"outcome": "insufficient_evidence", "queried": False, "clearance": False, "url": None}
+    role, url = spec
+    return {
+        "outcome": "not_run",
+        "queried": False,
+        "clearance": False,
+        "venue": name,
+        "role": role,
+        "url": url,
+    }
+
+
+def other_right_questions() -> tuple[dict, ...]:
+    """Trade mark, design, and copyright stay open. A patent row does not answer them."""
+    pages = {
+        "trade mark": "https://www.gov.uk/topic/intellectual-property/trade-marks",
+        "design": "https://www.gov.uk/topic/intellectual-property/designs",
+        "copyright": "https://www.gov.uk/topic/intellectual-property/copyright",
+    }
+    questions = {
+        "trade mark": "Is a relevant trade mark applied for or registered, and who owns it?",
+        "design": "Is a registered or unregistered design claimed, and who owns it?",
+        "copyright": "Who owns copyright in the software, drawings, and documentation?",
+    }
+    return tuple(
+        {"right": right, "question": questions[right], "url": url, "answered": False, "clearance": False}
+        for right, url in pages.items()
+    )
 
 
 def constraint_status(name: str, approval_reference: str | None) -> dict:
