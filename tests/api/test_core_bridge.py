@@ -44,6 +44,5 @@ def test_graph_fixture_does_not_write_the_cli_checkpoint(client, settings) -> No
     second = client.post("/api/graph/fixture")
     assert second.status_code == 200
     assert second.json()["snapshot"]["sequence"] == payload["snapshot"]["sequence"]
-    legacy = client.post("/api/worker/fixture-checkpoint", json={"thread_id": "thread-1"})
-    assert legacy.status_code == 200
-    assert legacy.json()["checkpoint_file"] != "checkpoints.sqlite"
+    removed = client.post("/api/worker/fixture-checkpoint", json={"thread_id": "thread-1"})
+    assert removed.status_code in {404, 405}

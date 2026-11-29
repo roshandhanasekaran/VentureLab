@@ -95,20 +95,6 @@
         "title": "CalculateIn",
         "type": "object"
       },
-      "CheckpointIn": {
-        "additionalProperties": false,
-        "properties": {
-          "thread_id": {
-            "title": "Thread Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "thread_id"
-        ],
-        "title": "CheckpointIn",
-        "type": "object"
-      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2173,42 +2159,6 @@
           }
         },
         "summary": "Retry Task"
-      }
-    },
-    "/api/worker/fixture-checkpoint": {
-      "post": {
-        "operationId": "fixture_checkpoint_api_worker_fixture_checkpoint_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CheckpointIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Fixture Checkpoint"
       }
     },
     "/api/worker/tick": {

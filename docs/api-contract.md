@@ -48,7 +48,7 @@ The table above is still the core mapping. These are the routes the FastAPI serv
 | `POST /api/demo/seed` | 1 | Fixture case. Creates a project and admits an example run. |
 | `GET/POST /api/projects/{id}/signals`, `POST /api/providers/{id}/probe` | 2 | Adapters stay off unless `VENTURELAB_RESEARCH_LIVE` is set. The shell labels Signals as Release 2. |
 | `GET /api/skills`, `POST /api/skills/{id}/run` | 1 | `SkillRegistry.load` and `run_local_skill` / `execute_skill`. |
-| `POST /api/graph/fixture`, `POST /api/worker/fixture-checkpoint` | 2 | `run_graph_fixture`. Checkpoints go to `venturelab-app-graph-checkpoints.sqlite`, not `data/checkpoints.sqlite`. |
+| `POST /api/graph/fixture` | 2 | `run_graph_fixture`. Checkpoints go to `venturelab-app-graph-checkpoints.sqlite`, not `data/checkpoints.sqlite`. |
 | `GET /api/learning` | 2 | Catalog of PR #2's nine concepts and Astra skill ids. It does not accept `understands` and it does not write `cur_mastery`. Project lessons are `GET /api/projects/{id}/learning/{concept_id}` once that module is mounted. |
 | `POST /api/worker/tick` | 1 | Dashboard job queue, including expired-lease recovery. |
 

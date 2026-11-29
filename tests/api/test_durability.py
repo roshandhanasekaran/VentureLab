@@ -25,7 +25,6 @@ settings = Settings(
     _env_file=None,
     app_db=sys.argv[2],
     data_root=sys.argv[3],
-    checkpoint_db=sys.argv[3] + "/checkpoints.sqlite",
     session_secret_file=sys.argv[3] + "/session.secret",
     embedded_worker=False,
     paid_api_enabled=False,

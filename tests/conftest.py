@@ -22,7 +22,6 @@ def settings(tmp_path, monkeypatch) -> Settings:
         _env_file=None,
         data_root=str(data),
         app_db=str(data / "venturelab.sqlite"),
-        checkpoint_db=str(data / "checkpoints.sqlite"),
         session_secret_file=str(data / "session.secret"),
         embedded_worker=False,
         paid_api_enabled=False,

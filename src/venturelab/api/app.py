@@ -118,12 +118,6 @@ class SignalSearchIn(BaseModel):
     mode: str = "fixture"
 
 
-class CheckpointIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    thread_id: str
-
-
 class PreferenceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -620,11 +614,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/learning")
     def learning():
         return learning_catalog()
-
-    @app.post("/api/worker/fixture-checkpoint")
-    def fixture_checkpoint(payload: CheckpointIn):
-        del payload
-        return run_dashboard_graph(settings)
 
     @app.get("/api/projects/{project_id}/relationships")
     def relationships(project_id: str, session: Session = Depends(db)):

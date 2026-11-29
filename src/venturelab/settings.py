@@ -38,8 +38,6 @@ class Settings(BaseSettings):
     max_model_calls_per_task: int = 8
     request_timeout_seconds: int = 60
     app_db: str = "./data/venturelab-app.sqlite"
-    # Unused by the HTTP graph. venturelab graph-demo owns data/checkpoints.sqlite.
-    checkpoint_db: str = "./data/venturelab-app-graph-checkpoints.sqlite"
     data_root: str = "./data"
     bind_host: str = "127.0.0.1"
     bind_port: int = 8000
