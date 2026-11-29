@@ -1,4 +1,4 @@
-import { api, ApiError, gbp, type Artifact, type Claim, type Finding, type Project, type Run, type Source } from "@/api/client";
+import { api, ApiError, gbp, type Artifact, type Capabilities, type Claim, type Finding, type Project, type Run, type Source } from "@/api/client";
 import { StatusText } from "@/components/status-text";
 import { EmptyState, ErrorAlert, LoadingRows } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -151,14 +151,19 @@ export function ProjectsPage({ creating = false }: { creating?: boolean }) {
             <Input aria-label="Project name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Name" />
             <Textarea aria-label="Objective" value={objective} onChange={(event) => setObjective(event.target.value)} placeholder="Objective" />
             <Input aria-label="Geography" value={geography} onChange={(event) => setGeography(event.target.value)} />
-            <label className="block text-sm">
-              Reporting currency
-              <select aria-label="Reporting currency" className="mt-1 h-8 w-full rounded-md border border-input bg-card px-2" value={currency} onChange={(event) => setCurrency(event.target.value)}>
-                <option>GBP</option>
-                <option>EUR</option>
-                <option>USD</option>
-              </select>
-            </label>
+            <div role="radiogroup" aria-label="Reporting currency" className="flex flex-wrap gap-2">
+              {["GBP", "EUR", "USD"].map((code) => (
+                <Button
+                  key={code}
+                  type="button"
+                  variant={currency === code ? "default" : "outline"}
+                  aria-pressed={currency === code}
+                  onClick={() => setCurrency(code)}
+                >
+                  {code}
+                </Button>
+              ))}
+            </div>
             <p className="text-[13px] text-muted-foreground">Source policy is read-only for release 1: remote processing local-only.</p>
             {duplicate && <p className="text-[13px] text-warning-foreground">A project called {name} already exists. You can still create this one.</p>}
           </div>
@@ -179,6 +184,10 @@ export function OverviewPage() {
   const runs = useRuns(projectId);
   const project = detail.data?.project;
   const latest = runs.data?.runs[0];
+  const capabilities = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => api<Capabilities>("/api/capabilities"),
+  });
   const next = !detail.data?.sources.length
     ? { label: "Import the brief", to: `/p/${projectId}/brief` }
     : !detail.data?.assumptions.length
@@ -196,7 +205,7 @@ export function OverviewPage() {
       <dl className="mt-6 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
         {[
           ["Stage", latest?.status || "No run"],
-          ["Install mode", "See header"],
+          ["Run mode", latest?.mode || capabilities.data?.execution_mode || "assisted"],
           ["Open findings", String(detail.data?.findings.filter((item) => item.status !== "resolved").length ?? 0)],
           ["Latest artifact", detail.data?.artifacts[0]?.freshness || "Unavailable"],
         ].map(([key, value]) => (
