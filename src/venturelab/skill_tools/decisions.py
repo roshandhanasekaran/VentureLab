@@ -1,5 +1,6 @@
 """Deterministic finance, funding, review, publication and teaching exercises."""
 
+import re
 from dataclasses import asdict
 from decimal import Decimal
 from typing import Literal
@@ -120,6 +121,7 @@ class Programme(StrictModel):
 class Funding(Exercise):
     currency: Id
     opening_cash: Amount
+    project_id: Id | None = None
     minimum_buffer: Amount = Decimal(0)
     milestones: list[Milestone]
     programmes: list[Programme] = Field(default_factory=list)
@@ -127,7 +129,9 @@ class Funding(Exercise):
     def evaluate(self):
         from venturelab.skill_tools.gates import evidenced_receipt_total
 
-        evidenced = evidenced_receipt_total([programme.model_dump() for programme in self.programmes])
+        evidenced = evidenced_receipt_total(
+            [programme.model_dump() for programme in self.programmes], project_id=self.project_id
+        )
         remaining = evidenced
         unverified_total = Decimal(0)
         by_month = {}
@@ -254,16 +258,29 @@ _DENIALS = (
     "no profit",
     "is not profit",
 )
+_PRIOR_PERIOD = (
+    "last year",
+    "prior year",
+    "prior period",
+    "previous year",
+    "previous period",
+    "earlier year",
+    "earlier period",
+)
+_CURRENT_PERIOD = ("this year", "this period", "current period", "current year", "achieved")
 
 
-def profit_claim_kind(text: str) -> str:
-    """Classify profit wording as operating, gross, ambiguous, or none.
+def _clauses(text: str) -> list[str]:
+    return [part.strip() for part in re.split(r"[.!?;\n]+", text) if part.strip()]
 
-    A denial is none. Bare profit or surplus, or both a gross and an operating
-    claim in one caption, is ambiguous and goes to review. An earlier loss in
-    the same caption does not cancel an operating-profit claim.
-    """
-    lowered = " ".join(text.lower().split())
+
+def _clause_kind(clause: str) -> str:
+    """Classify one clause. A denial or a prior period does not cover the next clause."""
+    lowered = " ".join(clause.lower().split())
+    if any(marker in lowered for marker in _PRIOR_PERIOD) and not any(
+        marker in lowered for marker in _CURRENT_PERIOD
+    ):
+        return "none"
     if any(denial in lowered for denial in _DENIALS):
         return "none"
     operating = any(phrase in lowered for phrase in _OPERATING_CLAIMS)
@@ -272,20 +289,36 @@ def profit_claim_kind(text: str) -> str:
     for phrase in (*_OPERATING_CLAIMS, *_GROSS_CLAIMS):
         stripped = stripped.replace(phrase, " ")
     bare = "profit" in stripped or "surplus" in stripped
-    if (operating and gross) or (operating and bare) or (gross and bare) or bare:
+    if operating and (gross or bare):
         return "ambiguous"
     if operating:
         return "operating"
+    if gross and bare:
+        return "ambiguous"
     if gross:
+        return "gross"
+    if bare:
+        return "ambiguous"
+    return "none"
+
+
+def profit_claim_kind(text: str) -> str:
+    """Classify a caption. An operating claim survives a denial in another sentence."""
+    kinds = {_clause_kind(clause) for clause in _clauses(text)}
+    if "operating" in kinds:
+        return "operating"
+    if "ambiguous" in kinds:
+        return "ambiguous"
+    if "gross" in kinds:
         return "gross"
     return "none"
 
 
 def negative_result_called_profit(operating_result: Decimal | None, texts: list[str]) -> bool:
-    """Block only an operating-profit claim against a negative operating result.
+    """Block a current operating-profit claim against a negative operating result.
 
-    Gross profit beside an operating loss is a different metric and is not
-    blocked here. Ambiguous wording is left for the gate to send to review.
+    A prior-period denial does not hide that claim. Gross profit is a different
+    metric and is not blocked here. Ambiguous wording is left for review.
     """
     if operating_result is None or operating_result >= 0:
         return False
@@ -306,7 +339,12 @@ class Publish(Exercise):
     def evaluate(self):
         mismatches = [f.name for f in self.figures if f.model_version != self.model_version]
         blocks = self.critical_findings + [f"Model version mismatch in {m}" for m in mismatches]
-        wording = [self.recommendation, *self.limitations, *(figure.name for figure in self.figures)]
+        wording = [
+            self.title,
+            self.recommendation,
+            *self.limitations,
+            *(figure.name for figure in self.figures),
+        ]
         if negative_result_called_profit(self.operating_result, wording):
             blocks.append("Negative operating result described as profit")
         unverified_units = set()

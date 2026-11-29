@@ -3,7 +3,8 @@
 import pytest
 from procedure_support import load_script
 
-from venturelab.skill_tools import execute_skill, skill_input_example
+from venturelab.skill_tools import execute_skill, run_local_skill, skill_input_example
+from venturelab.skills import SkillRegistry
 
 
 def _trial(**overrides):
@@ -131,10 +132,13 @@ def test_a_laboratory_trial_does_not_clear_an_incomplete_deployment():
             "source": None,
         },
     ]
-    output = execute_skill("venturelab-feasibility", data)
+    registry = SkillRegistry.load()
+    result = run_local_skill(registry, registry.pin("venturelab-feasibility"), data)
+    output = result["output"]
     assert output["comparable_field_records"] == 0
     assert output["evidence_outcome"] == "insufficient_evidence"
     assert output["unresolved_questions"]
+    assert result["result"]["status"] == "partial"
 
 
 def test_empty_or_invalid_trials_do_not_invent_a_measurement():

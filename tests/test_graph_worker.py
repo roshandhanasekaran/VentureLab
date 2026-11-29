@@ -203,6 +203,21 @@ def test_old_completed_default_reopens_read_only_with_original_thread_and_policy
     assert Workflow(db).events(before["run_id"]) == old_events
 
 
+def test_unfinished_run_detects_a_changed_gate_helper_without_a_new_registry(tmp_path, monkeypatch):
+    from venturelab.skill_tools import gates
+
+    database, checkpoints = tmp_path / "app.sqlite", tmp_path / "cursor.sqlite"
+    before = asyncio.run(run_graph_fixture(database, checkpoints, require_human=True))
+    assert before["waiting_for_input"] is True
+    events = Workflow(database).events(before["run_id"])
+    pins = SkillRegistry.load().pins
+    monkeypatch.setattr(gates, "gate_implementation_pin", lambda: "0" * 64)
+    with pytest.raises(Conflict, match="original pinned inputs and skills"):
+        asyncio.run(run_graph_fixture(database, checkpoints, require_human=True))
+    assert SkillRegistry.load().pins == pins
+    assert Workflow(database).events(before["run_id"]) == events
+
+
 def test_unfinished_old_fixture_keeps_human_gate_and_refuses_new_procedures(tmp_path, monkeypatch):
     db, checkpoints, before = _prior_fixture(tmp_path, monkeypatch, require_human=True)
     assert before["waiting_for_input"] is True

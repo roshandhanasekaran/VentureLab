@@ -454,15 +454,25 @@ def _historical_fixture(database, run_id, requested, answer):
             return None  # Normal admission and drive retain all current-version checks.
         stored = json.loads(run["policy"])
 
-        # Only bundled inputs and skill pins may drift on a historical fixture.
-        # All caller-selected policy, project and graph topology still have to match.
+        # Caller-selected policy must match. Procedure pins and the gate identity
+        # may be absent or different on a completed fixture from an older release.
+        # An unfinished run stays fenced to the policy that admitted it.
         def settings(policy):
-            return {k: v for k, v in policy.items() if k not in {"source_hash", "skills"}}
+            return {
+                key: value
+                for key, value in policy.items()
+                if key not in {"source_hash", "skills", "gate_version", "gate_pin"}
+            }
 
+        procedure_changed = (
+            stored.get("skills") != requested["skills"]
+            or stored.get("gate_version") != requested.get("gate_version")
+            or stored.get("gate_pin") != requested.get("gate_pin")
+        )
         if (
             _digest(stored) != run["seed"]
             or settings(stored) != settings(requested)
-            or stored["skills"] == requested["skills"]
+            or not procedure_changed
             or run["mode"] != "fixture"
             or run["project_id"] != "predictive-building-controls"
             or run["profile"] != "commercial-v1"

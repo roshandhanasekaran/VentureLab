@@ -81,6 +81,14 @@ def test_tracking_links_collapse_path_case_stays_distinct_and_an_untied_repost_i
     ]
     separated = execute_skill("venturelab-signals", {"fixture": True, "posts": paths})
     assert separated["origin_count"] == 2
+    videos = [
+        _post("AbC123", "promotional", link="https://videos.example/watch?v=AbC123"),
+        _post("abc123", "first_hand", link="https://videos.example/watch?v=abc123"),
+    ]
+    assert execute_skill("venturelab-signals", {"fixture": True, "posts": videos})["origin_count"] == 2
+    assert screen.canonical_link("https://videos.example/watch?v=AbC123") != screen.canonical_link(
+        "https://videos.example/watch?v=abc123"
+    )
     assert screen.canonical_link("https://Example.org/Controls") != screen.canonical_link(
         "https://example.org/controls"
     )

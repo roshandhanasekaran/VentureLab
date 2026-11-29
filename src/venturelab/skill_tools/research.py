@@ -140,7 +140,7 @@ class Signals(Exercise):
         summary = independent_origins([post.model_dump() for post in self.posts])
         clusters = defaultdict(set)
         for post in self.posts:
-            clusters[post.theme].add(post.origin.strip().casefold())
+            clusters[post.theme].add(post.origin.strip())
         return {
             "capture_count": summary["capture_count"],
             "origin_count": summary["origin_count"],

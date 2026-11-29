@@ -49,6 +49,26 @@ def test_matching_fixture_is_a_draft_packet_not_a_rendered_file():
     assert screen.loss_called_profit(Decimal("-33300"), "Operating loss with a cash increase") is False
 
 
+def test_title_and_current_claim_stay_blocked_when_an_earlier_sentence_denies_profit():
+    titled = skill_input_example("venturelab-publish")
+    titled["operating_result"] = "-33300"
+    titled["title"] = "We achieved operating profit"
+    blocked = _run(titled)
+    assert blocked["output"]["status"] == "blocked"
+    assert blocked["result"]["status"] == "partial"
+    split = skill_input_example("venturelab-publish")
+    split["operating_result"] = "-33300"
+    split["recommendation"] = "Last year was not a profit. We achieved operating profit."
+    assert _run(split)["output"]["status"] == "blocked"
+    gross = skill_input_example("venturelab-publish")
+    gross["operating_result"] = "-33300"
+    gross["title"] = "Gross profit"
+    gross["recommendation"] = "Gross profit is 14400 beside the operating loss."
+    drafted = _run(gross)
+    assert drafted["output"]["status"] == "draft"
+    assert drafted["result"]["status"] == "succeeded"
+
+
 def test_operating_profit_is_blocked_and_gross_profit_is_reviewed():
     loss = skill_input_example("venturelab-publish")
     loss["operating_result"] = "-33300"

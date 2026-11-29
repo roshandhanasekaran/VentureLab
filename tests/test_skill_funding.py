@@ -115,6 +115,7 @@ def test_programmes_and_valuations_do_not_invent_amounts():
     assert screen.programme_status(paid)["committed_amount"] == "10000"
     assert screen.programme_status(paid)["classification"] == "receipt"
     covered = skill_input_example("venturelab-funding")
+    covered["project_id"] = "project-1"
     covered["opening_cash"] = "0"
     covered["minimum_buffer"] = "0"
     covered["milestones"] = [{"month": 1, "objective": "Pilot", "cost": "5000", "committed_receipts": "5000"}]
@@ -122,7 +123,41 @@ def test_programmes_and_valuations_do_not_invent_amounts():
     funded = execute_skill("venturelab-funding", covered)
     assert funded["evidence_outcome"] == "calculated"
     assert Decimal(funded["schedule"][0]["closing_cash"]) == 0
+    assert Decimal(funded["peak_unfunded_need"]) == 0
     assert Decimal(funded["unverified_committed"]) == 0
+    bogus = skill_input_example("venturelab-funding")
+    bogus["project_id"] = "project-1"
+    bogus["opening_cash"] = "0"
+    bogus["minimum_buffer"] = "0"
+    bogus["milestones"] = [{"month": 1, "objective": "Pilot", "cost": "5000", "committed_receipts": "5000"}]
+    bogus["programmes"] = [
+        {
+            "name": "Innovate UK",
+            "status": "received",
+            "amount": "lots",
+            "evidence_id": "receipt:2",
+            "access_status": "accessible",
+            "project_id": "other-project",
+            "version": "1",
+            "received_on": "yesterday",
+        }
+    ]
+    refused = execute_skill("venturelab-funding", bogus)
+    assert refused["evidence_outcome"] == "insufficient_evidence"
+    assert Decimal(refused["schedule"][0]["closing_cash"]) == Decimal("-5000")
+    assert Decimal(refused["peak_unfunded_need"]) == Decimal("5000")
+    blocked_cash = skill_input_example("venturelab-funding")
+    blocked_cash["project_id"] = "project-1"
+    blocked_cash["opening_cash"] = "0"
+    blocked_cash["minimum_buffer"] = "0"
+    blocked_cash["milestones"] = [
+        {"month": 1, "objective": "Pilot", "cost": "5000", "committed_receipts": "5000"}
+    ]
+    blocked_cash["programmes"] = [{**paid, "access_status": "blocked"}]
+    blocked_out = execute_skill("venturelab-funding", blocked_cash)
+    assert blocked_out["evidence_outcome"] == "insufficient_evidence"
+    assert Decimal(blocked_out["schedule"][0]["closing_cash"]) == Decimal("-5000")
+    assert Decimal(blocked_out["peak_unfunded_need"]) == Decimal("5000")
     assert screen.valuation(None)["value"] is None
     assert (
         screen.valuation(

@@ -66,13 +66,13 @@ def _keys(post: dict) -> list[str]:
     keys = []
     origin = post.get("origin")
     if isinstance(origin, str) and origin.strip():
-        keys.append("origin:" + origin.strip().casefold())
+        keys.append("origin:" + origin.strip())
     upstream = post.get("upstream_origin")
     if isinstance(upstream, str) and upstream.strip():
-        keys.append("upstream:" + upstream.strip().casefold())
+        keys.append("upstream:" + upstream.strip())
     fingerprint = post.get("content_fingerprint")
     if isinstance(fingerprint, str) and fingerprint.strip():
-        keys.append("fingerprint:" + fingerprint.strip().casefold())
+        keys.append("fingerprint:" + fingerprint.strip())
     if post.get("kind") != "repost":
         url = _url_key(post)
         if url:
@@ -117,7 +117,7 @@ def independent_origins(posts: list[dict]) -> dict:
             "reason": "Reposts have no upstream identity. Wrapper URLs are not separate origins.",
         }
     substantive_origins = {
-        post["origin"].strip().casefold()
+        post["origin"].strip()
         for post in readable
         if post.get("kind") != "repost" and isinstance(post.get("origin"), str) and post["origin"].strip()
     }
@@ -137,8 +137,7 @@ def independent_origins(posts: list[dict]) -> dict:
                 isinstance(post.get("content_fingerprint"), str) and bool(post["content_fingerprint"].strip())
             )
             shares_origin = (
-                isinstance(post.get("origin"), str)
-                and post["origin"].strip().casefold() in substantive_origins
+                isinstance(post.get("origin"), str) and post["origin"].strip() in substantive_origins
             )
             shares_url = _url_key(post) in substantive_urls
             if not linked and not shares_origin and not shares_url:

@@ -1,5 +1,6 @@
 """Registered gates run inside the executor. Skill scripts are pinned data, not code."""
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -20,6 +21,22 @@ ROOT = Path(__file__).resolve().parents[1]
 def _cli(*args):
     exe = Path(sys.executable).with_name("venturelab")
     return subprocess.run([exe, *args], check=True, capture_output=True, text=True)
+
+
+def test_gate_pin_names_the_helper_modules():
+    from venturelab.skill_tools import gates
+
+    root = Path(gates.__file__).resolve().parent
+    payload = b"".join(
+        f"venturelab/skill_tools/{name}".encode()
+        + b"\0"
+        + hashlib.sha256((root / name).read_bytes()).digest()
+        for name in ("gates.py", "origin.py", "decisions.py")
+    )
+    assert gates.gate_implementation_pin() == hashlib.sha256(payload).hexdigest()
+    origin = (root / "origin.py").read_bytes()
+    mutated = payload.replace(hashlib.sha256(origin).digest(), hashlib.sha256(origin + b"\n").digest(), 1)
+    assert hashlib.sha256(mutated).hexdigest() != gates.gate_implementation_pin()
 
 
 def test_cli_known_good_market_and_false_positive_conflict(tmp_path):

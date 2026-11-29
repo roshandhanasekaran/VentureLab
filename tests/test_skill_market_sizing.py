@@ -139,6 +139,18 @@ def test_same_scenario_values_do_not_create_a_spread_and_assumptions_can_be_labe
     assert conditional["unresolved_questions"]
 
 
+def test_one_unrelated_source_does_not_clear_the_other_market_inputs():
+    labelled = skill_input_example("venturelab-market-sizing")
+    labelled["input_sources"] = {"note": "source:unrelated-brochure"}
+    labelled["alternatives"] = ["Manual heating schedules"]
+    output = execute_skill("venturelab-market-sizing", labelled)
+    assert output["annual_som_run_rate"] == "57600"
+    assert output["evidence_outcome"] == "insufficient_evidence"
+    assert "total_units" in " ".join(output["unresolved_questions"])
+    assert "annual_price" in " ".join(output["unresolved_questions"])
+    assert "conversion" in " ".join(output["unresolved_questions"])
+
+
 def test_helper_floor_matches_market_size_below_a_rounded_integer():
     from decimal import localcontext
 

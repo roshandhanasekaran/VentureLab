@@ -4,7 +4,8 @@ Skill scripts are review data. This module does not load or execute them.
 """
 
 import hashlib
-from decimal import Decimal
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from venturelab.skill_tools.decisions import profit_claim_kind
@@ -14,9 +15,54 @@ GATE_VERSION = "1"
 _BLOCKING = frozenset({"insufficient_evidence", "conflict", "blocked"})
 
 
+_GATE_FILES = ("gates.py", "origin.py", "decisions.py")
+_MARKET_INPUTS = (
+    "total_units",
+    "serviceable_units",
+    "channel_reach",
+    "sales_capacity",
+    "deployment_capacity",
+    "annual_price",
+    "conversion",
+)
+
+
 def gate_implementation_pin() -> str:
-    """SHA-256 of this module. Recovery compares it with the pin stored at admission."""
-    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    """Hash the registered gate and the helpers whose bytes change its decisions.
+
+    The digest names each module path, so a change in origin grouping or profit
+    wording moves the pin even when this file is unchanged.
+    """
+    root = Path(__file__).resolve().parent
+    payload = b"".join(
+        f"venturelab/skill_tools/{name}".encode()
+        + b"\0"
+        + hashlib.sha256((root / name).read_bytes()).digest()
+        for name in _GATE_FILES
+    )
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _receipt_amount(value: object) -> Decimal | None:
+    if isinstance(value, bool) or not isinstance(value, (str, Decimal)):
+        return None
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        return None
+    if not amount.is_finite() or amount < 0:
+        return None
+    return amount
+
+
+def _iso_date(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return False
+    return parsed.isoformat() == value
 
 
 def traceable_reference(label: object) -> bool:
@@ -50,11 +96,12 @@ def programme_cash(record: dict) -> dict:
         return {**empty, "outcome": "not_cash", "classification": "commitment"}
     if status != "received":
         return {**empty, "outcome": "insufficient_evidence", "missing": ["status"]}
-    missing = [
-        field
-        for field in ("project_id", "version", "received_on", "evidence_id", "amount")
-        if not record.get(field)
-    ]
+    amount = _receipt_amount(record.get("amount"))
+    missing = [field for field in ("project_id", "version", "evidence_id") if not record.get(field)]
+    if amount is None:
+        missing.append("amount")
+    if not _iso_date(record.get("received_on")):
+        missing.append("received_on")
     if record.get("access_status") != "accessible":
         missing.append("access_status")
     if missing:
@@ -62,21 +109,23 @@ def programme_cash(record: dict) -> dict:
     return {
         "outcome": "received",
         "eligible": None,
-        "committed_amount": record.get("amount"),
+        "committed_amount": format(amount, "f"),
         "slot": "committed_receipts",
-        "cash_amount": record.get("amount"),
+        "cash_amount": format(amount, "f"),
         "missing": [],
         "classification": "receipt",
     }
 
 
-def evidenced_receipt_total(programmes: list[dict]) -> Decimal:
-    """Sum receipt amounts that programme_cash classifies as received cash."""
+def evidenced_receipt_total(programmes: list[dict], *, project_id: str | None = None) -> Decimal:
+    """Sum received amounts scoped to one project. Other projects and bad records add nothing."""
+    if not project_id:
+        return Decimal(0)
     total = Decimal(0)
     for programme in programmes:
         cash = programme_cash(programme)
-        if cash["classification"] == "receipt" and cash["cash_amount"] is not None:
-            total += Decimal(str(cash["cash_amount"]))
+        if cash["classification"] == "receipt" and programme.get("project_id") == project_id:
+            total += Decimal(cash["cash_amount"])
     return total
 
 
@@ -143,17 +192,19 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
         return _result("gap", questions=["Which measurement was taken in a customer deployment?"])
     if skill_id == "venturelab-market-sizing":
         labels = payload.get("input_sources") or {}
-        if labels and any(not traceable_reference(labels.get(name)) for name in labels):
+        unbound = [name for name in _MARKET_INPUTS if not traceable_reference(labels.get(name))]
+        if labels and unbound:
             return _result(
                 "insufficient_evidence",
                 [
                     {
-                        "code": "empty_source_label",
+                        "code": "unbound_market_input",
                         "severity": "critical",
-                        "message": "A source or assumption label has no id.",
+                        "message": f"{name} has no source or assumption id.",
                     }
+                    for name in unbound
                 ],
-                ["Which source or assumption id supports each market input?"],
+                [f"Which source or assumption id supports {name}?" for name in unbound],
             )
         if not output.get("alternatives"):
             return _result("gap", questions=["What is the current workaround or adjacent alternative?"])
@@ -255,7 +306,9 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
             (Decimal(str(item.get("committed_receipts") or 0)) for item in payload.get("milestones") or []),
             Decimal(0),
         )
-        if committed > evidenced_receipt_total(payload.get("programmes") or []):
+        if committed > evidenced_receipt_total(
+            payload.get("programmes") or [], project_id=payload.get("project_id")
+        ):
             issues.append(
                 {
                     "code": "unverified_cash",
@@ -293,7 +346,11 @@ def evidence_gate(skill_id: str, payload: dict, output: dict) -> dict:
                 ],
                 ["Which limitations and figures belong in the packet?"],
             )
-        texts = [packet.get("recommendation") or "", *(packet.get("limitations") or [])]
+        texts = [
+            packet.get("title") or "",
+            packet.get("recommendation") or "",
+            *(packet.get("limitations") or []),
+        ]
         kinds = {profit_claim_kind(text) for text in texts}
         questions = []
         if "ambiguous" in kinds:
