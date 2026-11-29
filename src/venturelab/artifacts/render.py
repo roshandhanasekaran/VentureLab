@@ -94,29 +94,162 @@ def write_workbook(path: Path, customer: dict, vendor: dict, fictional: bool) ->
     customer_sheet = book.add_worksheet("Customer Value")
     customer_sheet.write(0, 0, "Metric", header)
     customer_sheet.write(0, 1, "Formula", header)
-    customer_sheet.write(1, 0, "Addressable annual bill")
-    customer_sheet.write_formula(1, 1, "=Inputs!B3*Inputs!B4", money)
-    customer_sheet.write(2, 0, "Gross annual saving")
-    customer_sheet.write_formula(2, 1, "=B2*Inputs!B5", money)
-    customer_sheet.write(3, 0, "Recurring annual net saving")
-    customer_sheet.write_formula(3, 1, "=B3-Inputs!B6-Inputs!B7", money)
-    customer_sheet.write(4, 0, "First-year net benefit")
-    customer_sheet.write_formula(4, 1, "=B4-Inputs!B8", money)
-    customer_sheet.write(5, 0, "First-year costs")
-    customer_sheet.write_formula(5, 1, "=Inputs!B6+Inputs!B7+Inputs!B8", money)
-    customer_sheet.write(6, 0, "First-year ROI")
-    customer_sheet.write_formula(6, 1, '=IF(B6=0,"",B5/B6)')
-    customer_sheet.write(7, 0, "Simple payback months")
-    customer_sheet.write_formula(7, 1, '=IF(B4<=0,"no_payback",Inputs!B8/B4*12)')
+    bill = Decimal(str(customer["total_energy_bill_gbp"]))
+    share = Decimal(str(customer["addressable_share"]))
+    reduction = Decimal(str(customer["reduction_on_addressable"]))
+    subscription = Decimal(str(customer["annual_subscription_gbp"]))
+    maintenance = Decimal(str(customer["annual_maintenance_gbp"]))
+    installation = Decimal(str(customer["installation_gbp"]))
+    addressable = bill * share
+    gross = addressable * reduction
+    recurring = gross - subscription - maintenance
+    benefit = recurring - installation
+    costs = subscription + maintenance + installation
+    roi = "" if costs == 0 else benefit / costs
+    payback: Decimal | str = "no_payback" if recurring <= 0 else installation / recurring * 12
 
-    for name in ("Sales", "Revenue", "Costs", "Cash Flow", "Scenarios", "Dashboard", "Checks"):
-        sheet = book.add_worksheet(name)
-        sheet.write(0, 0, name, header)
+    def formula(sheet, row: int, col: int, expression: str, value: Decimal | str | int, fmt=None) -> None:
+        if isinstance(value, Decimal):
+            cached: float | str | int = float(value)
+        else:
+            cached = value
+        sheet.write_formula(row, col, expression, fmt, cached)
+
+    formula(customer_sheet, 1, 1, "=Inputs!B3*Inputs!B4", addressable, money)
+    customer_sheet.write(1, 0, "Addressable annual bill")
+    formula(customer_sheet, 2, 1, "=B2*Inputs!B5", gross, money)
+    customer_sheet.write(2, 0, "Gross annual saving")
+    formula(customer_sheet, 3, 1, "=B3-Inputs!B6-Inputs!B7", recurring, money)
+    customer_sheet.write(3, 0, "Recurring annual net saving")
+    formula(customer_sheet, 4, 1, "=B4-Inputs!B8", benefit, money)
+    customer_sheet.write(4, 0, "First-year net benefit")
+    formula(customer_sheet, 5, 1, "=Inputs!B6+Inputs!B7+Inputs!B8", costs, money)
+    customer_sheet.write(5, 0, "First-year costs")
+    formula(customer_sheet, 6, 1, '=IF(B6=0,"",B5/B6)', roi)
+    customer_sheet.write(6, 0, "First-year ROI")
+    formula(customer_sheet, 7, 1, '=IF(B4<=0,"no_payback",Inputs!B8/B4*12)', payback)
+    customer_sheet.write(7, 0, "Simple payback months")
+
+    vendor_rows = [
+        (10, "new_sites_per_month", int(vendor["new_sites_per_month"])),
+        (11, "prepaid_subscription_gbp", Decimal(str(vendor["prepaid_subscription_gbp"]))),
+        (12, "monthly_earn_gbp", Decimal(str(vendor["monthly_earn_gbp"]))),
+        (13, "installation_fee_gbp", Decimal(str(vendor["installation_fee_gbp"]))),
+        (14, "installation_direct_cost_gbp", Decimal(str(vendor["installation_direct_cost_gbp"]))),
+        (15, "recurring_direct_cost_gbp", Decimal(str(vendor["recurring_direct_cost_gbp"]))),
+        (16, "cac_per_new_site_gbp", Decimal(str(vendor["cac_per_new_site_gbp"]))),
+        (17, "fixed_opex_per_month_gbp", Decimal(str(vendor["fixed_opex_per_month_gbp"]))),
+        (18, "opening_cash_gbp", Decimal(str(vendor["opening_cash_gbp"]))),
+    ]
+    for row, label, value in vendor_rows:
+        inputs.write(row, 0, label)
+        inputs.write_number(row, 1, float(value))
+
+    sales = book.add_worksheet("Sales")
+    revenue = book.add_worksheet("Revenue")
+    cost_sheet = book.add_worksheet("Costs")
+    cash = book.add_worksheet("Cash Flow")
+    scenarios = book.add_worksheet("Scenarios")
+    dashboard = book.add_worksheet("Dashboard")
+    checks = book.add_worksheet("Checks")
+    for sheet, title in (
+        (sales, "Sales"),
+        (revenue, "Revenue"),
+        (cost_sheet, "Costs"),
+        (cash, "Cash Flow"),
+        (scenarios, "Scenarios"),
+        (dashboard, "Dashboard"),
+        (checks, "Checks"),
+    ):
+        sheet.write(0, 0, title, header)
         if fictional:
             sheet.write(1, 0, f"{DEMO_LABEL} fictional scenario")
-    book.get_worksheet_by_name("Checks").write_formula(3, 0, '=IF(B4<=0,"no_payback","check")')
+
+    sites = Decimal(int(vendor["new_sites_per_month"]))
+    prepaid = Decimal(str(vendor["prepaid_subscription_gbp"]))
+    monthly_earn = Decimal(str(vendor["monthly_earn_gbp"]))
+    fee = Decimal(str(vendor["installation_fee_gbp"]))
+    install_cost = Decimal(str(vendor["installation_direct_cost_gbp"]))
+    unit_cost = Decimal(str(vendor["recurring_direct_cost_gbp"]))
+    cac = Decimal(str(vendor["cac_per_new_site_gbp"]))
+    opex = Decimal(str(vendor["fixed_opex_per_month_gbp"]))
+    balance = Decimal(str(vendor["opening_cash_gbp"]))
+    deferred = Decimal(0)
+    active = Decimal(0)
+    for index in range(12):
+        row = 4 + index
+        excel = row + 1
+        previous = excel - 1
+        active += sites
+        receipts = sites * prepaid
+        earned = active * monthly_earn
+        installation_revenue = sites * fee
+        deferred = deferred + receipts - earned
+        recurring_cost = active * unit_cost
+        installation_paid = sites * install_cost
+        acquisition = sites * cac
+        inflow = receipts + installation_revenue
+        outflow = recurring_cost + installation_paid + acquisition + opex
+        closing_cash = balance + inflow - outflow
+        if index == 0:
+            formula(sales, row, 0, "=1", index + 1)
+            formula(sales, row, 3, f"=B{excel}", active)
+            formula(cash, row, 1, "=Inputs!$B$19", balance, money)
+            formula(revenue, row, 4, f"=B{excel}-C{excel}", deferred, money)
+        else:
+            formula(sales, row, 0, f"=A{previous}+1", index + 1)
+            formula(sales, row, 3, f"=D{previous}+B{excel}-C{excel}", active)
+            formula(cash, row, 1, f"=E{previous}", balance, money)
+            formula(revenue, row, 4, f"=E{previous}+B{excel}-C{excel}", deferred, money)
+        formula(sales, row, 1, "=Inputs!$B$11", sites)
+        formula(sales, row, 2, "=0", 0)
+        formula(sales, row, 4, f"=D{excel}", active)
+        formula(revenue, row, 1, f"=Sales!B{excel}*Inputs!$B$12", receipts, money)
+        formula(revenue, row, 2, f"=Sales!E{excel}*Inputs!$B$13", earned, money)
+        formula(revenue, row, 3, f"=Sales!B{excel}*Inputs!$B$14", installation_revenue, money)
+        formula(cost_sheet, row, 1, f"=Sales!E{excel}*Inputs!$B$16", recurring_cost, money)
+        formula(cost_sheet, row, 2, f"=Sales!B{excel}*Inputs!$B$15", installation_paid, money)
+        formula(cost_sheet, row, 3, f"=Sales!B{excel}*Inputs!$B$17", acquisition, money)
+        formula(cost_sheet, row, 4, "=Inputs!$B$18", opex, money)
+        formula(cash, row, 2, f"=Revenue!B{excel}+Revenue!D{excel}", inflow, money)
+        formula(cash, row, 3, f"=Costs!B{excel}+Costs!C{excel}+Costs!D{excel}+Costs!E{excel}", outflow, money)
+        formula(cash, row, 4, f"=B{excel}+C{excel}-D{excel}", closing_cash, money)
+        balance = closing_cash
+
+    scenario_rates = (Decimal("0.10"), Decimal("0.20"), Decimal("0.25"))
+    for offset, rate in enumerate(scenario_rates):
+        row = 1 + offset
+        excel = row + 1
+        scenario_gross = bill * share * rate
+        scenario_recurring = scenario_gross - subscription - maintenance
+        scenario_benefit = scenario_recurring - installation
+        scenario_payback: Decimal | str = (
+            "no_payback" if scenario_recurring <= 0 else installation / scenario_recurring * 12
+        )
+        scenarios.write_number(row, 0, float(rate))
+        formula(scenarios, row, 1, f"=Inputs!$B$3*Inputs!$B$4*A{excel}", scenario_gross, money)
+        formula(scenarios, row, 2, f"=B{excel}-Inputs!$B$6-Inputs!$B$7", scenario_recurring, money)
+        formula(scenarios, row, 3, f"=C{excel}-Inputs!$B$8", scenario_benefit, money)
+        formula(scenarios, row, 4, f'=IF(C{excel}<=0,"no_payback",Inputs!$B$8/C{excel}*12)', scenario_payback)
+
+    formula(dashboard, 1, 1, "='Customer Value'!B3", gross, money)
+    dashboard.write(1, 0, "Gross annual saving")
+    formula(dashboard, 2, 1, "=SUM(Revenue!C5:C16)", sum_placeholder(vendor), money)
+    dashboard.write(2, 0, "Earned subscription, year one")
+    formula(dashboard, 3, 1, "='Cash Flow'!E16", balance, money)
+    dashboard.write(3, 0, "Closing cash")
+
+    check_value = "no_payback" if recurring <= 0 else "check"
+    formula(checks, 3, 0, '=IF(\'Customer Value\'!B4<=0,"no_payback","check")', check_value)
+    formula(checks, 3, 1, "='Customer Value'!B4", recurring, money)
     book.close()
     return inspect_workbook_formulas(path)
+
+
+def sum_placeholder(vendor: dict) -> Decimal:
+    sites = Decimal(int(vendor["new_sites_per_month"]))
+    earn = Decimal(str(vendor["monthly_earn_gbp"]))
+    return sum((sites * month * earn for month in range(1, 13)), Decimal(0))
 
 
 def inspect_workbook_formulas(path: Path) -> str:
@@ -144,6 +277,21 @@ def inspect_workbook_formulas(path: Path) -> str:
         "Checks",
     }
     if not required.issubset(set(book.sheetnames)):
+        return "failed"
+    formula_sheets = ("Sales", "Revenue", "Costs", "Cash Flow", "Scenarios", "Dashboard", "Checks")
+    for name in formula_sheets:
+        found = False
+        for row in book[name].iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    found = True
+                    break
+            if found:
+                break
+        if not found:
+            return "failed"
+    check = book["Checks"]["A4"].value
+    if not isinstance(check, str) or "Customer Value" not in check:
         return "failed"
     return "passed"
 

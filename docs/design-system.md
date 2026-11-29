@@ -14,7 +14,7 @@ Tokens, set as CSS variables in `apps/web/src/index.css`:
 | Primary action | `#0F766E` |
 | Border | `#E2E8F0` |
 
-The sidebar is 248px from the `md` breakpoint. Below that, navigation is a sheet. The header is 64px and holds the project switcher, search, the DEMO / FIXTURE badge when the selected project is fixture data, and a Paid API off badge. Monetary figures use tabular numbers.
+The sidebar is 248px from the `md` breakpoint. Below that, navigation is a sheet. The header is 64px and holds the project switcher, search, the DEMO / FIXTURE badge when the selected project or its latest run is fixture data, and a Paid API badge driven by `capabilities.paid_api_enabled`. Monetary figures use tabular numbers.
 
 Dark mode follows the `class` on the document root and is toggled from the header. History and project records stay in SQLite. The theme preference is a browser preference through `next-themes`.
 

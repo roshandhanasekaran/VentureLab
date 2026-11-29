@@ -4,16 +4,16 @@ from decimal import Decimal
 
 import pytest
 
-from venturelab.errors import AdapterDisabled, BlockedUrl, FixtureResearchRejected
-from venturelab.research.adapters import ADAPTERS, all_capabilities
-from venturelab.research.http_guard import assert_public_url
-from venturelab.review.rules import (
+from venturelab.appkit.rules import (
     grant_used_as_total_cost,
     independent_origin_count,
     reject_if_fixture_presented_as_research,
     reject_interview_classification,
     scope_date_mismatch,
 )
+from venturelab.errors import AdapterDisabled, BlockedUrl, FixtureResearchRejected
+from venturelab.research.adapters import ADAPTERS, all_capabilities
+from venturelab.research.http_guard import assert_public_url
 from venturelab.settings import Settings
 
 

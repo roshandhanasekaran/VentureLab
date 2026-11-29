@@ -273,7 +273,9 @@ class JobRow(Base):
 
 
 class ProviderRequestRow(Base):
-    __tablename__ = "provider_requests"
+    """Imported usage notes for the dashboard. Not Astra's CostLedger table."""
+
+    __tablename__ = "app_provider_requests"
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     task_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
@@ -285,17 +287,6 @@ class ProviderRequestRow(Base):
     reserved_usd: Mapped[str | None] = mapped_column(String(40), nullable=True)
     actual_usd: Mapped[str | None] = mapped_column(String(40), nullable=True)
     cost_state: Mapped[str] = mapped_column(String(20), default="none")
-    created_at: Mapped[str] = mapped_column(String(40))
-
-
-class CostReservationRow(Base):
-    __tablename__ = "cost_reservations"
-
-    id: Mapped[str] = mapped_column(String(40), primary_key=True)
-    run_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
-    provider_request_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    amount_usd: Mapped[str] = mapped_column(String(40))
-    state: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[str] = mapped_column(String(40))
 
 

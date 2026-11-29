@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     max_source_pages_per_task: int = 15
     max_model_calls_per_task: int = 8
     request_timeout_seconds: int = 60
-    app_db: str = "./data/venturelab.sqlite"
+    app_db: str = "./data/venturelab-app.sqlite"
     checkpoint_db: str = "./data/checkpoints.sqlite"
     data_root: str = "./data"
     bind_host: str = "127.0.0.1"
@@ -54,9 +54,7 @@ class Settings(BaseSettings):
     xai_model: str = Field(default="", validation_alias="XAI_MODEL")
     xai_api_key: str = Field(default="", validation_alias="XAI_API_KEY")
     grok_routine_webhook_url: str = Field(default="", validation_alias="GROK_ROUTINE_WEBHOOK_URL")
-    grok_routine_webhook_secret: str = Field(
-        default="", validation_alias="GROK_ROUTINE_WEBHOOK_SECRET"
-    )
+    grok_routine_webhook_secret: str = Field(default="", validation_alias="GROK_ROUTINE_WEBHOOK_SECRET")
     github_token: str = Field(default="", validation_alias="GITHUB_TOKEN")
     openalex_api_key: str = Field(default="", validation_alias="OPENALEX_API_KEY")
     crossref_mailto: str = Field(default="", validation_alias="CROSSREF_MAILTO")
@@ -91,9 +89,11 @@ class Settings(BaseSettings):
         """Configured secret strings, used only by the leak scanner and redaction."""
         values = [
             self.xai_api_key,
+            self.grok_routine_webhook_url,
             self.grok_routine_webhook_secret,
             self.github_token,
             self.openalex_api_key,
+            self.crossref_mailto,
             self.reddit_client_secret,
             self.linkedin_access_token,
             self.youtube_api_key,

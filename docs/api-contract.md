@@ -28,3 +28,26 @@ Use `SkillRegistry.load().pins` to enumerate installed procedures with their ver
 For a skill-aware assisted bundle, pass the exact admitted tuple to `native_manifest(..., skill_pins=pins)`. At export, pass the same `skill_pins` and installed `registry`. The archive includes the selected `procedure/SKILL.md`; its SHA-256 must match the trusted pin in the root manifest. Older source-only task packages keep their original wire format.
 
 `run_graph_fixture` is the offline exercise entry point. `admit_api_graph` pins a separately authorised source hash, tool scope and output ceiling for an API-mode run. `run_api_graph` takes an application-owned adapter, the business workflow and a different checkpoint database. Adapter preparation is side-effect-free. Sending uses the durable grant once. Lookup reconciles the existing intent with a trusted response. The bounded text protocol and receipt/cost validation are exercised with a counted synthetic transport. The application adapter owns authorised source selection, current prices, authenticated networking and the live capability checks.
+
+## HTTP routes on this branch
+
+The table above is still the core mapping. These are the routes the FastAPI service actually registers, and how each one relates to that mapping. Release 1 is the first group. Release 2 routes stay in the service and are labelled as such in the shell.
+
+| Route | Release | Core call today |
+| --- | --- | --- |
+| `GET /api/health`, `GET /api/session`, `GET /api/capabilities` | 1 | Application. Capabilities report `paid_api_enabled` from settings. |
+| `GET/POST/PATCH /api/projects`, documents, sources | 1 | Application CRUD and file extraction. |
+| `POST /api/projects/{id}/runs` | 1 | `Workflow.admit` on the app database, then the dashboard planner queue. Response includes `core_snapshot`. |
+| `GET /api/runs/{id}/events/history` | 1 | Dashboard `run_events`, plus `core_events` from `Workflow.events`. The cursors are separate. |
+| `GET /api/runs/{id}/events` | 1 | SSE transport over the dashboard event log. `Last-Event-ID` skips that cursor. It does not replace `Workflow.events`. |
+| `POST /api/runs/{id}/pause`, `resume`, `cancel` | 1 | Dashboard run row. Not yet `Workflow.control`. |
+| `GET /api/tasks/{id}/export`, `POST /api/tasks/{id}/results` | 1 | Dashboard ZIP and import. Not yet `export_native_task` / `import_native_result`. See `docs/DECISIONS_FOR_CODEX.md`. |
+| `POST /api/projects/{id}/assumptions`, `POST /api/projects/{id}/finance/calculate` | 1 | `customer_value`, `customer_scenarios`, `vendor_forecast`. Assumption rows are the app table, not `RevisionStore`. |
+| `GET /api/costs` | 1 | `CostLedger.summary` for the UTC month. Known, held, and uncertain ticks are separate. Native usage is not reported as zero. |
+| `GET /api/history`, findings, artifacts, search, preferences, claims | 1 | Application view models and files. |
+| `POST /api/demo/seed` | 1 | Fixture case. Creates a project and admits an example run. |
+| `GET/POST /api/projects/{id}/signals`, `POST /api/providers/{id}/probe` | 2 | Adapters stay off unless `VENTURELAB_RESEARCH_LIVE` is set. The shell labels Signals as Release 2. |
+| `GET/PUT /api/learning`, `POST /api/worker/fixture-checkpoint` | 2 | Curriculum placeholders and the dashboard's fixture checkpoint. Astra's `run_graph_fixture` is the skill graph. LangGraph is in the dev group on current main. |
+| `POST /api/worker/tick` | 1 | Dashboard job queue, including expired-lease recovery. |
+
+`venturelab demo`, `venturelab graph-demo` and `venturelab history` use Astra's CLI database, `data/venturelab.sqlite` by default. `venturelab serve` uses `data/venturelab-app.sqlite` unless `VENTURELAB_APP_DB` is set. The schemas can share one file: the dashboard usage table is `app_provider_requests`, and Astra's ledger keeps `provider_requests`.

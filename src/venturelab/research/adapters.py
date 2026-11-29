@@ -58,6 +58,8 @@ class Adapter:
             "notes": self.notes,
             "data_class": "fixture",
             "demo_label": DEMO_LABEL,
+            "release": 2,
+            "release_label": "Release 2. Left off unless research live mode is explicitly enabled.",
         }
 
     def fixture_signals(self, query: str) -> list[dict]:

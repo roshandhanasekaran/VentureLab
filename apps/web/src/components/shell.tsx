@@ -16,7 +16,7 @@ const NAV = [
   { to: "/runs", label: "Runs", group: "Workspace" },
   { to: "/history", label: "History", group: "Workspace" },
   { to: "/evidence", label: "Evidence", group: "Research" },
-  { to: "/signals", label: "Signals", group: "Research" },
+  { to: "/signals", label: "Signals", group: "Research", disabled: true, reason: "Release 2" },
   { to: "/organisations", label: "Organisations", group: "Research", disabled: true, reason: "Release 2" },
   { to: "/customers", label: "Customer discovery", group: "Research", disabled: true, reason: "Release 2" },
   { to: "/finance", label: "Finance", group: "Analysis" },
@@ -70,12 +70,14 @@ export function Shell({
   project,
   onProject,
   capabilities,
+  fixtureRun,
   children,
 }: {
   projects: Project[];
   project?: Project;
   onProject: (id: string) => void;
   capabilities?: Capabilities;
+  fixtureRun?: boolean;
   children: ReactNode;
 }) {
   const { theme, setTheme } = useTheme();
@@ -83,7 +85,9 @@ export function Shell({
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
-  const fixture = Boolean(project?.data_class === "fixture" || project?.fictional || capabilities?.fixture_mode);
+  const fixture = Boolean(
+    fixtureRun || project?.data_class === "fixture" || project?.fictional || capabilities?.fixture_mode,
+  );
 
   async function search(value: string) {
     setQuery(value);
@@ -165,7 +169,7 @@ export function Shell({
           </div>
           <div className="flex basis-full items-center gap-2 md:basis-auto">
             <DemoBadge show={fixture} />
-            <PaidApiBadge />
+            <PaidApiBadge enabled={Boolean(capabilities?.paid_api_enabled)} />
             <Button
               variant="outline"
               size="icon"

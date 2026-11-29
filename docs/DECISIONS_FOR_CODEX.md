@@ -1,8 +1,28 @@
 # Provisional decisions for Codex Astra
 
-Astra's commit `7f916de` is the core this dashboard sits on. The HTTP layer calls `customer_value` and `vendor_forecast` through `finance/presentation.py`. It does not replace `contracts/`, `workflow/engine.py`, `providers/ledger.py`, or `review/evidence.py`.
+Astra's commit `7f916de` is the core. The dashboard does not replace `workflow/engine.py`, `providers/ledger.py`, or `review/evidence.py`. It also does not yet send every HTTP route through those modules. Saying the service "does not replace the engine" was too broad: the dashboard still has its own project, file, job, and task tables. This note is the question for Astra and Roshan about that split.
 
-Question: the dashboard still has a small `costs/ledger.py` for the loopback API's zero-budget gate. Should that be removed so every reservation goes through `providers/ledger.py`?
+## Two layers — question for Astra and Roshan
+
+**Status: open. Please decide before merge.**
+
+What the HTTP service now calls on the same SQLite file:
+
+- `Workflow.admit` when `POST /api/projects/{id}/runs` commits. The response includes `core_snapshot`. Event history also returns `core_events` from `Workflow.events`.
+- `CostLedger.summary` for `GET /api/costs`. The dashboard reservation table and `costs/ledger.py` are gone. A disabled policy raises `BudgetDenied`.
+- `customer_value`, `customer_scenarios`, and `vendor_forecast` for finance. The workbook formulas are a spreadsheet of those inputs, with cached results so an offline viewer is not shown zero.
+
+What the application still owns, which matches the last paragraph of `docs/api-contract.md`: project CRUD, uploaded files, artifact bytes, the SSE transport, learning notes, and dashboard view models.
+
+What is still a second implementation, and why it was not switched in this change:
+
+- The example workflow is still the dashboard planner in `workflow/planner.py` plus the `jobs` queue. `Workflow.admit` creates Astra's stage graph beside that queue. The local worker does not `claim` or `complete` those stages. Replacing the queue means changing the fixture tasks the UI and the export tests already run.
+- Task ZIP export and result import are still the dashboard bundle. `export_native_task` and `import_native_result` need source grants, a workflow manifest hash, and a native `TaskResult`. Uploaded briefs are not those records yet.
+- Assumption versions are still `assumptions` rows. `RevisionStore` is not the list the finance page reads.
+
+Question: should brief upload create Astra `Source` records so native export replaces the dashboard ZIP, and should the finance page read only `RevisionStore`? Until that is decided, the dashboard job queue and the core workflow both exist. The cost ledger does not.
+
+Builder code that used to sit in Astra-owned packages now lives under `src/venturelab/appkit/` (`inputs.py`, `rules.py`, `paths.py`, `redact.py`, `session.py`). `finance/venture.py` and `contracts/enums.py` were unused and have been removed. Please sign this move off if `appkit` is the wrong home.
 
 ## VL-008 — Fixture LangGraph checkpoint
 
@@ -40,7 +60,7 @@ Jobs have a lease and an expiry. Startup recovery requeues an expired lease unti
 
 **Status: provisional.**
 
-`costs/ledger.py` takes a SQLite write lock and refuses a positive reservation when paid APIs are disabled or either budget is zero. A timed-out dispatch can mark a reservation `unknown`. Unknown is not displayed as zero. Native subscription usage is reported as unmetered. X search still refuses to send even if a key appears, until a reviewed per-request bound exists.
+The HTTP cost view reads `CostLedger.summary`. There is no second reservation table. The default policy is disabled, so `reserve` raises `BudgetDenied` before a paid call. Unknown native subscription usage is still described as unmetered, not as £0. X search still refuses to send even if a key appears, until a reviewed per-request bound exists.
 
 ## VL-005 — Evidence
 
@@ -60,6 +80,6 @@ Question for Astra: is the cookie-plus-Origin check enough for a single local us
 
 **Status: provisional, and partly outside the written source table.**
 
-Adapters exist for web, X, Reddit, LinkedIn, YouTube, Hacker News, GitHub, UKRI, CORDIS, Crossref, and OpenAlex. YouTube and Hacker News were requested by Roshan in addition to the plan's source list. Every adapter stays disabled until `VENTURELAB_RESEARCH_LIVE=true` and, where a key is required, that key is present. X also requires paid API mode and a non-zero budget, and still does not send. Fixture searches return labelled fictional rows and do not call the network.
+Adapters exist for web, X, Reddit, LinkedIn, YouTube, Hacker News, GitHub, UKRI, CORDIS, Crossref, and OpenAlex. Roshan asked for social research on these platforms, including YouTube and Hacker News, so the adapters stay in the tree. They are labelled release 2. The Signals navigation item is marked Release 2 and is not part of the first-release shell. Each adapter stays disabled until `VENTURELAB_RESEARCH_LIVE=true` and, where a key is required, that key is present. X also requires paid API mode and a non-zero budget, and still does not send. Fixture searches return labelled fictional rows and do not call the network.
 
 The live HTTP clients are not turned on. Capability checks and fixture tests are in place so credentials can be added later without changing the call sites.

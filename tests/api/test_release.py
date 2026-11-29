@@ -64,9 +64,10 @@ def test_fixture_claim_cannot_be_marked_supported(client) -> None:
     assert rejected.json()["error_code"] == "fixture_cannot_be_research"
 
 
-def test_two_projects_survive_restart(settings) -> None:
+def test_two_projects_survive_reopening_the_app_in_the_same_process(settings) -> None:
+    """Two TestClient lifecycles in this process. A separate OS process is a different test."""
     application = create_app(settings)
-    with application.state if False else _client(application) as first:
+    with _client(application) as first:
         alpha = first.post("/api/projects", json={"name": "Alpha"}).json()["id"]
         beta = first.post("/api/projects", json={"name": "Beta"}).json()["id"]
         first.post(
@@ -338,14 +339,25 @@ def test_webhook_ack_is_not_completion(client, settings, monkeypatch) -> None:
 
 
 def test_zero_budget_refuses_reservation(settings) -> None:
-    from venturelab.costs.ledger import reserve
-    from venturelab.errors import PaidApiDisabled
-    from venturelab.storage.db import make_engine, upgrade_database
+    import hashlib
+    from pathlib import Path
 
-    upgrade_database(settings)
-    engine = make_engine(settings)
-    with pytest.raises(PaidApiDisabled):
-        reserve(engine, settings, Decimal("1"))
+    from venturelab.providers.ledger import BudgetDenied, CostLedger, RequestBound, RequestIntent
+
+    Path(settings.app_db).parent.mkdir(parents=True, exist_ok=True)
+    ledger = CostLedger(settings.app_db)
+    intent = RequestIntent(
+        "intent-disabled",
+        "project",
+        "run",
+        "task",
+        "operation",
+        "fixture-model",
+        hashlib.sha256(b"fixture request").hexdigest(),
+        RequestBound(2, 5, 2, 2),
+    )
+    with pytest.raises(BudgetDenied, match="disabled"):
+        ledger.reserve(intent)
 
 
 def _client(application):

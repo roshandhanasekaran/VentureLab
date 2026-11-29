@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from venturelab.errors import AppError, FixtureResearchRejected
 
-ALLOWED_SIGNAL_CLASSES = frozenset(
-    {"first_hand", "second_hand", "promotional", "opinion", "repost"}
-)
+ALLOWED_SIGNAL_CLASSES = frozenset({"first_hand", "second_hand", "promotional", "opinion", "repost"})
 
 
 def reject_if_fixture_presented_as_research(

@@ -11,10 +11,11 @@ export function DemoBadge({ show }: { show: boolean }) {
   );
 }
 
-export function PaidApiBadge() {
+export function PaidApiBadge({ enabled }: { enabled: boolean }) {
+  const label = enabled ? "Paid API on" : "Paid API off";
   return (
-    <Badge variant="outline" role="status" aria-label="Paid API off">
-      Paid API off
+    <Badge variant="outline" role="status" aria-label={label}>
+      {label}
     </Badge>
   );
 }

@@ -44,9 +44,7 @@ def recover_expired(session: Session) -> int:
 
 
 def lease_one(session: Session) -> JobRow | None:
-    jobs = session.scalars(
-        select(JobRow).where(JobRow.status == "queued").order_by(JobRow.created_at)
-    ).all()
+    jobs = session.scalars(select(JobRow).where(JobRow.status == "queued").order_by(JobRow.created_at)).all()
     for job in jobs:
         if job.task_id:
             task = session.get(TaskRow, job.task_id)

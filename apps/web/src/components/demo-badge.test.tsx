@@ -13,8 +13,10 @@ describe("fixture labelling", () => {
     expect(screen.queryByRole("status", { name: "DEMO / FIXTURE" })).not.toBeInTheDocument();
   });
 
-  it("does not describe disabled paid APIs as a completed research run", () => {
-    render(<PaidApiBadge />);
+  it("reads the paid API badge from the capability flag", () => {
+    const { rerender } = render(<PaidApiBadge enabled={false} />);
     expect(screen.getByRole("status", { name: "Paid API off" })).toBeInTheDocument();
+    rerender(<PaidApiBadge enabled />);
+    expect(screen.getByRole("status", { name: "Paid API on" })).toBeInTheDocument();
   });
 });

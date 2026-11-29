@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,12 +16,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from venturelab.costs.ledger import totals
+from venturelab.appkit.session import COOKIE, issue_token, token_ok
 from venturelab.errors import AppError, OriginRejected, Unauthorized
 from venturelab.finance.presentation import DEMO_LABEL
 from venturelab.fixture_case import seed_demo
+from venturelab.providers.ledger import CostLedger
 from venturelab.research.adapters import adapter_by_id, all_capabilities
-from venturelab.security.session import COOKIE, issue_token, token_ok
 from venturelab.services import operations as ops
 from venturelab.settings import Settings, get_settings
 from venturelab.storage.db import make_engine, session_factory, upgrade_database
@@ -139,6 +140,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         upgrade_database(settings)
+        CostLedger(settings.app_db)
+        from venturelab.workflow.engine import Workflow
+
+        Workflow(settings.app_db)
         engine = make_engine(settings)
         app.state.engine = engine
         app.state.session_factory = session_factory(engine)
@@ -261,7 +266,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 },
                 "fixture": {
                     "enabled": True,
-                    "reason": "Local deterministic fixtures. Labelled DEMO/FIXTURE.",
+                    "reason": "Local deterministic fixtures. Labelled DEMO / FIXTURE.",
                 },
             },
             "research_adapters": all_capabilities(settings),
@@ -528,12 +533,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return ops.history(session, project_id)
 
     @app.get("/api/costs")
-    def costs(request: Request):
-        cost = totals(request.app.state.engine)
+    def costs():
+        month = datetime.now(UTC).strftime("%Y-%m")
+        summary = CostLedger(settings.app_db).summary(month=month)
         return {
-            **cost,
+            "month": month,
+            "known_ticks": summary["known_ticks"],
+            "held_ticks": summary["held_ticks"],
+            "uncertain_requests": summary["uncertain_requests"],
+            "ticks_per_usd": 10_000_000_000,
+            "source": "providers.ledger.CostLedger",
             "native_meter_connected": False,
-            "native_usage_statement": "No live meter is connected for native subscription usage. Unknown native usage is not shown as zero.",
+            "native_usage_statement": (
+                "No live meter is connected for native subscription usage. "
+                "Unknown native usage is not shown as zero. "
+                "known_ticks, held_ticks and uncertain_requests are the provider ledger, in ticks."
+            ),
             "paid_api_enabled": settings.paid_api_enabled,
         }
 

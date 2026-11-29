@@ -37,6 +37,17 @@ export default function App() {
   });
   const list = projects.data?.projects ?? [];
   const selected = list.find((item) => item.id === projectId) ?? list[0];
+  const history = useQuery({
+    queryKey: ["history", selected?.id],
+    enabled: ready && Boolean(selected?.id),
+    queryFn: () =>
+      api<{ runs: { data_class: string; demo_label: string | null }[] }>(
+        `/api/history?project_id=${selected?.id}`,
+      ),
+  });
+  const fixtureRun = Boolean(
+    history.data?.runs.some((run) => run.data_class === "fixture" || run.demo_label === "DEMO / FIXTURE"),
+  );
 
   if (!ready) {
     return <p className="p-6">Starting local session…</p>;
@@ -48,6 +59,7 @@ export default function App() {
       project={selected}
       onProject={setProjectId}
       capabilities={capabilities.data}
+      fixtureRun={fixtureRun}
     >
       <Routes>
         <Route path="/" element={<Overview projectId={selected?.id} />} />

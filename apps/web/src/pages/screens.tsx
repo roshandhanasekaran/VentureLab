@@ -119,6 +119,7 @@ export function ProjectsPage({ onProject }: { onProject: (id: string) => void })
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api<{ projects: Project[] }>("/api/projects") });
   const [name, setName] = useState("");
   const [objective, setObjective] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const create = useMutation({
     mutationFn: () =>
       api<Project>("/api/projects", {
@@ -127,6 +128,9 @@ export function ProjectsPage({ onProject }: { onProject: (id: string) => void })
       }),
     onSuccess: (project) => {
       toast.success("Project created");
+      setName("");
+      setObjective("");
+      setCreateOpen(false);
       onProject(project.id);
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
@@ -148,7 +152,7 @@ export function ProjectsPage({ onProject }: { onProject: (id: string) => void })
           <Button variant="outline" onClick={() => seed.mutate()}>
             Load fictional case
           </Button>
-          <Dialog>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
               <Button>Create project</Button>
             </DialogTrigger>
@@ -615,9 +619,9 @@ export function Signals({ projectId, capabilities }: { projectId?: string; capab
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Signals</h1>
       <Alert>
-        <AlertTitle>Live connectors are disabled</AlertTitle>
+        <AlertTitle>Release 2 — adapters are off</AlertTitle>
         <AlertDescription>
-          Adapters stay off until their environment variables are set and VENTURELAB_RESEARCH_LIVE=true. Fixture samples are labelled and are not platform content. Assisted handoff target: native Grok Bot (Nico).
+          Social and research adapters are release 2. They stay off unless VENTURELAB_RESEARCH_LIVE is set. Fixture samples are labelled and are not platform content.
         </AlertDescription>
       </Alert>
       <Card>

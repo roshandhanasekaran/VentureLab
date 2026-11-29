@@ -1,8 +1,8 @@
-"""PROVISIONAL finance input contracts. Codex Astra owns schema design. See VL-001.
+"""Dashboard form inputs. These are not Astra's wire contracts.
 
 Percentages are decimal fractions. 20 is rejected; 0.20 is twenty percent.
-Money is decimal GBP in this first model. Floats are rejected so binary
-rounding cannot enter the golden fixtures.
+Money is decimal GBP. Floats are rejected so binary rounding cannot enter
+the golden fixtures.
 """
 
 from __future__ import annotations

@@ -10,6 +10,13 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from venturelab.appkit.inputs import CustomerAssumptions, VendorAssumptions
+from venturelab.appkit.paths import data_path
+from venturelab.appkit.redact import redact
+from venturelab.appkit.rules import (
+    reject_if_fixture_presented_as_research,
+    require_real_source_for_support,
+)
 from venturelab.artifacts.render import (
     converter_capability,
     extract_docx_text,
@@ -21,7 +28,6 @@ from venturelab.artifacts.render import (
     write_report,
     write_workbook,
 )
-from venturelab.contracts.finance import CustomerAssumptions, VendorAssumptions
 from venturelab.errors import (
     AppError,
     BundleRejected,
@@ -32,12 +38,6 @@ from venturelab.errors import (
     PreconditionRequired,
 )
 from venturelab.finance.presentation import DEMO_LABEL, SCHEMA_VERSION, present_case
-from venturelab.review.rules import (
-    reject_if_fixture_presented_as_research,
-    require_real_source_for_support,
-)
-from venturelab.security.paths import data_path
-from venturelab.security.redact import redact
 from venturelab.settings import Settings
 from venturelab.storage.orm import (
     ArtifactDependencyRow,
@@ -452,7 +452,7 @@ def write_model_artifacts(
     xlsx_path = data_path(_root(settings), *f"{base}/model.xlsx".split("/"))
     xlsx_path.parent.mkdir(parents=True, exist_ok=True)
     customer_inputs = assumption.customer_json
-    formula_status = write_workbook(xlsx_path, customer_inputs, vendor, labels["fictional"])
+    formula_status = write_workbook(xlsx_path, customer_inputs, assumption.vendor_json, labels["fictional"])
     files.append(
         (
             "model.xlsx",
@@ -497,7 +497,7 @@ def write_model_artifacts(
     if gross not in docx_text or gross not in pptx_text:
         raise AppError("artifact_mismatch", "The report or deck does not contain the model figure.", 500)
     if labels["fictional"] and (DEMO_LABEL not in docx_text or DEMO_LABEL not in pptx_text):
-        raise AppError("fixture_label_missing", "Fixture artifacts must show DEMO/FIXTURE.", 500)
+        raise AppError("fixture_label_missing", "Fixture artifacts must show DEMO / FIXTURE.", 500)
 
     created = []
     for filename, mime, kind, data, formula_status in files:
@@ -714,7 +714,16 @@ def create_workflow_run(session: Session, settings: Settings, project_id: str, p
             )
     session.flush()
     add_event(session, run, "tasks_planned", "planner", {"tasks": list(key_to_id.values())})
-    return public_run(session, run)
+    session.commit()
+    from venturelab.workflow.engine import Workflow
+
+    try:
+        Workflow(settings.app_db).admit(project.id, run.id, manifest_hash, mode, max_parallel=1)
+    except ValueError as exc:
+        raise AppError("workflow_admit_failed", "The core workflow rejected this run.", 409) from exc
+    body = public_run(session, run)
+    body["core_snapshot"] = Workflow(settings.app_db).snapshot(run.id)
+    return body
 
 
 def _input_files(
@@ -811,6 +820,24 @@ def list_events(session: Session, run_id: str, after_seq: int, limit: int = 200)
         .order_by(RunEventRow.seq)
         .limit(limit)
     ).all()
+    core_events: list[dict] = []
+    database = session.get_bind().url.database
+    if database:
+        from venturelab.workflow.engine import Workflow
+
+        try:
+            core_events = [
+                {
+                    "seq": int(item["seq"]),
+                    "kind": item["kind"],
+                    "task_id": item["task_id"],
+                    "actor": item["actor"],
+                    "at": str(item["at"]),
+                }
+                for item in Workflow(database).events(run_id, 0)
+            ]
+        except (KeyError, ValueError):
+            core_events = []
     return {
         "run_id": run_id,
         "current_seq": run.event_seq,
@@ -825,6 +852,8 @@ def list_events(session: Session, run_id: str, after_seq: int, limit: int = 200)
             }
             for row in rows
         ],
+        "core_events": core_events,
+        "core_event_source": "workflow.Workflow.events",
     }
 
 
@@ -996,7 +1025,7 @@ def export_task_bundle(session: Session, settings: Settings, task_id: str) -> tu
         **public_task(task),
         "success_conditions": [
             "Every material claim has a source or an explicit assumption.",
-            "Fixture output is labelled DEMO/FIXTURE and is not supported research.",
+            "Fixture output is labelled DEMO / FIXTURE and is not supported research.",
         ],
     }
     secret_blob = json.dumps(envelope)
@@ -1381,7 +1410,7 @@ def import_signals(session: Session, project_id: str, signals: list[dict]) -> di
     created = 0
     existing = 0
     for item in signals:
-        from venturelab.review.rules import reject_interview_classification
+        from venturelab.appkit.rules import reject_interview_classification
 
         reject_interview_classification(item["classification"])
         if item.get("fictional") or labels["fictional"]:
@@ -1419,7 +1448,7 @@ def import_signals(session: Session, project_id: str, signals: list[dict]) -> di
     origins = session.scalars(
         select(SignalRow.independent_origin_id).where(SignalRow.project_id == project.id)
     ).all()
-    from venturelab.review.rules import independent_origin_count
+    from venturelab.appkit.rules import independent_origin_count
 
     return {
         "created": created,

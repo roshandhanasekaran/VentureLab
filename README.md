@@ -28,6 +28,8 @@ uv run --frozen venturelab benchmarks --case dropbox
 
 This repository is intended for development with human contributors and AI coding assistants, including Codex and Grok. Keep credentials and secrets out of version control; use environment variables and repository secrets instead.
 
+The product plan is [docs/VENTURELAB_IMPLEMENTATION_PLAN.md](docs/VENTURELAB_IMPLEMENTATION_PLAN.md).
+
 ## Core
 
 Install Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
@@ -44,6 +46,10 @@ uv run --frozen pytest -q
 
 The case reports £2,400 in first-year customer benefit under the fictional assumptions. The graph writes business records to `data/venturelab.sqlite` and execution checkpoints to `data/checkpoints.sqlite`. Running it again reopens the same case. Use `--run-id ID` for a separate case. The original ten-stage `venturelab demo` also runs with a base installation. Both examples operate locally after installation.
 
+That pytest command checks the Python package. If `apps/web/dist` is missing, the frontend secret scan skips and says so. A skip is not a pass. Build the dashboard first when you want that scan to run, and set `VENTURELAB_REQUIRE_DIST=1` in CI so a missing bundle fails.
+
+The dashboard service uses `data/venturelab-app.sqlite` unless `VENTURELAB_APP_DB` points somewhere else. The CLI database and the dashboard database are separate by default. A test also initialises both schemas on one file.
+
 To run an individual skill with your own JSON, use the [skills guide](docs/skills.md). For human decisions, safe restart and operational logging, follow the [operations guide](docs/operations.md). The [Astra handoff](BUILD_STATUS.md), [architecture](docs/architecture.md), [API contract](docs/api-contract.md), [research decisions](docs/research-decisions.md) and [responsibility map](docs/astra-coverage.md) are the integration points. `uv run --frozen venturelab schemas` prints the current JSON schemas.
 
 ## Dashboard
@@ -58,15 +64,20 @@ pnpm --dir apps/web dev
 
 Open http://127.0.0.1:5173 and choose **Load fictional case**. `venturelab serve` binds to loopback and does not call a paid API.
 
-Frontend checks:
+Frontend checks, in this order:
 
 ```sh
 pnpm --dir apps/web test
-pnpm --dir apps/web build
+VITE_SECRET_CANARY=vl-canary-vite-value \
+  XAI_API_KEY=vl-canary-xai-secret-value \
+  GROK_ROUTINE_WEBHOOK_SECRET=vl-canary-webhook-secret \
+  CROSSREF_MAILTO=vl-canary-mailto@example.com \
+  pnpm --dir apps/web build
+VENTURELAB_REQUIRE_DIST=1 uv run --frozen pytest -q
 pnpm --dir apps/web exec playwright test
 ```
 
-Build the dashboard before the secret scan inside pytest, because that scan reads `apps/web/dist`.
+Build the project workbench before the secret scan inside pytest, because that scan reads `apps/web/dist`. The build is given fake secrets so the bundle scan can prove those strings are absent. The workbench does not read `import.meta.env` secrets into the client.
 
 ## Implementation plan
 

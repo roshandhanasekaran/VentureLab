@@ -60,7 +60,7 @@ For an escalation include the commit, run/task IDs, mode, exact input versions, 
 
 Rebased onto Astra's core. The dashboard and FastAPI service call that core for customer and vendor figures. Paid APIs stay disabled. The fictional case is labelled DEMO / FIXTURE in the header, the record, and download headers.
 
-This environment is a Cursor cloud agent, not native Grok Bot. Observed runtimes are in [docs/capability_report.json](docs/capability_report.json). LibreOffice was not installed, so workbook recalculation and PDF preview are `not_run`, not passed. Optional `api` and `research` extras are not in the default install (`langgraph`, `trafilatura`, and `openai` do not import).
+This environment is a Cursor cloud agent, not native Grok Bot. The Codex observations and this environment are both in [capability_report.json](capability_report.json). They disagree on LibreOffice because the machines differ. LibreOffice was not installed here, so workbook recalculation and PDF preview are `not_run`, not passed. Optional `api` and `research` extras are not in the default install (`langgraph`, `trafilatura`, and `openai` do not import).
 
 ### Commands run here
 
@@ -81,25 +81,25 @@ Dashboard commits on `cursor/venturelab-foundation-67b4`: `489a7ea` adds the UI 
 | Check | Status |
 | --- | --- |
 | Clean setup, paid API off, fixture dashboard | passed — pytest and Playwright |
-| Two projects survive a new process | passed — `tests/api/test_release.py` |
-| Duplicate import and conflicting duplicate | passed — same file |
+| Two projects survive restart | The older test reopens the app with a second TestClient in the same process. `tests/api/test_durability.py` now also starts a separate Python process, exits, and reads the project back. |
+| Duplicate import and conflicting duplicate | passed — `tests/api/test_release.py` |
 | Stale input hash quarantined | passed — same file |
-| Event replay without duplicating the cursor | passed — same file |
-| Secret in export or frontend | passed — `tests/security/test_secret_leak.py` and the export test. Frontend scan requires `apps/web/dist`. |
+| Event replay without duplicating the cursor | Partial. History polling uses `after_seq`. The SSE test sends `Last-Event-ID` and checks that id is not repeated. That is one response, not a dropped socket that stays open. |
+| Secret in export or frontend | Partial until the bundle exists. The dist scan skips, and says so, when `apps/web/dist` is missing. CI builds with canary values, sets `VENTURELAB_REQUIRE_DIST=1`, and then the scan fails the job if those strings or `VITE_` appear. |
 | Fixture run presented as supported research | passed — support update returns `fixture_cannot_be_research` |
-| Percentage 20 instead of 0.20 | passed in Astra's finance tests; the dashboard validates fractions before calling that code |
-| Whole-bill versus addressable saving | passed — displayed gross saving is £14,400, from `customer_value` |
-| Prepaid cash versus earned revenue | passed — Astra's vendor fixture; the dashboard shows the operating loss beside the cash movement |
+| Percentage 20 instead of 0.20 | passed — the API returns 422. Astra's finance tests also reject it. |
+| Whole-bill versus addressable saving | passed — the HTTP model JSON gross saving is £14,400, from `customer_value` |
+| Prepaid cash versus earned revenue | passed — the HTTP model JSON includes the year-one vendor figures from `vendor_forecast`, including the operating loss beside the positive cash movement |
 | Assumption change marks artifacts stale | passed — `tests/api/test_release.py` |
-| Converter absent | not_run — LibreOffice is not installed. Formula inspection can still pass. It is not recorded as a recalculation pass. |
-| Mobile 390px and 1024px | passed for horizontal overflow in Playwright. Axe was run at 1440px only. |
-| Keyboard-only operation | unverified beyond the Playwright controls that were clicked |
+| Converter absent | not_run — LibreOffice is not installed. Formula inspection can pass or fail. It is not a recalculation pass. |
+| Mobile 390px and 1024px | Playwright checks horizontal overflow and serious axe violations on the Projects page at 390, 1024, and 1440. Finance, Evidence, and Deliverables were screenshotted at 1440 only. |
+| Keyboard-only operation | Partial. Playwright opens Create project with Enter, types the name, and saves. It is not a full keyboard pass of every screen. |
 | Live provider calls | not run. No API key. Ordinary CI does not enable them. |
 | Backup of the dashboard file store | unverified. Astra's database restore check is in their suite. |
 
 ### Next
 
-Wire the HTTP budget gate to `providers/ledger.py`. Connect document ingestion to Astra's source records.
+The cost view now reads `CostLedger`. Document ingestion still does not create Astra `Source` grants. See the open question in `docs/DECISIONS_FOR_CODEX.md`.
 
 ## Grok continuation · 29 November 2026
 
@@ -129,4 +129,35 @@ Roshan confirmed assisted handoff targets native Grok Bot (Nico) and that the Ca
 
 ### Still not run
 
-LibreOffice recalculation, live calls to Hacker News or any other provider, keyboard-only coverage beyond the Playwright controls, and axe at 390px and 1024px. Those remain unverified or `not_run`. Layout restyling is intentionally unchanged.
+LibreOffice recalculation and live calls to Hacker News or any other provider remain `not_run`. Layout restyling is intentionally unchanged.
+
+## QA block on PR #1 · 29 November 2026
+
+This section corrects the earlier status. The dashboard does not replace Astra's workflow engine. Creating a run also calls `Workflow.admit`, cost reads call `CostLedger.summary`, and finance calls `customer_value`, `customer_scenarios`, and `vendor_forecast`. The job queue, task ZIP, and assumption list are still the dashboard's. That split is the open question in `docs/DECISIONS_FOR_CODEX.md`.
+
+The dashboard database defaults to `data/venturelab-app.sqlite`. Astra's CLI still defaults to `data/venturelab.sqlite`. The usage table is `app_provider_requests`, so both schemas can be initialised on one file. `tests/api/test_shared_database.py` does that in both orders and selects `provider_requests.month`.
+
+Workbook cells now store formula results. `Checks!A4` references `'Customer Value'!B4`. Sales, Revenue, Costs, Cash Flow, Scenarios, Dashboard, and Checks contain formulas. Inspection returns `failed` when one of those sheets has none. Offline recalculation in LibreOffice is still `not_run`.
+
+`GET` model JSON includes the year-one vendor figures and twelve month rows. The monthly CSV contains `DEMO / FIXTURE`. `tests/api/test_golden_http.py` compares those HTTP bodies with the constants in `tests/fixtures/golden_expectations.py`, including month 13 renewal and expiry, a zero saving, a negative recurring value, and a rejected share of 20.
+
+The Paid API badge reads `capabilities.paid_api_enabled`. The header DEMO badge also shows when a run on the selected project is a fixture. Research adapters stay in the tree, labelled release 2, and the Signals item in the shell is marked Release 2.
+
+### Commands run for this section
+
+| Command | Result |
+| --- | --- |
+| `uv sync --locked` | Default install. `langgraph` does not import. |
+| `uv run ruff check src tests` | Passed. |
+| `uv run ruff format --check src tests` | Passed. |
+| `uv run pytest -q` | **169 passed, 1 skipped.** The skip is the LangGraph checkpoint test. The skip is not a pass. |
+| `uv run pytest -q --cov=src/venturelab --cov-report=term-missing` | **87%** line coverage. This is a report, not a failing threshold. |
+| `uv sync --locked --extra api` then `uv run pytest tests/worker/test_langgraph_checkpoint.py -q` | **1 passed.** Not the default install. |
+| `uv run pip-audit` | No known vulnerabilities. The local package name is skipped because it is not on PyPI. |
+| `pnpm --dir apps/web test` | 3 passed. The paid badge is checked both off and on. |
+| `pnpm --dir apps/web lint` | 0 errors, 4 warnings. The warnings are `react-refresh/only-export-components` in existing UI files. |
+| Frontend build with `VITE_SECRET_CANARY`, `XAI_API_KEY`, `GROK_ROUTINE_WEBHOOK_SECRET`, and `CROSSREF_MAILTO` set to canary values | `tsc -b` and Vite completed. The app chunk is about 238 kB. ECharts is a separate chunk, still over 500 kB. |
+| `VENTURELAB_REQUIRE_DIST=1 uv run pytest tests/security/test_secret_leak.py -q` | **2 passed.** The canary strings are not in `apps/web/dist`. |
+| `pnpm --dir apps/web exec playwright test` | **1 passed.** Axe had no serious or critical violations on the Projects page at 1440, 1024, and 390. Screenshots include Finance, Evidence, and Deliverables. |
+
+Branch protection and the repository licence were not changed.
