@@ -72,7 +72,7 @@ def test_conflict_blocked_and_hard_gaps_are_partial():
 
     publish = fixture_skill_inputs()["venturelab-publish"]
     publish["operating_result"] = "-33300.00"
-    publish["recommendation"] = "The cash increase is profit"
+    publish["recommendation"] = "Collections left a cash surplus and put us in the black"
     blocked = run_local_skill(registry, registry.pin("venturelab-publish"), publish)
     assert blocked["output"]["status"] == "blocked"
     assert blocked["output"]["evidence_outcome"] == "blocked"

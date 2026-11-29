@@ -35,7 +35,7 @@ Supply each model value in `model_metrics` and its model-defined unit in `model_
 
 1. Use one decision packet for the report, the workbook summary, the deck, and the script. Resolve citations through source ids and versions. Carry assumptions, units, dates, scenario labels, review status, and freshness into every format. A pitch states the problem, the evidence, the ask, and the limitations. It does not add a statistic that is not in the packet.
 2. Generate formula workbooks and render documents only through the artifact workflow. Inspect page breaks, chart scales, and readable previews. Recalculate formulas and change one input when the converter is available. If the converter is absent, leave formula and layout validation as `not_run` and keep the artifact in draft. Do not mark a skipped check as passed. `scripts/screen.py` will not treat a draft with no figures or no limitations as ready. The local runner does not call it.
-3. Cross-check every material figure and reference across the report, the deck, the workbook, and the script. A deck number that differs from the model version blocks the packet. A chart that describes a cash increase as profit while the operating result is negative goes back to review. Hash the output bytes and record the renderer, the formula check, the layout check, and the input versions.
+3. Cross-check every material figure and reference across the report, the deck, the workbook, and the script. A deck number that differs from the model version blocks the packet. A chart that describes a cash increase as profit, surplus, or being in the black, while the operating result is negative, goes back to review. Hash the output bytes and record the renderer, the formula check, the layout check, and the input versions.
 4. Label fixture packets DEMO or FIXTURE on the document, not only in a side note. A draft packet is not a reviewed artifact. The local status `draft` means the pins agreed. It is not a file and it is not approval to send the deck.
 
 ## Uncertainty and insufficient evidence
@@ -60,7 +60,7 @@ The local executor returns `status` (`blocked` or `draft`), `unit_check`, `block
 
 ## Acceptance
 
-One model version underlies each matching figure. Critical findings block the packet. A workbook is formula-verified only after recalculation and a changed-input check. A cash increase is not labelled profit when the operating result is negative. Fixture documents are marked DEMO or FIXTURE. No new research claim appears in a heading, a chart, or a speaker note.
+One model version underlies each matching figure. Critical findings block the packet. A workbook is formula-verified only after recalculation and a changed-input check. A cash increase is not labelled profit, surplus, or in the black when the operating result is negative. Fixture documents are marked DEMO or FIXTURE. No new research claim appears in a heading, a chart, or a speaker note.
 
 Match each figure's unit exactly against its model unit. A figure displayed in millions requires a model metric in millions with the corresponding scaled value. A mismatch or a missing entry in a supplied unit map blocks the packet. Older inputs that omit the entire map can produce a draft carrying an unverified unit check and the affected metric IDs.
 

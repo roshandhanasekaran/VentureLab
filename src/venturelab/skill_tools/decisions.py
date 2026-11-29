@@ -208,7 +208,7 @@ class Figure(StrictModel):
     model_version: Id
 
 
-_PROFIT_PHRASES = ("profit",)
+_PROFIT_PHRASES = ("profit", "surplus", "in the black")
 
 
 def negative_result_called_profit(operating_result: Decimal | None, texts: list[str]) -> bool:
