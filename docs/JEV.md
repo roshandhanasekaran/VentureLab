@@ -57,7 +57,7 @@ Question wording is in `questions.py`. Each Choice is sent with a companion Noul
 | Curriculum typing | Document kind and requirement kind | Stores a suggestion. An offer letter is not a rubric. Coverage is a checklist label and cannot confirm alignment. |
 | Learning feedback | Understanding and a few misconceptions | Hints for an assessor. It cannot mark mastery. |
 
-`scripts/smoke_jev.py` makes one live call on a fictional sentence. With no `TYPESAFE_API_KEY` it prints `SKIP` and exits 0. The test suite uses `FakeJevTransport` and does not need a key or the network.
+`scripts/smoke_jev.py` makes one live call on a fictional sentence. It requires both `VENTURELAB_JUDGMENTS=jev` and `TYPESAFE_API_KEY`. With either absent it prints `SKIP`. It uses the configured persistent ledger and log. Run it with the same database paths as the application so both share budget history. A live response reporting a different model records the token count, discards the answers and retains the reservation until the actual price is known. The test suite uses `FakeJevTransport` and does not need a key or the network.
 
 ## Import surface
 
