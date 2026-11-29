@@ -23,6 +23,7 @@ class IrrResult:
     status: Literal["unique", "ambiguous", "no_sign_change", "no_root_in_range"]
     rates: tuple[Decimal, ...]
     sign_changes: int
+    candidates_may_be_incomplete: bool
     search_low: Decimal
     search_high: Decimal
     assumptions: tuple[str, ...]
@@ -54,17 +55,19 @@ def internal_rate_of_return(
         "More than one sign change makes every root ambiguous.",
         f"Roots are sought on ({low}, {high}] together with an exact zero check.",
         "A missing root is not reported as infinity.",
+        "When candidates_may_be_incomplete is true, the rate list is not exhaustive.",
     )
     if changes == 0:
-        return IrrResult("no_sign_change", (), 0, low, high, assumptions)
+        return IrrResult("no_sign_change", (), 0, False, low, high, assumptions)
     roots = _roots(series, low, high)
+    incomplete = changes > 1 and len(roots) < changes
     if changes > 1:
-        return IrrResult("ambiguous", roots, changes, low, high, assumptions)
+        return IrrResult("ambiguous", roots, changes, incomplete, low, high, assumptions)
     if len(roots) == 1:
-        return IrrResult("unique", roots, changes, low, high, assumptions)
+        return IrrResult("unique", roots, changes, False, low, high, assumptions)
     if not roots:
-        return IrrResult("no_root_in_range", (), changes, low, high, assumptions)
-    return IrrResult("ambiguous", roots, changes, low, high, assumptions)
+        return IrrResult("no_root_in_range", (), changes, False, low, high, assumptions)
+    return IrrResult("ambiguous", roots, changes, True, low, high, assumptions)
 
 
 def net_present_value(rate: Decimal, series: tuple[Decimal, ...]) -> Decimal:

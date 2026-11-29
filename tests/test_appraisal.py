@@ -162,6 +162,7 @@ def test_unique_irr_matches_the_quadratic_formula():
     result = internal_rate_of_return(investment, flows)
     expected = (Decimal(3) + Decimal(69).sqrt()) / 10 - 1
     assert result.status == "unique"
+    assert result.candidates_may_be_incomplete is False
     assert len(result.rates) == 1
     assert abs(result.rates[0] - expected) < Decimal("1e-12")
     series = (-investment, *flows)
@@ -169,11 +170,21 @@ def test_unique_irr_matches_the_quadratic_formula():
     assert abs(_npv(expected, investment, flows)) < Decimal("1e-18")
 
 
+def test_close_positive_roots_are_flagged_when_the_grid_misses_them():
+    # (1+r-1.11)(1+r-1.13)=0 gives rates 11% and 13%, both between 0.05 grid points.
+    result = internal_rate_of_return(Decimal(100), (Decimal("224"), Decimal("-125.43")))
+    assert result.status == "ambiguous"
+    assert result.rates == ()
+    assert result.sign_changes == 2
+    assert result.candidates_may_be_incomplete is True
+
+
 def test_two_sign_changes_are_ambiguous_even_though_both_roots_are_known():
     # -100 + 300/(1+r) - 200/(1+r)^2 = 0 at r = 0 and r = 1.
     result = internal_rate_of_return(Decimal(100), (Decimal(300), Decimal(-200)))
     assert result.status == "ambiguous"
     assert result.sign_changes == 2
+    assert result.candidates_may_be_incomplete is False
     assert len(result.rates) == 2
     assert abs(result.rates[0]) < Decimal("1e-9")
     assert abs(result.rates[1] - 1) < Decimal("1e-9")

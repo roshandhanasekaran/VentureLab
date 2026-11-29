@@ -218,6 +218,7 @@ def appraise(body: dict) -> dict:
                 "status": result.status,
                 "rates": [format(rate, "f") for rate in result.rates],
                 "sign_changes": result.sign_changes,
+                "candidates_may_be_incomplete": result.candidates_may_be_incomplete,
                 "assumptions": list(result.assumptions),
             }
     except (KeyError, TypeError, ValueError) as exc:
