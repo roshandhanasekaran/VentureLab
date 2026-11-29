@@ -10,6 +10,7 @@ import json
 import sqlite3
 from decimal import Decimal
 
+from venturelab.fixture_mark import fixture_mark
 from venturelab.skill_tools import execute_skill
 
 from .learning import _now
@@ -62,6 +63,7 @@ def run_funding_scenario(
     result = {
         "scenario_id": scenario_id.strip(),
         "fictional": fictional,
+        "demo_label": fixture_mark(fictional),
         "presented_as_research": False,
         "figures": "fictional_fixture" if fictional else "supplied_assumptions",
         "default_basis": "committed",

@@ -29,6 +29,7 @@ def test_finance_lesson_ends_with_the_defend_prompt_and_the_fixture(tmp_path):
     assert [item["part"] for item in view["parts"]] == PARTS
     calculation = view["parts"][2]["value"]
     assert calculation["fictional"] is True
+    assert calculation["demo_label"] == "DEMO / FIXTURE"
     assert calculation["presented_as_research"] is False
     result = calculation["result"]
     assert Decimal(result["first_year_net_benefit"]) == Decimal(2400)
@@ -49,6 +50,7 @@ def test_finance_lesson_ends_with_the_defend_prompt_and_the_fixture(tmp_path):
     assert view["workflow"]["skill_id"] == "venturelab-finance"
     plain = lesson(_store(tmp_path), "project-a", "intellectual-property")
     assert plain["parts"][2]["value"]["kind"] == "none"
+    assert plain["parts"][2]["value"]["demo_label"] is None
     assert plain["parts"][2]["value"]["result"] is None
 
 

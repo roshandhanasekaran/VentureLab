@@ -2,7 +2,7 @@
 
 This is a proposal for the FastAPI service. The handlers are not mounted. They live in `venturelab.curriculum.backend` and the document store, and they do not change Astra's workflow tables or the dashboard application.
 
-Call them only after the service has checked the project ACL. Errors use `error_code`, `message`, `retryable`, and `resource`. These handlers do not contact the network.
+Call them only after the service has checked the project ACL. Errors use `error_code`, `message`, `retryable`, and `resource`. These handlers do not contact the network. Fictional outputs include the literal string `DEMO / FIXTURE` in `demo_label`. A boolean flag is not that label. Public curriculum citations leave `demo_label` null.
 
 ## Curriculum configuration
 

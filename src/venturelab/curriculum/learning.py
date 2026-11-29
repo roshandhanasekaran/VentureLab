@@ -13,6 +13,7 @@ from datetime import UTC
 from decimal import Decimal
 
 from venturelab.finance import CustomerInputs, customer_value, finance_fixture_inputs
+from venturelab.fixture_mark import fixture_mark
 from venturelab.skills import SkillRegistry
 
 from .store import CurriculumStore
@@ -204,6 +205,7 @@ def _calculation(concept: dict) -> dict:
         return {
             "kind": "none",
             "result": None,
+            "demo_label": None,
             "reason": "No deterministic calculation is defined for this concept.",
         }
     raw = finance_fixture_inputs()
@@ -212,6 +214,7 @@ def _calculation(concept: dict) -> dict:
     return {
         "kind": "fictional_customer_fixture",
         "fictional": True,
+        "demo_label": fixture_mark(True),
         "presented_as_research": False,
         "case": raw["case"],
         "currency": raw["currency"],

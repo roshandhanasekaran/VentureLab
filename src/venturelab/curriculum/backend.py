@@ -7,6 +7,7 @@ service can call them after it has checked the project ACL.
 
 from venturelab.appraisal import DiscountInputs, Terminal, discount_cash_flows, internal_rate_of_return
 from venturelab.documents import DocumentStore, evaluate_fictional_retrieval
+from venturelab.fixture_mark import DEMO_FIXTURE_LABEL
 
 from .experiments import experiment_summary, open_experiment, record_outcome
 from .funding import run_funding_scenario
@@ -245,6 +246,7 @@ def upload_document(store: DocumentStore, project_id: str, *, data: bytes, body:
         "content_hash": stored.content_hash,
         "category": stored.category,
         "fictional": stored.fictional,
+        "demo_label": stored.demo_label,
         "extraction_status": stored.extraction_status,
         "capability_note": stored.capability_note,
         "chunk_count": stored.chunk_count,
@@ -276,6 +278,7 @@ def query_documents(store: DocumentStore, project_id: str, body: dict) -> dict:
                 "text": hit.text,
                 "category": hit.category,
                 "fictional": hit.fictional,
+                "demo_label": hit.demo_label,
                 "extraction_quality": hit.extraction_quality,
             }
             for hit in found.allowed
@@ -294,7 +297,12 @@ def query_documents(store: DocumentStore, project_id: str, body: dict) -> dict:
 
 def evaluate_retrieval(store: DocumentStore, project_id: str) -> dict:
     reports = tuple(_public_question(item) for item in evaluate_fictional_retrieval(store, project_id))
-    return {"project_id": project_id, "fictional": True, "questions": reports}
+    return {
+        "project_id": project_id,
+        "fictional": True,
+        "demo_label": DEMO_FIXTURE_LABEL,
+        "questions": reports,
+    }
 
 
 def _public_question(item: dict) -> dict:
@@ -312,6 +320,7 @@ def _public_question(item: dict) -> dict:
             for key in body["disclosed_out_of_scope"]
         ]
         body["fictional_hits"] = list(body["fictional_hits"])
+        body["demo_labels"] = list(body["demo_labels"])
     if "withheld_documents" in body:
         body["withheld_documents"] = list(body["withheld_documents"])
     return body

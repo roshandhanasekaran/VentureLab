@@ -137,6 +137,7 @@ def evaluate_fictional_retrieval(store: DocumentStore, project_id: str) -> tuple
                 "withheld": len(found.withheld),
                 "top_locator": returned[0].locator if returned else None,
                 "fictional_hits": tuple(hit.fictional for hit in found.allowed),
+                "demo_labels": tuple(hit.demo_label for hit in found.allowed),
             }
         )
     return tuple(reports)

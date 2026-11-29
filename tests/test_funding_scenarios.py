@@ -34,6 +34,7 @@ def test_candidate_award_is_excluded_and_cash_matches_the_hand_total(tmp_path):
         [{"name": "Advertised call", "status": "candidate", "amount": "10000", "source_id": "call-page"}],
     )
     assert base["fictional"] is True
+    assert base["demo_label"] == "DEMO / FIXTURE"
     assert base["presented_as_research"] is False
     assert base["cash_includes_candidates"] is False
     assert Decimal(base["peak_unfunded_need"]) == Decimal(0)

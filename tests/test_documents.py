@@ -222,6 +222,8 @@ def test_fictional_retrieval_scores_and_withholds_without_network(tmp_path, monk
         assert report["disclosed_out_of_scope"] == ()
     assert "table:fees" in reports["q-installation-cell"]["top_locator"]
     assert reports["q-installation-cell"]["fictional_hits"] == (True,)
+    assert reports["q-installation-cell"]["demo_labels"] == ("DEMO / FIXTURE",)
+    assert reports["q-assessment-outputs"]["demo_labels"] == (None,)
     remote = reports["q-installation-remote"]
     assert remote["scored"] is False
     assert remote["allowed_from_annotated_document"] == []

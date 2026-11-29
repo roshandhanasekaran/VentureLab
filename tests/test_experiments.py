@@ -20,6 +20,7 @@ def test_simulated_and_social_outcomes_are_not_primary(tmp_path):
     )
     assert opened["support_class"] == "planned"
     assert opened["fictional"] is True
+    assert opened["demo_label"] == "DEMO / FIXTURE"
     assert opened["observation"] is None
     with pytest.raises(ValueError, match="reference"):
         record_outcome(

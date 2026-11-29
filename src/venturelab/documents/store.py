@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Callable
 
+from venturelab.fixture_mark import fixture_mark
+
 from .extract import ChunkDraft, DocumentRejected, extract_document
 
 _SCHEMA = """
@@ -91,6 +93,7 @@ class StoredDocument:
     category: str
     media_type: str
     fictional: bool
+    demo_label: str | None
     extraction_status: str
     capability_note: str
     chunk_count: int
@@ -109,6 +112,7 @@ class Hit:
     text: str
     category: str
     fictional: bool
+    demo_label: str | None
     extraction_quality: str
 
 
@@ -220,6 +224,7 @@ class DocumentStore:
                     category,
                     media_type,
                     fictional,
+                    fixture_mark(fictional),
                     current["extraction_status"],
                     current["capability_note"],
                     count,
@@ -263,6 +268,7 @@ class DocumentStore:
                 category,
                 media_type,
                 fictional,
+                fixture_mark(fictional),
                 extraction.status,
                 extraction.capability_note,
                 len(extraction.chunks),
@@ -286,6 +292,7 @@ class DocumentStore:
             row["category"],
             row["media_type"],
             bool(row["fictional"]),
+            fixture_mark(bool(row["fictional"])),
             row["extraction_status"],
             row["capability_note"],
             count,
@@ -376,6 +383,7 @@ class DocumentStore:
                             row["text"],
                             row["category"],
                             bool(row["fictional"]),
+                            fixture_mark(bool(row["fictional"])),
                             row["extraction_quality"],
                         )
                     )
@@ -529,5 +537,6 @@ def _hit(chunk, document) -> Hit:
         chunk["text"],
         document["category"],
         bool(document["fictional"]),
+        fixture_mark(bool(document["fictional"])),
         chunk["extraction_quality"],
     )

@@ -69,6 +69,7 @@ def test_handlers_keep_public_limits_empty_and_round_dcf(tmp_path):
     report = evaluate_retrieval(documents, "project-fixture")
     scored = [item for item in report["questions"] if item["scored"]]
     assert report["fictional"] is True
+    assert report["demo_label"] == "DEMO / FIXTURE"
     assert {item["recall"] for item in scored} == {"1"}
     assert {item["reciprocal_rank"] for item in scored} == {"1"}
     remote = next(item for item in report["questions"] if item["question_id"] == "q-installation-remote")

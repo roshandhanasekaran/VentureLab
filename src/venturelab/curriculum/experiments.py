@@ -6,6 +6,8 @@ does not refute the hypothesis. No outcome is invented for an empty experiment.
 
 import sqlite3
 
+from venturelab.fixture_mark import fixture_mark
+
 from .learning import _now
 from .store import CurriculumStore, _require_id
 
@@ -189,6 +191,7 @@ def _public(row) -> dict:
         "stopping_criterion": row["stopping_criterion"],
         "owner": row["owner"],
         "fictional": bool(row["fictional"]),
+        "demo_label": fixture_mark(bool(row["fictional"])),
         "evidence_kind": kind,
         "reference_id": row["reference_id"],
         "observation": row["observation"],
