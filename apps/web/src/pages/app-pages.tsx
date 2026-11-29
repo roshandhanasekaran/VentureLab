@@ -13,7 +13,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { LearningPage } from "@/pages/screens";
+import ReactECharts from "echarts-for-react";
 
 type Assumption = {
   id: string;
@@ -617,16 +617,40 @@ export function EvidencePage() {
   );
 }
 
+type StoredModel = {
+  customer: {
+    first_year_roi: string | null;
+    simple_payback_months: string | null;
+    payback_status: string;
+    gross_annual_saving_gbp: string;
+  };
+  vendor: {
+    operating_result_gbp: string;
+    operating_cash_movement_gbp: string;
+    closing_cash_gbp: string;
+    earned_subscription_revenue_gbp: string;
+    subscription_receipts_gbp: string;
+  };
+  cash_increased_while_loss: boolean;
+  scenarios: { name: string; gross_annual_saving_gbp: string; payback_status: string; simple_payback_months: string | null }[];
+};
+
 export function ScenariosPage() {
   const { projectId = "" } = useParams();
   const detail = useDetail(projectId);
   const queryClient = useQueryClient();
+  const storedArtifact = detail.data?.artifacts.find((item) => item.kind === "model_results");
+  const stored = useQuery({
+    queryKey: ["model", storedArtifact?.id],
+    enabled: Boolean(storedArtifact),
+    queryFn: () => api<StoredModel>(storedArtifact!.download_path),
+  });
   const calculate = useMutation({
-    mutationFn: () => api<{ model: { customer: Record<string, string>; scenarios: { name: string; gross_annual_saving_gbp: string; payback_status: string }[] } }>(`/api/projects/${projectId}/finance/calculate`, { method: "POST", body: "{}" }),
+    mutationFn: () => api<{ model: StoredModel }>(`/api/projects/${projectId}/finance/calculate`, { method: "POST", body: "{}" }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["project", projectId] }),
     onError: (error: Error) => toast.error(error.message),
   });
-  const model = calculate.data?.model;
+  const model = calculate.data?.model ?? stored.data;
   return (
     <Region query={detail} label="scenarios">
       <div className="flex items-center justify-between gap-3">
@@ -635,33 +659,74 @@ export function ScenariosPage() {
           Recalculate
         </Button>
       </div>
-      {detail.data?.project.fictional && <p className="mt-2 text-sm">Fictional calculation, conditional on stored assumptions. Not an observed saving.</p>}
+      {detail.data?.project.fictional && (
+        <p className="mt-2 text-sm">Fictional calculation, conditional on stored assumptions. Not an observed saving.</p>
+      )}
       {!model ? (
         <div className="mt-4">
-          <EmptyState title="No calculation yet" body="Choose a scenario. The server recalculates and stores the result." />
+          {stored.isLoading ? (
+            <LoadingRows />
+          ) : (
+            <EmptyState title="No calculation yet" body="Choose a scenario. The server recalculates and stores the result." />
+          )}
         </div>
       ) : (
-        <table className="mt-4 w-full text-sm">
-          <caption className="sr-only">Scenario figures</caption>
-          <thead>
-            <tr className="micro text-left">
-              <th>Scenario</th>
-              <th>Gross saving</th>
-              <th>Payback</th>
-            </tr>
-          </thead>
-          <tbody>
-            {model.scenarios.map((row) => (
-              <tr key={row.name} className="h-11 border-t border-border">
-                <td>{row.name}</td>
-                <td className="tabular">{gbp(row.gross_annual_saving_gbp)}</td>
-                <td>
-                  <StatusText value={row.payback_status} />
-                </td>
+        <div className="mt-4 space-y-4">
+          <dl className="grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2" data-testid="stored-finance">
+            <div className="bg-card px-3 py-3">
+              <dt className="micro">First-year ROI</dt>
+              <dd className="tabular">{model.customer.first_year_roi ?? "Unavailable"}</dd>
+            </div>
+            <div className="bg-card px-3 py-3">
+              <dt className="micro">Payback months</dt>
+              <dd className="tabular">{model.customer.simple_payback_months ?? model.customer.payback_status}</dd>
+            </div>
+            <div className="bg-card px-3 py-3">
+              <dt className="micro">Operating result</dt>
+              <dd className="tabular">{gbp(model.vendor.operating_result_gbp)}</dd>
+            </div>
+            <div className="bg-card px-3 py-3">
+              <dt className="micro">Operating cash movement</dt>
+              <dd className="tabular">{gbp(model.vendor.operating_cash_movement_gbp)}</dd>
+            </div>
+          </dl>
+          {model.cash_increased_while_loss && (
+            <p>
+              Cash increased while the operating result is a loss. Earned subscription {gbp(model.vendor.earned_subscription_revenue_gbp)} is not the same as receipts {gbp(model.vendor.subscription_receipts_gbp)}.
+            </p>
+          )}
+          <ReactECharts
+            option={{
+              animation: false,
+              aria: { enabled: true },
+              xAxis: { type: "category", data: model.scenarios.map((row) => row.name) },
+              yAxis: { type: "value", name: "GBP" },
+              series: [{ type: "bar", data: model.scenarios.map((row) => Number(row.gross_annual_saving_gbp)) }],
+            }}
+            style={{ height: 220 }}
+          />
+          <table className="w-full text-sm">
+            <caption className="sr-only">Scenario figures</caption>
+            <thead>
+              <tr className="micro text-left">
+                <th>Scenario</th>
+                <th>Gross saving</th>
+                <th>Payback</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {model.scenarios.map((row) => (
+                <tr key={row.name} className="h-11 border-t border-border">
+                  <td>{row.name}</td>
+                  <td className="tabular">{gbp(row.gross_annual_saving_gbp)}</td>
+                  <td>
+                    <StatusText value={row.payback_status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Region>
   );
@@ -913,10 +978,28 @@ export function Release2Page() {
 }
 
 export function LearningRoute() {
+  const learning = useQuery({
+    queryKey: ["learning"],
+    queryFn: () =>
+      api<{
+        demo_label: string;
+        note: string;
+        concepts: { concept_id: string; skill_id: string; title?: string }[];
+      }>("/api/learning"),
+  });
   return (
-    <div>
-      <p className="mb-4 text-sm text-muted-foreground">Release 2. This page lists PR #2's concepts and skill ids. Mastery stays on that curriculum store.</p>
-      <LearningPage />
+    <div className="space-y-4">
+      <h1>Learning</h1>
+      <p className="text-sm text-muted-foreground">
+        Release 2. This page lists PR #2's concepts and skill ids. Mastery stays on that curriculum store. {learning.data?.demo_label}. {learning.data?.note} This page does not set understands, and it does not mark a concept mastered.
+      </p>
+      <ul className="space-y-2 text-sm">
+        {(learning.data?.concepts ?? []).map((entry) => (
+          <li key={entry.concept_id}>
+            {entry.title || entry.concept_id}. Skill: {entry.skill_id}. Mastery is recorded on the project lesson route after PR #2 lands.
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
