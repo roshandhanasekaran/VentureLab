@@ -2,11 +2,17 @@
 
 ## Workbench integration and worker recovery · PR #5
 
-Builder owns the single product shell in `apps/web/`. The 15-product lab moves into its global Benchmarks section. Astra supplies a mountable benchmark API that preserves existing snapshot IDs. At cutover the project planner will submit a frozen plan to the core workflow, which owns execution and run status. The portal migration and skills corrections are still open on their respective PRs. [Integration decisions](docs/astra-integration-decisions.md) · [Dashboard cutover](docs/dashboard-convergence.md) · [Skills review at 77074e0](https://github.com/roshandhanasekaran/VentureLab/pull/3#pullrequestreview-6101189770)
+Builder owns the single product shell in `apps/web/`. The 15-product lab moves into its global Benchmarks section. Astra supplies a mountable benchmark API that preserves existing snapshot IDs. At cutover the project planner will submit a frozen plan to the core workflow, which owns execution and run status. The portal migration and skills corrections are still open on their respective PRs. [Integration decisions](docs/astra-integration-decisions.md) · [Dashboard cutover](docs/dashboard-convergence.md) · [Skills review at c4fd41b](https://github.com/roshandhanasekaran/VentureLab/pull/3#pullrequestreview-6102237085)
 
 The recovery acceptance test kills a Linux worker with an hour left on its lease. Restart retries the interrupted stage, preserves its completed predecessor and reopens the final snapshot. A separate killed-worker test preserves the outstanding provider dispatch and its budget hold. The finance bridge independently reconciles the commercial 12-site, 24-month forecast and the plan’s 60-site first year. [Recovery checks](tests/test_local_worker_recovery.py) · [Finance checks](tests/test_commercial_finance_bridge.py) · [Reference figures](docs/finance-reference-cases.md)
 
 At `15c941e`, clean installations passed all 288 Python tests on each of Python 3.11, 3.12 and 3.13. Each installed wheel ran 12 packaged examples, 15 product benchmarks and the persisted graph. Nine frontend tests, TypeScript and the production benchmark build passed. A combined HTTP check with Builder’s `1b6ca79` mounted the real benchmark router in the workbench, created a project run and a benchmark run, and reopened both after restart. The two APIs rejected each other’s run IDs. The integrated browser routes still await the frontend port.
+
+### Cross-branch acceptance before Jev wiring
+
+A disposable combination of the core at `d4c57c6` and Skills at `c4fd41b` passed 359 tests, including the upgrade from main. A separate funding exercise still counted a duplicated £2,500 receipt as £5,000 of committed cash. Skills sign-off remains pending. Research at `2f6ecb1` deferred Jev calls to the shared module. The Jev parent at `a3dc13f` passed 298 offline tests. Its companion fix at `dc3254e` passed 300, including model mismatch and smoke-ledger persistence. Automatic paid dispatch still needs replay protection, per-run task identity and a verified price ceiling. [Jev review](https://github.com/roshandhanasekaran/VentureLab/pull/6#pullrequestreview-6102240151) · [Companion fix](https://github.com/roshandhanasekaran/VentureLab/pull/7)
+
+Git merge previews identified overlapping files before any product wiring. Builder at `5abebb3` overlaps with Curriculum at `b865419` in test setup and the Python lockfile, Research in environment settings, build status and CLI, and Jev in CI and dependency files. Research and Jev also both edit the documentation index. Reconcile the dependency declarations and regenerate the lockfile when combining those branches.
 
 ## Product benchmarks and dashboard · 29 November 2026
 
