@@ -10,6 +10,7 @@
 | Run the graph, handle an interruption or inspect logs | [Operations guide](operations.md) |
 | Connect an application or worker | [API and data contracts](api-contract.md) and [architecture decisions](architecture.md) |
 | Review an analytical conclusion | [Evidence, market sizing and versioning](research-decisions.md) |
+| Ask Jev for a probability and decide in code | [Jev judgments](JEV.md) |
 | Verify the package or pick up the next product milestone | [Build status, evidence and handoff](../BUILD_STATUS.md) |
 | Find the original requirements | [Full implementation specification](VENTURELAB_IMPLEMENTATION_PLAN.md) |
 
@@ -40,6 +41,7 @@ src/venturelab/
     benchmarks/                 Public product cases, dated baselines, evaluation trials and comparisons
     benchmarks/service.py       Optional FastAPI service and SQLite history for local benchmark runs
     review/                     Citation adjudication, market scope, retrieval and revision tracking
+    judgments/                  Typed Jev client, question catalogue, truth tables and judgment log
     observability.py            Allowlisted operational events and privacy-safe correlation
 tests/                          Unit, contract, concurrency, CLI and process-recovery acceptance
 scripts/verify_core.py          Locked test suite and separate base/graph wheel installation checks

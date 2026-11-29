@@ -20,7 +20,7 @@ from .base import (
     Version,
 )
 
-Processing = Literal["local", "native_grok", "xai_api"]
+Processing = Literal["local", "native_grok", "xai_api", "typesafe"]
 Mode = Literal["fixture", "assisted", "native_webhook", "api"]
 
 
