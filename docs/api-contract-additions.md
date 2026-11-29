@@ -59,6 +59,17 @@ The filename is metadata. The store hashes the bytes and keeps earlier versions.
 
 The hand references covered by tests are: three annual inflows of 500 discounted at 10 percent against an investment of 1000, which is 243.43 when rounded to a penny; a Gordon terminal of 1275 from a supplied next cash flow of 102, a 10 percent discount rate, and 2 percent growth; and an IRR of the quadratic root for inflows 600 and 600 on an investment of 1000. Two sign changes at rates 0 and 1 stay ambiguous.
 
+`venturelab.curriculum.http_app.create_app` mounts these handlers for tests. It is not the dashboard FastAPI service.
+
+## Review constraints
+
+- A committed receipt that matches only a candidate or applied programme is rejected. A received programme is included in committed cash and is not reported as excluded.
+- `committed_capital_to_maintain_buffer` is the committed-only figure. `scenario_capital_to_maintain_buffer` includes scenario receipts.
+- Conflicting cohort limits, including names that differ only by case, stay provisional and remain on later versions.
+- Text with NUL bytes or a PDF header is rejected. Search tokens are quoted. Chunk counts are capped and writes are batched.
+- PDF inflation stays within the byte and object caps, and object headers are scanned linearly.
+- IRR returns close roots such as 11 percent and 13 percent. No real root is `no_root`, which is separate from an incomplete ambiguous search. A discount rate above 1 is rejected. A Gordon terminal needs a positive discount rate.
+
 ## Open questions
 
 1. The private project pack is still absent. Which file should become the cohort source for word, page, slide, and video limits?
